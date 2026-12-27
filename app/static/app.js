@@ -1540,12 +1540,13 @@ function updBanner() {
   const list = (VERSION.coming || []).map((c) => `• ${c.msg}`).join("\n");
   if (VERSION.update) {
     el.className = "updbar ready";
-    el.innerHTML = L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> er klar – Portainer installerer den inden for 5 minutter (eller tryk <b>Pull and redeploy</b> på stakken). Siden genindlæser selv.`;
+    el.innerHTML = L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres inden for 5 min · siden genindlæser selv`;
   } else if (VERSION.building) {
     el.className = "updbar building";
-    el.innerHTML = L`⏳ Ny version bygges på GitHub (${esc(VERSION.pending)}: ${esc(VERSION.pending_msg || "")}) – tager 3–4 minutter.`;
+    el.innerHTML = L`⏳ Ny version <b>${esc(VERSION.pending)}</b> bygges på GitHub – ca. 3–4 min`;
   } else { el.hidden = true; return; }
-  el.title = list ? L("På vej:\n") + list : "";
+  // the change itself is in the tooltip, so the bar stays one short line
+  el.title = (VERSION.building && VERSION.pending_msg ? VERSION.pending_msg + "\n\n" : "") + (list ? L("På vej:\n") + list : "") + (VERSION.update ? "\n\n" + L("Eller tryk Pull and redeploy på stakken i Portainer.") : "");
   el.hidden = false;
 }
 function footer() {

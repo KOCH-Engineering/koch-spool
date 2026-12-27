@@ -953,4 +953,11 @@ window.I18N_EN = {
   "+ Nyt filament med denne stregkode": "+ New filament with this barcode",
   "Søg {} ↗": "Search {} ↗",
   "Næste gang du scanner samme stregkode, kender appen den.": "Next time you scan the same barcode, the app knows it.",
+  "⬇️ Ny version {} klar – installeres inden for 5 min · siden genindlæser selv": "⬇️ New version {} ready – installed within 5 min · the page reloads by itself",
+  "⬇️ Ny version": "⬇️ New version",
+  "klar – installeres inden for 5 min · siden genindlæser selv": "ready – installed within 5 min · the page reloads by itself",
+  "⏳ Ny version {} bygges på GitHub – ca. 3–4 min": "⏳ New version {} being built on GitHub – about 3–4 min",
+  "⏳ Ny version": "⏳ New version",
+  "bygges på GitHub – ca. 3–4 min": "being built on GitHub – about 3–4 min",
+  "Eller tryk Pull and redeploy på stakken i Portainer.": "Or press Pull and redeploy on the stack in Portainer.",
 };
