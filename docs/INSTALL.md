@@ -128,7 +128,7 @@ The app shows a banner at the top when a new version is being built on GitHub an
 
 ## Backup
 
-**Settings** → **Backup** downloads everything as one JSON file (printer keys are left out).
+**Indstillinger** (Settings) → **Sikkerhedskopi** (Backup) downloads everything as one JSON file (printer keys are left out).
 For a full copy including pictures, back up the `/data` volume or folder.
 
 ## Settings (environment variables)
@@ -142,7 +142,7 @@ For a full copy including pictures, back up the `/data` volume or folder.
 | `PARTDB_URL`, `PARTDB_TOKEN` | (optional) Import from Part-DB, with a read-only API token. |
 | `DATA_DIR` | Where the database and pictures are kept (default `/data`). |
 
-Printers (PrusaLink address and key) are added in the app under **Settings**.
+Printers (PrusaLink address and key) are added in the app under **Indstillinger** (Settings). The interface is in Danish for now.
 Never put passwords or keys in a file you share or commit to git.
 
 ---
