@@ -88,6 +88,20 @@ SEED_PAIRS = [
     ("PETG", "TPU", "bonds", "Hæfter godt – blødt/hårdt-kombinationer"),
     ("PETG", "PCTG", "bonds", "Beslægtede materialer, hæfter godt"),
 ]
+# more starting points (added once to existing installations too; rules of thumb – adjust to your experience)
+SEED_PAIRS_2 = [
+    ("PETG", "BVOH", "soluble", "BVOH som vandopløselig støtte til PETG"),
+    ("ASA", "HIPS", "soluble", "HIPS som støtte til ASA (opløses i limonen)"),
+    ("PA", "BVOH", "soluble", "BVOH som vandopløselig støtte til nylon"),
+    ("ABS", "PC", "bonds", "Hæfter godt – PC/ABS-blandinger findes netop derfor"),
+    ("ASA", "PC", "bonds", "Hæfter godt"),
+    ("PLA", "ABS", "weak", "Hæfter dårligt og meget forskellige temperaturer – kun som slip-lag"),
+    ("PETG", "PC", "weak", "Hæfter dårligt – kan bruges som slip-lag/støtteflade"),
+    ("PLA", "PLA", "bonds", "Samme materiale – hæfter godt (fx to farver)"),
+    ("PETG", "PETG", "bonds", "Samme materiale – hæfter godt (fx to farver)"),
+    ("TPU", "ABS", "bonds", "Hæfter rimeligt – blødt/hårdt"),
+    ("PLA", "PC", "avoid", "For stor forskel i temperatur"),
+]
 SEED_PRINTERS = [
     ("Prusa CORE One INDX", "CORE One INDX", 8, 0.4, 0, 290, 120, 1, 0, "Tjek antal værktøjer, dyser og temperaturer"),
     ("Prusa CORE One+", "CORE One+ Gen2", 1, 0.4, 0, 290, 120, 1, 0, "Tjek dyse og temperaturer"),
@@ -167,6 +181,11 @@ def init_db():
             c.executemany("INSERT INTO printers(name,model,tools,nozzle_d,hardened,max_nozzle,max_bed,enclosed,filter,notes)"
                           " VALUES(?,?,?,?,?,?,?,?,?,?)", SEED_PRINTERS)
             c.execute("INSERT INTO meta VALUES('seeded','1')")
+        if not c.execute("SELECT v FROM meta WHERE k='pairs2'").fetchone():
+            for a, b, rel, note in SEED_PAIRS_2:
+                if not c.execute("SELECT 1 FROM pairs WHERE (type_a=? AND type_b=?) OR (type_a=? AND type_b=?)", (a, b, b, a)).fetchone():
+                    c.execute("INSERT INTO pairs(type_a,type_b,relation,note) VALUES(?,?,?,?)", (a, b, rel, note))
+            c.execute("INSERT INTO meta VALUES('pairs2','1')")
         if not c.execute("SELECT v FROM meta WHERE k='indxfix'").fetchone():
             c.execute("UPDATE printers SET tools=8 WHERE tools=1 AND (name LIKE '%INDX%' OR model LIKE '%INDX%')")
             c.execute("INSERT INTO meta VALUES('indxfix','1')")
@@ -2184,6 +2203,41 @@ def pairs():
         return rows(c.execute("SELECT * FROM pairs ORDER BY type_a, type_b"))
 
 
+def _family(t):
+    """'PETG HF' → PETG, 'PA11-CF' → PA, 'PC Blend' → PC – so pairs written for the base material match."""
+    t = str(t or "").upper().strip()
+    m = re.match(r"(PLA|PETG|PCTG|ABS|ASA|PC|PA|TPU|TPE|PVA|BVOH|HIPS|PP|PVB|PEEK|PEI|PEKK)", t)
+    return m.group(1) if m else t
+
+
+@app.get("/api/pairs/for")
+def pairs_for(type: str):
+    """For one material: what works as support or release layer (doesn't bond / dissolves), what bonds well, what to avoid –
+    with how much of each you have in stock."""
+    me = _family(type)
+    with tx() as c:
+        ps = rows(c.execute("SELECT * FROM pairs"))
+        stock = {}
+        for r in c.execute("""SELECT f.type, SUM(s.remaining_g) AS g, COUNT(*) AS n FROM spools s JOIN filaments f ON f.id=s.filament_id
+                              WHERE s.status='active' GROUP BY f.type"""):
+            k = _family(r["type"])
+            st = stock.setdefault(k, {"grams": 0, "spools": 0, "types": []})
+            st["grams"] += r["g"] or 0
+            st["spools"] += r["n"]
+            st["types"].append(r["type"])
+    out = {"type": me, "support": [], "bonds": [], "avoid": []}
+    for p in ps:
+        a, b = _family(p["type_a"]), _family(p["type_b"])
+        if me not in (a, b):
+            continue
+        other = b if a == me else a
+        item = {"type": other, "relation": p["relation"], "note": p["note"], "stock": stock.get(other)}
+        {"weak": out["support"], "soluble": out["support"], "bonds": out["bonds"], "avoid": out["avoid"]}[p["relation"]].append(item)
+    for k in ("support", "bonds", "avoid"):
+        out[k].sort(key=lambda x: (x["stock"] is None, x["relation"] != "soluble", x["type"]))
+    return out
+
+
 @app.post("/api/pairs")
 def pair_add(body: dict = Body(...)):
     a, b = str(body.get("type_a", "")).strip().upper(), str(body.get("type_b", "")).strip().upper()
@@ -2754,6 +2808,25 @@ def label_queue_pdf(request: Request, tape: int = 24, length: int = 0, ids: str 
                     headers={"Content-Disposition": f'inline; filename="labels-{len(pairs)}.pdf"'})
 
 
+@app.get("/label/locations.pdf")
+def label_locations_pdf(request: Request, tape: int = 24, ids: str = ""):
+    """Several location labels in one PDF, one per page (e.g. every box in a room)."""
+    import pypdfium2 as pdfium
+    lids = [int(x) for x in re.findall(r"\d+", ids or "")][:200]
+    if not lids:
+        raise HTTPException(400, "Ingen placeringer valgt")
+    with _PDFIUM_LOCK:
+        out = pdfium.PdfDocument.new()
+        for lid in lids:
+            src = pdfium.PdfDocument(label_location_tape(lid, request, tape, 70).body)
+            out.import_pages(src)
+            src.close()
+        b = io.BytesIO()
+        out.save(b)
+        out.close()
+    return Response(b.getvalue(), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="locations.pdf"'})
+
+
 @app.get("/label/location/{lid}/tape.pdf")
 def label_location_tape(lid: int, request: Request, tape: int = 24, length: int = 70):
     """Shelf/box label on Brother P-touch tape: placement name, room and a QR code – no list of contents,
@@ -2805,13 +2878,15 @@ def _label_pages(request, src, dpi=360):
     u = urllib.parse.urlparse(src)
     q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
     tape, length = int(q.get("tape", 24) or 24), int(q.get("length", 0) or 0)
-    m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/queue\.pdf", u.path)
+    m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/(queue|locations)\.pdf", u.path)
     if not m:
         raise HTTPException(400, "Ukendt label")
     if u.path.startswith("/label/spool/"):
         pdf = label_spool(int(m.group(1)), request, tape, length).body
     elif u.path.startswith("/label/location/"):
         pdf = label_location_tape(int(m.group(1)), request, tape, length or 70).body
+    elif u.path == "/label/locations.pdf":
+        pdf = label_locations_pdf(request, tape, q.get("ids", "")).body
     else:
         pdf = label_queue_pdf(request, tape, length, q.get("ids", "")).body
     out = []
@@ -3128,6 +3203,8 @@ def partdb_preview(category: str = "", q: str = ""):
     """List parts from Part-DB mapped to filaments (nothing is saved). Needs PARTDB_URL and PARTDB_TOKEN."""
     if not PARTDB_URL or not PARTDB_TOKEN:
         raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
+    if not str(category).strip() and not q:
+        raise HTTPException(400, "Vælg den kategori i Part-DB, der indeholder dine filamenter")
     res = _Res()
     # the category may be given as a name ("Filament"), a number (63) or a Part-DB link (.../category/63/parts)
     m = re.search(r"category/(\d+)", category) or re.fullmatch(r"\s*(\d+)\s*", category)
@@ -3192,7 +3269,44 @@ def partdb_preview(category: str = "", q: str = ""):
                         "description": p.get("description") or "", "params": pm, "lots": lots, "unit": unit,
                         "links": links, "images": imgs, "catalog": cat_public(m) if m else None,
                         "imported": done["id"] if done else None})
+    with tx() as c:
+        _set_meta(c, "partdb_cat", str(category))
+    looks = lambda it: bool(it["type"] or it["catalog"] or re.search(r"filament|spool|rulle|1[.,]75|2[.,]85", f"{it['name']} {it['description']}", re.I))
+    for it in out:
+        it["filament_like"] = looks(it)
     return {"count": len(out), "items": out}
+
+
+@app.get("/api/import/partdb/categories")
+def partdb_categories():
+    """Part-DB's categories with their full path, so the right one can be chosen from a list."""
+    if not PARTDB_URL or not PARTDB_TOKEN:
+        raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
+    cats, page = [], 1
+    try:
+        while page <= 10:
+            batch = _pdb_items(_pdb(f"/api/categories?page={page}&itemsPerPage=200"))
+            cats += batch
+            if len(batch) < 200:
+                break
+            page += 1
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
+    by_id = {}
+    for k in cats:
+        cid = k.get("id") or str(k.get("@id") or "").rsplit("/", 1)[-1]
+        par = k.get("parent")
+        pid = par.get("id") if isinstance(par, dict) else (str(par).rstrip("/").rsplit("/", 1)[-1] if par else None)
+        by_id[str(cid)] = {"id": str(cid), "name": k.get("name") or "", "parent": str(pid) if pid else None, "full": k.get("full_path") or ""}
+    def path(k, depth=0):
+        if k["full"]:
+            return k["full"]
+        p = by_id.get(k["parent"] or "")
+        return (path(p, depth + 1) + " → " if p and depth < 10 else "") + k["name"]
+    out = sorted(({"id": k["id"], "path": path(k)} for k in by_id.values()), key=lambda x: x["path"].lower())
+    with tx() as c:
+        last = _meta(c, "partdb_cat") or ""
+    return {"items": out, "last": last}
 
 
 @app.post("/api/import/partdb")
