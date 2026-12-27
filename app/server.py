@@ -82,7 +82,9 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER")]
+MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+           ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
+           ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''")]
 
 
 def db():
@@ -802,13 +804,20 @@ def lookup(code: str):
 
 
 # ------------------------------------------------------------------ printers
-P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes"]
+P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes",
+            "link_url", "link_auth", "link_user", "link_secret"]
+
+
+def _printer_public(p):
+    p = dict(p)
+    p["link_secret_set"] = bool(p.pop("link_secret", ""))
+    return p
 
 
 @app.get("/api/printers")
 def printers():
     with tx() as c:
-        return rows(c.execute("SELECT * FROM printers ORDER BY name"))
+        return [_printer_public(p) for p in rows(c.execute("SELECT * FROM printers ORDER BY name"))]
 
 
 @app.post("/api/printers")
@@ -816,6 +825,8 @@ def printer_add(body: dict = Body(...)):
     if not str(body.get("name", "")).strip():
         raise HTTPException(400, "Navn mangler")
     vals = {k: body[k] for k in P_FIELDS if k in body}
+    if "link_url" in vals:
+        vals["link_url"] = _norm_url(vals["link_url"])
     with tx() as c:
         return {"id": c.execute(f"INSERT INTO printers({','.join(vals)}) VALUES({','.join('?' * len(vals))})",
                                 list(vals.values())).lastrowid}
@@ -824,6 +835,11 @@ def printer_add(body: dict = Body(...)):
 @app.put("/api/printers/{pid}")
 def printer_update(pid: int, body: dict = Body(...)):
     vals = {k: body[k] for k in P_FIELDS if k in body}
+    if not vals.get("link_secret") and "link_secret" in vals and not body.get("clear_secret"):
+        vals.pop("link_secret")          # empty field = keep the stored password/key
+    if "link_url" in vals:
+        vals["link_url"] = _norm_url(vals["link_url"])
+    _status.pop(pid, None)
     if vals:
         with tx() as c:
             c.execute(f"UPDATE printers SET {','.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), pid])
@@ -835,6 +851,141 @@ def printer_delete(pid: int):
     with tx() as c:
         c.execute("UPDATE jobs SET printer_id=NULL WHERE printer_id=?", (pid,))
         c.execute("DELETE FROM printers WHERE id=?", (pid,))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ live printer status (PrusaLink, local network)
+_status: dict = {}          # printer id -> last status
+_finished: dict = {}        # printer id -> {"name", "ts", "grams"} for a print that just ended (kept in meta, survives updates)
+
+
+def _save_finished():
+    with tx() as c:
+        c.execute("INSERT OR REPLACE INTO meta(k,v) VALUES('finished',?)", (json.dumps(_finished),))
+
+
+def _load_finished():
+    try:
+        with tx() as c:
+            r = one(c, "SELECT v FROM meta WHERE k='finished'")
+        if r:
+            _finished.update({int(k): v for k, v in json.loads(r["v"]).items()})
+    except Exception:  # noqa: BLE001
+        pass
+STATE_DA = {"IDLE": "Klar", "READY": "Klar", "BUSY": "Optaget", "PRINTING": "Printer", "PAUSED": "Pause",
+            "FINISHED": "Færdig", "STOPPED": "Stoppet", "ERROR": "Fejl", "ATTENTION": "Kræver opmærksomhed"}
+
+
+def _norm_url(u):
+    u = str(u or "").strip().rstrip("/")
+    if u and not re.match(r"^https?://", u):
+        u = "http://" + u
+    return u
+
+
+def _link_get(p, path):
+    url = p["link_url"] + path
+    if (p.get("link_auth") or "apikey") == "digest":
+        pm = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+        pm.add_password(None, p["link_url"], p.get("link_user") or "maker", p.get("link_secret") or "")
+        opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(pm))
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    else:
+        opener = urllib.request.build_opener()
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "X-Api-Key": p.get("link_secret") or ""})
+    with opener.open(req, timeout=5) as r:
+        data = r.read()
+        return json.loads(data) if data.strip() else {}
+
+
+def _grams_from_meta(meta):
+    """PrusaSlicer writes the filament weight into the file's metadata, e.g. 'filament used [g]': '12.34, 0, 3.2'."""
+    for k, v in (meta or {}).items():
+        if "filament used" in k.lower() and "[g]" in k.lower():
+            try:
+                return [round(float(x), 1) for x in str(v).replace(";", ",").split(",") if x.strip()]
+            except ValueError:
+                return None
+    return None
+
+
+def poll_printer(p):
+    st = {"id": p["id"], "name": p["name"], "ts": now(), "ok": False}
+    try:
+        s = _link_get(p, "/api/v1/status")
+        pr, jb = s.get("printer") or {}, s.get("job") or {}
+        state = (pr.get("state") or "").upper()
+        st.update(ok=True, state=state, state_da=STATE_DA.get(state, state.title()),
+                  temp_nozzle=pr.get("temp_nozzle"), target_nozzle=pr.get("target_nozzle"),
+                  temp_bed=pr.get("temp_bed"), target_bed=pr.get("target_bed"),
+                  progress=jb.get("progress"), time_remaining=jb.get("time_remaining"), time_printing=jb.get("time_printing"))
+        if jb.get("id"):
+            try:
+                j = _link_get(p, "/api/v1/job")
+                f = j.get("file") or {}
+                st["file"] = f.get("display_name") or f.get("name") or ""
+                st["grams"] = _grams_from_meta(f.get("meta"))
+            except Exception:  # noqa: BLE001
+                pass
+    except Exception as e:  # noqa: BLE001
+        st["error"] = str(e)[:200]
+    prev = _status.get(p["id"]) or {}
+    if prev.get("state") == "PRINTING" and st.get("state") in ("FINISHED", "IDLE", "READY", "STOPPED"):
+        _finished[p["id"]] = {"name": prev.get("file") or "Print", "ts": now(), "grams": prev.get("grams"),
+                              "stopped": st.get("state") == "STOPPED"}
+        _save_finished()
+    if st.get("state") == "PRINTING" and _finished.pop(p["id"], None):
+        _save_finished()
+    _status[p["id"]] = st
+    return st
+
+
+def _poller():
+    while True:
+        try:
+            with tx() as c:
+                ps = rows(c.execute("SELECT * FROM printers WHERE link_url<>''"))
+            for p in ps:
+                poll_printer(p)
+        except Exception as e:  # noqa: BLE001
+            print("printer poll failed:", e, flush=True)
+        time.sleep(int(os.environ.get("PRINTER_POLL", "10")))
+
+
+_load_finished()
+threading.Thread(target=_poller, daemon=True).start()
+
+
+@app.get("/api/printers/status")
+def printers_status():
+    with tx() as c:
+        ps = rows(c.execute("SELECT id,name,model,tools,link_url FROM printers ORDER BY name"))
+    out = []
+    for p in ps:
+        st = dict(_status.get(p["id"]) or {"id": p["id"], "name": p["name"], "ok": False})
+        st.update(model=p["model"], tools=p["tools"], linked=bool(p["link_url"]))
+        if p["id"] in _finished:
+            st["finished"] = _finished[p["id"]]
+        out.append(st)
+    return out
+
+
+@app.post("/api/printers/{pid}/test")
+def printer_test(pid: int):
+    with tx() as c:
+        p = one(c, "SELECT * FROM printers WHERE id=?", pid)
+    if not p or not p.get("link_url"):
+        raise HTTPException(400, "Printeren har ingen PrusaLink-adresse")
+    st = poll_printer(p)
+    if not st["ok"]:
+        raise HTTPException(502, f"Kunne ikke nå printeren: {st.get('error')}")
+    return st
+
+
+@app.post("/api/printers/{pid}/finished/clear")
+def printer_finished_clear(pid: int):
+    _finished.pop(pid, None)
+    _save_finished()
     return {"ok": True}
 
 
@@ -1482,6 +1633,8 @@ def export():
         out = {"app": APP_NAME, "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "version": SHA}
         for t in ("filaments", "images", "links", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs"):
             out[t] = rows(c.execute(f"SELECT * FROM {t}"))
+        for p in out["printers"]:
+            p.pop("link_secret", None)      # never put printer passwords/keys in a backup file
     return Response(json.dumps(out, ensure_ascii=False, indent=1), media_type="application/json",
                     headers={"Content-Disposition": f'attachment; filename="{APP_NAME.lower().replace(" ", "-")}-backup-{time.strftime("%Y%m%d")}.json"'})
 
