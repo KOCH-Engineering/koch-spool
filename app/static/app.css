@@ -114,3 +114,10 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .sysline{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.9rem 0 0;font-size:.85rem;color:var(--muted);text-decoration:none}.sysline:hover{color:var(--ink);text-decoration:none}.sysline .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.sysline .dot.bad{background:var(--err)}.sysline b{color:var(--err)}
 .updbar{max-width:1180px;margin:.6rem auto 0;padding:.45rem .8rem;border-radius:10px;font-size:.88rem;border:1px solid}.updbar.building{background:#e7f5ff;border-color:#a5d8ff;color:#1864ab}.updbar.ready{background:#fff3e0;border-color:#ffc078;color:#a84300}@media(max-width:1212px){.updbar{margin:.6rem 1rem 0}}
 .card.hl{border-color:var(--acc);box-shadow:0 0 0 2px #ffd8a8}
+/* spool filters */
+.filters select, .filters input { margin: 0; }
+.chip { display: inline-flex; align-items: center; gap: .3rem; padding: .2rem .55rem; border-radius: 999px; font-size: .8rem; background: #fff; border: 1px solid var(--line, #dee2e6); cursor: pointer; }
+.chip .sw { width: .8rem; height: .8rem; border: 1px solid rgba(0,0,0,.25); }
+.chip.on { border-color: var(--acc, #e8590c); box-shadow: 0 0 0 2px rgba(232,89,12,.25); font-weight: 600; }
+.filters summary { cursor: pointer; }
+@media (max-width: 700px) { .filters select { flex: 1 1 45%; min-width: 0; } }

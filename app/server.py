@@ -104,6 +104,29 @@ def _set_meta(c, k, v):
     c.execute("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (k, v))
 
 
+_lang_cache = [0.0, "en"]
+
+
+def ui_lang():
+    """The app's language (meta 'lang', set under Settings; default English or DEFAULT_LANG)."""
+    if time.time() - _lang_cache[0] > 3:
+        try:
+            c = db()
+            try:
+                _lang_cache[1] = _meta(c, "lang") or os.environ.get("DEFAULT_LANG", "en")
+            finally:
+                c.close()
+        except Exception:  # noqa: BLE001
+            pass
+        _lang_cache[0] = time.time()
+    return "da" if _lang_cache[1] == "da" else "en"
+
+
+def T(da, en):
+    """Text for PDFs and files made by the server, in the app's language."""
+    return da if ui_lang() == "da" else en
+
+
 def db():
     c = sqlite3.connect(DB_PATH, timeout=30)
     c.row_factory = sqlite3.Row
@@ -389,7 +412,7 @@ def version(fresh: int = 0):
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
-            "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
+            "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
             "catalog": {"count": cat["count"], "built": cat["built"]}}
 
 
@@ -1172,18 +1195,22 @@ def ocr_sheet():
     Y = lambda y: H - y * mm            # sheet coordinates are from the top-left corner, in mm
     buf = io.BytesIO()
     cv = canvas.Canvas(buf, pagesize=(g["w"] * mm, H))
-    cv.setTitle("KOCH Spool – øveark til håndskrevne K-numre")
+    cv.setTitle(T("KOCH Spool – øveark til håndskrevne K-numre", "KOCH Spool – practice sheet for hand-written K-numbers"))
     cv.setFillColorRGB(0, 0, 0)
     for x, y in g["markers"]:
         h = g["marker"] / 2
         cv.rect((x - h) * mm, Y(y + h), g["marker"] * mm, g["marker"] * mm, stroke=0, fill=1)
     cv.setFont("Helvetica-Bold", 15)
-    cv.drawString(26 * mm, Y(22), "KOCH Spool – øveark til håndskrift")
+    cv.drawString(26 * mm, Y(22), T("KOCH Spool – øveark til håndskrift", "KOCH Spool – handwriting practice sheet"))
     cv.setFont("Helvetica", 9)
-    for i, t in enumerate(["Skriv tegnet til venstre i hvert felt – i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.",
-                           "Øverste halvdel fx med tynd tusch, nederste med tyk. Felter kan godt stå tomme. Skriv ikke uden for felterne.",
-                           "Tag derefter et billede af hele arket, lige oppefra og med alle fire sorte hjørner med:",
-                           "KOCH Spool → Scan → Øveark → Tag billede af arket."]):
+    for i, t in enumerate(T(["Skriv tegnet til venstre i hvert felt – i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.",
+                             "Øverste halvdel fx med tynd tusch, nederste med tyk. Felter kan godt stå tomme. Skriv ikke uden for felterne.",
+                             "Tag derefter et billede af hele arket, lige oppefra og med alle fire sorte hjørner med:",
+                             "KOCH Spool → Scan → Øveark → Tag billede af arket."],
+                            ["Write the character on the left in every box – in the same size and with the same marker as when you write K-numbers on spools.",
+                             "Top half e.g. with a thin marker, bottom half with a thick one. Boxes may stay empty. Don't write outside the boxes.",
+                             "Then take a picture of the whole sheet, straight from above and with all four black corners in it:",
+                             "KOCH Spool → Scan → Practice sheet → Take a picture of the sheet."])):
         cv.drawString(26 * mm, Y(30 + i * 5), t)
     for r, chname in enumerate(g["rows"]):
         y = g["y0"] + r * g["ch"]
@@ -1200,7 +1227,7 @@ def ocr_sheet():
             cv.roundRect((x + 0.4) * mm, Y(y + g["ch"] - 0.4), (g["cw"] - 0.8) * mm, (g["ch"] - 0.8) * mm, 0.6 * mm, stroke=1, fill=0)
     cv.setFillColorRGB(0.5, 0.5, 0.5)
     cv.setFont("Helvetica", 7)
-    cv.drawString(26 * mm, Y(276), "KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · øveark v1")
+    cv.drawString(26 * mm, Y(276), T("KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · øveark v1", "KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · practice sheet v1"))
     cv.showPage()
     cv.save()
     return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="koch-spool-oevelsesark.pdf"'})
@@ -2055,6 +2082,15 @@ def stock():
                 "items": items, "spools": spools}
 
 
+@app.put("/api/lang")
+def set_lang(body: dict = Body(...)):
+    l = "da" if body.get("lang") == "da" else "en"
+    with tx() as c:
+        _set_meta(c, "lang", l)
+    _lang_cache[0] = 0
+    return {"lang": l}
+
+
 @app.get("/api/stock.csv")
 def stock_csv():
     import csv
@@ -2062,12 +2098,13 @@ def stock_csv():
     b = io.StringIO()
     w = csv.writer(b, delimiter=";")
     fmt = lambda v: "" if v is None else f"{v:.2f}".replace(".", ",")
-    w.writerow(["Rulle", "Rum", "Placering", "Type", "Brand", "Navn", "Farve", "Tilbage (g)", "Tilbage (%)", "Pris pr. rulle", "Prisgrundlag", "Valuta", "Værdi"])
+    w.writerow(T(["Rulle", "Rum", "Placering", "Type", "Brand", "Navn", "Farve", "Tilbage (g)", "Tilbage (%)", "Pris pr. rulle", "Prisgrundlag", "Valuta", "Værdi"],
+                 ["Spool", "Room", "Location", "Type", "Brand", "Name", "Colour", "Left (g)", "Left (%)", "Price per spool", "Price from", "Currency", "Value"]))
     for i in d["spools"]:
         w.writerow([i["code"], i["room"], i["location"], i["type"], i["brand"], i["name"], i["color"], f"{i['grams']:.0f}",
-                    "" if i["pct"] is None else i["pct"], fmt(i["price"]), i["price_src"] or "", i["currency"], fmt(i["value"])])
+                    "" if i["pct"] is None else i["pct"], fmt(i["price"]), {"købspris": T("købspris", "purchase price"), "listepris": T("listepris", "list price")}.get(i["price_src"], i["price_src"] or ""), i["currency"], fmt(i["value"])])
     return Response("\ufeff" + b.getvalue(), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="lagerstatus-{time.strftime("%Y%m%d")}.csv"'})
+                    headers={"Content-Disposition": f'attachment; filename="{T('lagerstatus', 'stock')}-{time.strftime("%Y%m%d")}.csv"'})
 
 
 # ------------------------------------------------------------------ labels
@@ -2545,7 +2582,7 @@ def label_location(lid: int, request: Request):
     t = _fit(cv, loc["name"], "Helvetica-Bold", 26, W - 3 * m - q)
     cv.drawString(m, H - m - 11 * mm, t)
     cv.setFont("Helvetica", 10)
-    cv.drawString(m, H - m - 18 * mm, (f"{loc['room']} · " if loc.get("room") else "") + f"{len(sp)} ruller · {sum(s['remaining_g'] or 0 for s in sp)/1000:.1f} kg")
+    cv.drawString(m, H - m - 18 * mm, (f"{loc['room']} · " if loc.get("room") else "") + f"{len(sp)} {T('ruller', 'spools')} · {sum(s['remaining_g'] or 0 for s in sp)/1000:.1f} kg")
     if loc.get("notes"):
         cv.drawString(m, H - m - 24 * mm, _fit(cv, loc["notes"], "Helvetica", 10, W - 3 * m - q))
     y = H - m - q - 8 * mm
@@ -2554,7 +2591,7 @@ def label_location(lid: int, request: Request):
     for s in sp:
         if y < m + 4 * mm:
             cv.setFont("Helvetica-Oblique", 9)
-            cv.drawString(m, y, "… flere ruller – se appen")
+            cv.drawString(m, y, T("… flere ruller – se appen", "… more spools – see the app"))
             break
         f = s["filament"]
         cv.setFillColor(_hex(f.get("color")))

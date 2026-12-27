@@ -35,7 +35,7 @@
   // the middle of the camera picture, grey, contrast stretched and turned black-on-white
   function grab(video) {
     const vw = video.videoWidth, vh = video.videoHeight;
-    if (!vw) throw new Error("Kameraet viser ikke noget endnu");
+    if (!vw) throw new Error(L("Kameraet viser ikke noget endnu"));
     const cw = Math.round(vw * 0.7), ch = Math.round(vh * 0.4);
     const sx = Math.round((vw - cw) / 2), sy = Math.round((vh - ch) / 2);
     const scale = Math.min(2, 1400 / cw);
@@ -258,7 +258,7 @@
     const sq = blobs.filter((b) => b.n > minA && b.n < maxA && b.fill > 0.7 && b.bw / b.bh > 0.6 && b.bw / b.bh < 1.6);
     const pick = (cx, cy) => sq.slice().sort((a, b) => Math.hypot(a.cx - cx, a.cy - cy) - Math.hypot(b.cx - cx, b.cy - cy))[0];
     const m = [pick(0, 0), pick(W, 0), pick(0, H), pick(W, H)];
-    if (m.some((x) => !x) || new Set(m).size < 4) throw new Error("Kunne ikke finde de fire sorte hjørner – tag billedet lige oppefra med hele arket i billedet");
+    if (m.some((x) => !x) || new Set(m).size < 4) throw new Error(L("Kunne ikke finde de fire sorte hjørner – tag billedet lige oppefra med hele arket i billedet"));
     return m.map((b) => [b.cx, b.cy]);
   }
 
@@ -290,7 +290,7 @@
     for (let i = 0; i < items.length; i += 150) {
       const r = await fetch("/api/ocr/samples", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: items.slice(i, i + 150).map(({ ch, v }) => ({ ch, v })) }) });
-      if (!r.ok) throw new Error("Kunne ikke gemme");
+      if (!r.ok) throw new Error(L("Kunne ikke gemme"));
       saved += (await r.json()).saved;
     }
     samples = null;

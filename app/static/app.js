@@ -4,18 +4,18 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString("da-DK", { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString("da-DK") + " g";
+const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
 const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"></span>`;
-const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString("da-DK", { dateStyle: "short", timeStyle: "short" }) : "";
+const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
-const TAGS = { abrasive: "slibende", contains_carbon_fiber: "kulfiber", contains_glass_fiber: "glasfiber", silk: "silke", matte: "mat",
-  translucent: "gennemskinnelig", transparent: "transparent", high_speed: "high speed", filtration_recommended: "filter anbefales",
-  glitter: "glimmer", recycled: "genbrug", bio_based: "biobaseret", high_temperature: "højtemperatur", glow_in_the_dark: "selvlysende",
-  without_pigments: "uden pigment", esd_safe: "ESD-sikker", industrially_compostable: "industrielt komposterbar", coextruded: "co-ekstruderet",
-  gradual_color_change: "farveskift", self_extinguishing: "selvslukkende", uv_resistant: "UV-bestandig", contains_wood: "træ", neon: "neon" };
+const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
+  translucent: L("gennemskinnelig"), transparent: "transparent", high_speed: "high speed", filtration_recommended: L("filter anbefales"),
+  glitter: L("glimmer"), recycled: L("genbrug"), bio_based: L("biobaseret"), high_temperature: L("højtemperatur"), glow_in_the_dark: L("selvlysende"),
+  without_pigments: L("uden pigment"), esd_safe: L("ESD-sikker"), industrially_compostable: L("industrielt komposterbar"), coextruded: L("co-ekstruderet"),
+  gradual_color_change: L("farveskift"), self_extinguishing: L("selvslukkende"), uv_resistant: L("UV-bestandig"), contains_wood: L("træ"), neon: "neon" };
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
-const LINK = { product: "Produktside", buy: "Køb", datasheet: "Datablad", other: "Andet" };
-const KIND = { create: "Oprettet", weigh: "Vejet", use: "Brugt", print: "Print", adjust: "Rettet", move: "Flyttet", dry: "Tørret" };
+const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
+const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret") };
 let VERSION = {};
 
 function toast(msg, err = false) {
@@ -30,8 +30,8 @@ async function api(path, opt = {}) {
   if (r.status === 401 && !path.startsWith("/api/login")) { await login(); return api(path, opt); }
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.statusText; throw new Error(m); }
-  return data;
+  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.statusText; throw new Error(LS(m)); }
+  return typeof data === "object" ? trData(data) : data;
 }
 const post = (p, b) => api(p, { method: "POST", body: b || {} });
 const put = (p, b) => api(p, { method: "PUT", body: b });
@@ -41,7 +41,7 @@ async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); retu
 
 function login() {
   return new Promise((res) => {
-    dialog(`<h2>Adgangskode</h2><p class="muted">Skriv adgangskoden til KOCH Spool Tracker.</p>
+    dialog(L`<h2>Adgangskode</h2><p class="muted">Skriv adgangskoden til KOCH Spool Tracker.</p>
       <input name="code" type="password" autofocus style="width:100%"><div class="row" style="margin-top:1rem"><button class="pri">Log ind</button></div>`,
     async (f) => { try { await api("/api/login", { method: "POST", body: { code: f.code.value } }); res(); return true; } catch (e) { toast(e.message, true); return false; } }, true);
   });
@@ -58,9 +58,9 @@ function dialog(html, onSubmit, noCancel = false) {
   return f;
 }
 
-function confirmDlg(text, yes = "Ja, slet") {
+function confirmDlg(text, yes = L("Ja, slet")) {
   return new Promise((res) => {
-    dialog(`<p>${text}</p><div class="row"><button class="pri del" value="y">${esc(yes)}</button><button type="button" data-close>Fortryd</button></div>`,
+    dialog(L`<p>${text}</p><div class="row"><button class="pri del" value="y">${esc(yes)}</button><button type="button" data-close>Fortryd</button></div>`,
       () => { res(true); });
     $("#dlg").addEventListener("close", () => res(false), { once: true });
   });
@@ -79,7 +79,7 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
-  try { await fn(parts.slice(1), q); } catch (e) { app.innerHTML = `<div class="card"><b>Fejl:</b> ${esc(e.message)}</div>`; }
+  try { await fn(parts.slice(1), q); } catch (e) { app.innerHTML = L`<div class="card"><b>Fejl:</b> ${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", render);
@@ -102,7 +102,7 @@ $("#scan").onsubmit = async (e) => {
 let LOCS = null, PRINTERS = null;
 async function locs(force) { if (!LOCS || force) LOCS = await api("/api/locations"); return LOCS; }
 async function printers(force) { if (!PRINTERS || force) PRINTERS = await api("/api/printers"); return PRINTERS; }
-const locOptions = (sel) => `<option value="">(ingen placering)</option>` + LOCS.map((l) => `<option value="${l.id}" ${+sel === l.id ? "selected" : ""}>${esc(l.label || l.name)}</option>`).join("");
+const locOptions = (sel) => L`<option value="">(ingen placering)</option>` + LOCS.map((l) => `<option value="${l.id}" ${+sel === l.id ? "selected" : ""}>${esc(l.label || l.name)}</option>`).join("");
 
 function thumb(f) {
   return f.image ? `<img class="thumb" src="${esc(f.image)}" loading="lazy" alt="">` : `<span class="thumb">${sw(f.color, "lg")}</span>`;
@@ -111,105 +111,105 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {
   const f = s.filament || {};
   return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted">${esc(s.code)} · ${esc(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? "tom" : "arkiveret"}</span>` : ""}</div>
+    <div class="small muted">${esc(s.code)} · ${esc(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}</div>
     ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
 // ------------------------------------------------------------------ overview
-function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? `${h} t ${m} min` : `${m} min`; }
-const GB = (b) => (b / 1073741824).toLocaleString("da-DK", { maximumFractionDigits: 1 }) + " GB";
-const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} d ${h} t` : h ? `${h} t ${m} min` : `${m} min`; };
+function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? L`${h} t ${m} min` : `${m} min`; }
+const GB = (b) => (b / 1073741824).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + " GB";
+const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? L`${d} d ${h} t` : h ? L`${h} t ${m} min` : `${m} min`; };
 // one short line on the front page; the details are on the system page
 function serverLine(x) {
   const pct = (u, t) => (t ? Math.round((u / t) * 100) + " %" : "–");
   const warn = x.warnings.length;
-  return `<span class="dot ${warn ? "bad" : ""}"></span>🖥 ${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
-    · ${x.temp_c != null ? x.temp_c.toLocaleString("da-DK") + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""} <span class="muted">›</span>`;
+  return L`<span class="dot ${warn ? "bad" : ""}"></span>🖥 ${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
+    · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""} <span class="muted">›</span>`;
 }
 route("system", async () => {
   const [x, b] = await Promise.all([api("/api/system").catch(() => null), brotherInfo(true)]);
-  app.innerHTML = `<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
-    <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? "Svarer ikke" : "Klar") : "Ikke sat op"}</span></div>
-      <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : "Browserens print"}</dd>
-      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(b.status.media_name)}</dd>` : ""}${b.error ? `<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
+  app.innerHTML = L`<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
+    <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? L("Svarer ikke") : L("Klar")) : L("Ikke sat op")}</span></div>
+      <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : L("Browserens print")}</dd>
+      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(b.status.media_name)}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
       <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
     <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
-      <dt>Status</dt><dd>${VERSION.update ? `ny version ${esc(VERSION.latest)} klar` : VERSION.building ? `ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? "nyeste" : "–"}</dd>
-      ${VERSION.catalog ? `<dt>Katalog</dt><dd>${(VERSION.catalog.count || 0).toLocaleString("da-DK")} filamenter · ${esc(VERSION.catalog.built || "")}</dd>` : ""}</dl></div></div>`;
+      <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? "nyeste" : "–"}</dd>
+      ${VERSION.catalog ? L`<dt>Katalog</dt><dd>${(VERSION.catalog.count || 0).toLocaleString(LOCALE)} filamenter · ${esc(VERSION.catalog.built || "")}</dd>` : ""}</dl></div></div>`;
 });
 function serverCard(x) {
   if (!x) return "";
   const pct = (u, t) => (t ? Math.round((u / t) * 100) : null);
   const hot = x.temp_c != null && x.temp_c >= 70;
-  return `<div class="card"><div class="row sp"><b>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}</b><span class="pill ${x.warnings.length ? "err" : "ok"}">${x.warnings.length ? "Se her" : "OK"}</span></div>
+  return L`<div class="card"><div class="row sp"><b>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}</b><span class="pill ${x.warnings.length ? "err" : "ok"}">${x.warnings.length ? L("Se her") : "OK"}</span></div>
     <div class="small muted" style="margin:.15rem 0 .5rem">Serveren, der kører KOCH Spool</div>
-    <dl class="kv"><dt>CPU-temp.</dt><dd ${hot ? 'style="color:var(--err);font-weight:600"' : ""}>${x.temp_c != null ? x.temp_c.toLocaleString("da-DK") + " °C" : "–"}${x.fan_rpm != null ? ` · blæser ${x.fan_rpm} o/min` : ""}</dd>
-      <dt>CPU</dt><dd>${x.cpu_pct != null ? x.cpu_pct + " %" : "–"}${x.load ? ` <span class="muted">(belastning ${x.load[0].toLocaleString("da-DK")})</span>` : ""}</dd>
-      <dt>RAM</dt><dd>${x.mem_total ? `${GB(x.mem_used)} af ${GB(x.mem_total)} (${pct(x.mem_used, x.mem_total)} %)` : "–"}</dd>
-      <dt>Disk</dt><dd>${x.disk_total ? `${GB(x.disk_used)} af ${GB(x.disk_total)} (${pct(x.disk_used, x.disk_total)} %)` : "–"}</dd>
+    <dl class="kv"><dt>CPU-temp.</dt><dd ${hot ? 'style="color:var(--err);font-weight:600"' : ""}>${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"}${x.fan_rpm != null ? L` · blæser ${x.fan_rpm} o/min` : ""}</dd>
+      <dt>CPU</dt><dd>${x.cpu_pct != null ? x.cpu_pct + " %" : "–"}${x.load ? L` <span class="muted">(belastning ${x.load[0].toLocaleString(LOCALE)})</span>` : ""}</dd>
+      <dt>RAM</dt><dd>${x.mem_total ? L`${GB(x.mem_used)} af ${GB(x.mem_total)} (${pct(x.mem_used, x.mem_total)} %)` : "–"}</dd>
+      <dt>Disk</dt><dd>${x.disk_total ? L`${GB(x.disk_used)} af ${GB(x.disk_total)} (${pct(x.disk_used, x.disk_total)} %)` : "–"}</dd>
       <dt>Oppe</dt><dd>${upTxt(x.uptime_s)} <span class="muted">· appen ${upTxt(x.app_uptime_s)}</span></dd></dl>
     ${x.warnings.map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(w)}</div>`).join("")}</div>`;
 }
 // which spool sits in the printer (per tool on INDX): used to take filament off automatically when a print ends
 function mountedBlock(p) {
   const m = p.mounted || [], multi = (p.tools || 1) > 1;
-  const line = (x) => `<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><b>${esc(x.code)}</b></a> ${esc(x.name)} <span class="muted">· ${gr(x.remaining_g)}</span></div><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
-  return `<div style="margin-top:.5rem">${m.length ? `<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : `<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
-    ${!m.length || multi ? `<button class="sm" style="margin-top:.35rem" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
+  const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><b>${esc(x.code)}</b></a> ${esc(x.name)} <span class="muted">· ${gr(x.remaining_g)}</span></div><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
+  return `<div style="margin-top:.5rem">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
+    ${!m.length || multi ? L`<button class="sm" style="margin-top:.35rem" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
 }
 async function mountDialog(pid, tool, tools) {
   const all = (await api("/api/spools")).filter((x) => x.status === "active");
-  dialog(`<h2>Rulle i printeren</h2>
-    ${tools > 1 ? `<label class="f">Værktøj<select name="tool">${Array.from({ length: tools }, (_, i) => `<option ${String(i + 1) === String(tool || 1) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : ""}
+  dialog(L`<h2>Rulle i printeren</h2>
+    ${tools > 1 ? L`<label class="f">Værktøj<select name="tool">${Array.from({ length: tools }, (_, i) => `<option ${String(i + 1) === String(tool || 1) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : ""}
     <label class="f">Søg: K-nummer eller navn<input name="q" placeholder="fx K12 eller galaxy" autofocus></label>
     <div id="mHits" class="list" style="margin-top:.5rem;max-height:50vh;overflow:auto"></div>
-    <div class="row" style="margin-top:.8rem">${tool ? `<button type="button" class="del" id="mOut">Tag rullen ud</button>` : ""}</div>`, null);
+    <div class="row" style="margin-top:.8rem">${tool ? L`<button type="button" class="del" id="mOut">Tag rullen ud</button>` : ""}</div>`, null);
   const f = $("#dlgForm");
   const show = () => {
     const q = f.q.value.trim().toLowerCase(), k = q.match(/^k-?\s*0*(\d+)$/);
     const hits = all.filter((x) => (k ? x.id === +k[1] : !q || `${x.code} ${x.filament.brand} ${x.filament.name} ${x.filament.type}`.toLowerCase().includes(q))).slice(0, 30);
-    $("#mHits").innerHTML = hits.map((x) => `<button type="button" class="item" data-pick="${x.id}" style="width:100%;text-align:left">${sw(x.filament.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.filament.brand)} ${esc(x.filament.name)}<div class="small muted">${gr(x.remaining_g)} · ${esc(x.location || "ingen placering")}</div></div></button>`).join("") || `<div class="muted small">Ingen ruller fundet.</div>`;
-    $$("[data-pick]").forEach((b) => (b.onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: f.tool ? +f.tool.value : 1, spool_id: +b.dataset.pick }), "Rullen er sat i"); $("#dlg").close(); render(); }));
+    $("#mHits").innerHTML = hits.map((x) => `<button type="button" class="item" data-pick="${x.id}" style="width:100%;text-align:left">${sw(x.filament.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.filament.brand)} ${esc(x.filament.name)}<div class="small muted">${gr(x.remaining_g)} · ${esc(x.location || L("ingen placering"))}</div></div></button>`).join("") || L`<div class="muted small">Ingen ruller fundet.</div>`;
+    $$("[data-pick]").forEach((b) => (b.onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: f.tool ? +f.tool.value : 1, spool_id: +b.dataset.pick }), L("Rullen er sat i")); $("#dlg").close(); render(); }));
   };
   f.q.oninput = show; show();
-  if ($("#mOut")) $("#mOut").onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: +tool, spool_id: null }), "Taget ud"); $("#dlg").close(); render(); };
+  if ($("#mOut")) $("#mOut").onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: +tool, spool_id: null }), L("Taget ud")); $("#dlg").close(); render(); };
 }
 function printerCard(p) {
-  const pill = !p.linked ? `<span class="pill">ikke forbundet</span>` : !p.ok ? `<span class="pill err">offline</span>`
+  const pill = !p.linked ? L`<span class="pill">ikke forbundet</span>` : !p.ok ? `<span class="pill err">offline</span>`
     : `<span class="pill ${p.state === "PRINTING" ? "acc" : p.state === "ERROR" || p.state === "ATTENTION" ? "err" : p.state === "PAUSED" ? "warn" : "ok"}">${esc(p.state_da || p.state)}</span>`;
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
   return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
-    ${p.ok && p.state === "PRINTING" ? `<div class="small" style="margin-top:.4rem">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
-    ${p.ok ? `<div class="small muted" style="margin-top:.3rem">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : `Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || "Venter på første svar…")}</div>` : `<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
+    ${p.ok && p.state === "PRINTING" ? L`<div class="small" style="margin-top:.4rem">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
+    ${p.ok ? L`<div class="small muted" style="margin-top:.3rem">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}
-    ${p.finished ? `<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? "stoppet" : "færdigt"}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
-      ${p.finished.job_id ? `<div style="margin-top:.3rem">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:.4rem"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
-        : `<div class="row" style="margin-top:.4rem"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div>`}</div>` : ""}
+    ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
+      ${p.finished.job_id ? L`<div style="margin-top:.3rem">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:.4rem"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
+        : L`<div class="row" style="margin-top:.4rem"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div>`}</div>` : ""}
   </div>`;
 }
 let statusTimer = null;
 route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
-  app.innerHTML = `
+  app.innerHTML = L`
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? `<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
-  ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
+  ${nx.code ? L`<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
+  ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   ${sys ? `<a href="#/system" id="sline" class="sysline">${serverLine(sys)}</a>` : ""}<h2>Lager</h2>
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
-      <div class="muted small">${esc(t.type || "Ukendt type")}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools} rulle${t.spools === 1 ? "" : "r"} · ${t.filaments} filament${t.filaments === 1 ? "" : "er"}</div></a>`).join("")}
+      <div class="muted small">${esc(t.type || L("Ukendt type"))}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools === 1 ? L`1 rulle` : L`${t.spools} ruller`} · ${t.filaments === 1 ? L`1 filament` : L`${t.filaments} filamenter`}</div></a>`).join("")}
   </div>
-  ${o.low.length ? `<h2>Lavt lager</h2><div class="list">${o.low.map((f) => `<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
-  ${o.nearly_empty.length ? `<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
-  <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table>${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : `<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
+  ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
+  ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
+  <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table>${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
   const hook = () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
     $$("[data-mnt]").forEach((b) => (b.onclick = () => { const pp = ps.find((x) => x.id === +b.dataset.mnt) || {}; mountDialog(+b.dataset.mnt, b.dataset.tool, pp.tools || 1); }));
-    $$("[data-fundo]").forEach((b) => (b.onclick = async () => { if (!(await confirmDlg("Læg filamentet tilbage på rullen og slet print-loggen for dette print?", "Ja, fortryd"))) return;
-      await run(() => del(`/api/jobs/${b.dataset.fundo}?restore=true`), "Fortrudt"); await post(`/api/printers/${b.dataset.fp}/finished/clear`); refresh(); }));
+    $$("[data-fundo]").forEach((b) => (b.onclick = async () => { if (!(await confirmDlg(L("Læg filamentet tilbage på rullen og slet print-loggen for dette print?"), L("Ja, fortryd")))) return;
+      await run(() => del(`/api/jobs/${b.dataset.fundo}?restore=true`), L("Fortrudt")); await post(`/api/printers/${b.dataset.fp}/finished/clear`); refresh(); }));
   };
   const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const [p2, s2] = await Promise.all([api("/api/printers/status"), api("/api/system").catch(() => null)]); el.innerHTML = p2.map(printerCard).join(""); if ($("#sline") && s2) $("#sline").innerHTML = serverLine(s2); hook(); } catch {} };
   hook();
@@ -222,34 +222,34 @@ route("filaments", async (_, q) => {
   const list = await api(`/api/filaments?q=${encodeURIComponent(q.q || "")}&type=${encodeURIComponent(q.type || "")}`);
   const all = q.type || q.q ? null : list;
   const types = [...new Set((all || list).map((f) => f.type))].sort();
-  app.innerHTML = `<div class="row sp"><h1>Filamenter${q.type ? " · " + esc(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + esc(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
     <div class="row" style="margin-bottom:.8rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px"></div>
     <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}">${esc(t || "?")}</a>`).join("")}</div>
-    <div class="list">${list.map((f) => `<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
+    <div class="list">${list.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
       <div class="small muted">${esc(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div></div>
-      <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`).join("") || `<div class="card muted">Ingen filamenter fundet.</div>`}</div>`;
+      <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`).join("") || L`<div class="card muted">Ingen filamenter fundet.</div>`}</div>`;
   $("#fq").onchange = (e) => go(`#/filaments?q=${encodeURIComponent(e.target.value)}${q.type ? "&type=" + encodeURIComponent(q.type) : ""}`);
   $("#newF").onclick = () => editFilament(null);
   if (q.new) editFilament(null);
 });
 
-const FFORM = [["brand", "Brand"], ["name", "Navn"], ["type", "Materiale (PLA, PETG, PA11 …)"], ["color", "Farve", "color"],
-  ["diameter", "Diameter (mm)"], ["density", "Densitet (g/cm³)"], ["nozzle_min", "Dyse min °C"], ["nozzle_max", "Dyse max °C"],
-  ["bed_min", "Plade min °C"], ["bed_max", "Plade max °C"], ["chamber", "Kammer °C"], ["chamber_min", "Kammer min °C"], ["chamber_max", "Kammer max °C"],
-  ["dry_temp", "Tørring °C"], ["dry_time", "Tørretid (min)"], ["shore_d", "Hårdhed Shore D"], ["shore_a", "Hårdhed Shore A"],
-  ["nominal_g", "Netto pr. rulle (g)"], ["empty_g", "Tom spole (g)"], ["gtin", "EAN / GTIN"], ["low_g", "Advar under (g)"]];
+const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (PLA, PETG, PA11 …)")], ["color", L("Farve"), "color"],
+  ["diameter", "Diameter (mm)"], ["density", L("Densitet (g/cm³)")], ["nozzle_min", L("Dyse min °C")], ["nozzle_max", L("Dyse max °C")],
+  ["bed_min", L("Plade min °C")], ["bed_max", L("Plade max °C")], ["chamber", L("Kammer °C")], ["chamber_min", L("Kammer min °C")], ["chamber_max", L("Kammer max °C")],
+  ["dry_temp", L("Tørring °C")], ["dry_time", L("Tørretid (min)")], ["shore_d", L("Hårdhed Shore D")], ["shore_a", L("Hårdhed Shore A")],
+  ["nominal_g", L("Netto pr. rulle (g)")], ["empty_g", L("Tom spole (g)")], ["gtin", "EAN / GTIN"], ["low_g", L("Advar under (g)")]];
 
 function editFilament(f) {
   f = f || { diameter: 1.75, color: "#888888" };
-  dialog(`<h2>${f.id ? "Ret filament" : "Nyt filament"}</h2><div class="form">
+  dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2><div class="form">
     ${FFORM.map(([k, l, t]) => `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}" ${t === "color" ? "" : ""}></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
     <label class="f full">Noter<textarea name="notes">${esc(f.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
-    if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), "Gemt"); render(); }
-    else { const r = await run(() => post("/api/filaments", b), "Oprettet"); go(`#/filament/${r.id}`); }
+    if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); render(); }
+    else { const r = await run(() => post("/api/filaments", b), L("Oprettet")); go(`#/filament/${r.id}`); }
   });
 }
 
@@ -258,63 +258,63 @@ route("filament", async ([id]) => {
   await locs();
   const links = { product: [], buy: [], datasheet: [], other: [] };
   f.links.forEach((l) => (links[l.kind] || links.other).push(l));
-  app.innerHTML = `<p class="small"><a href="#/filaments">← Filamenter</a></p>
+  app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
     <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type || "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     ${matLine(f.type, f.name)}
     <div class="grid">
-      <div class="card"><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? ` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
+      <div class="card"><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
       <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(f.nozzle_min, f.nozzle_max)}</dd><dt>Plade</dt><dd>${range(f.bed_min, f.bed_max)}</dd>
-        <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : range(f.chamber_min, f.chamber_max)}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString("da-DK") + " t" : f.dry_time + " min") : ""}` : "–"}</dd></dl></div>
+        <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : range(f.chamber_min, f.chamber_max)}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : "–"}</dd></dl></div>
       <div class="card"><dl class="kv"><dt>Diameter</dt><dd>${f.diameter ?? "–"} mm</dd><dt>Densitet</dt><dd>${f.density ?? "–"}</dd><dt>Rulle</dt><dd>${gr(f.nominal_g)} netto</dd><dt>Tom spole</dt><dd>${gr(f.empty_g)}</dd><dt>EAN</dt><dd>${esc(f.gtin || "–")}</dd></dl></div>
     </div>
     ${f.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
   </div></div>
 
   <h2>Ruller</h2>
-  <div class="list">${f.spools.map(spoolItem).join("") || `<div class="card muted">Ingen ruller endnu.</div>`}</div>
+  <div class="list">${f.spools.map(spoolItem).join("") || L`<div class="card muted">Ingen ruller endnu.</div>`}</div>
   <div class="row" style="margin-top:.6rem"><button class="pri" id="addS">+ Tilføj rulle(r)</button></div>
 
   <h2>Links</h2>
-  <div class="card">${Object.entries(links).filter(([, v]) => v.length).map(([k, v]) => `<h3>${LINK[k]}</h3>${v.map((l) => `<div class="row sp" style="margin:.2rem 0"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)} ↗</a><span class="row">${l.price != null ? `<b>${l.price.toLocaleString("da-DK")} ${esc(l.currency || "")}</b>` : ""}<button class="sm" data-el="${l.id}">Ret</button><button class="sm del" data-dl="${l.id}">✕</button></span></div>`).join("")}`).join("") || `<span class="muted">Ingen links endnu.</span>`}
+  <div class="card">${Object.entries(links).filter(([, v]) => v.length).map(([k, v]) => `<h3>${LINK[k]}</h3>${v.map((l) => L`<div class="row sp" style="margin:.2rem 0"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)} ↗</a><span class="row">${l.price != null ? `<b>${l.price.toLocaleString(LOCALE)} ${esc(l.currency || "")}</b>` : ""}<button class="sm" data-el="${l.id}">Ret</button><button class="sm del" data-dl="${l.id}">✕</button></span></div>`).join("")}`).join("") || L`<span class="muted">Ingen links endnu.</span>`}
     <div class="row" style="margin-top:.6rem"><button id="addL">+ Tilføj link</button>
-    <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(`${f.brand} ${f.name} ${f.type} filament`)}">Find priser ↗</a></div></div>
+    <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(L`${f.brand} ${f.name} ${f.type} filament`)}">Find priser ↗</a></div></div>
 
   <h2>Billeder</h2>
-  <div class="card"><div class="gallery">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a><figcaption>${n ? `<button class="sm" data-im="${i.id}">Hovedbillede</button>` : `<span class="pill acc">Hoved</span>`}<button class="sm del" data-di="${i.id}">✕</button></figcaption></figure>`).join("") || `<span class="muted">Ingen billeder endnu.</span>`}</div>
+  <div class="card"><div class="gallery">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a><figcaption>${n ? L`<button class="sm" data-im="${i.id}">Hovedbillede</button>` : L`<span class="pill acc">Hoved</span>`}<button class="sm del" data-di="${i.id}">✕</button></figcaption></figure>`).join("") || L`<span class="muted">Ingen billeder endnu.</span>`}</div>
     <div class="row" style="margin-top:.8rem"><label class="btn">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button id="addU">🔗 Billede fra adresse</button><button id="getImg">🌐 Hent fra producenten</button></div></div>
 
   <h2>Printere</h2>
-  <div class="grid wide">${comp.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.printer)}</b>${p.ok ? `<span class="pill ok">Kan printes</span>` : `<span class="pill err">Problem</span>`}</div>${issues(p.issues) || `<div class="issue ok">Ingen bemærkninger</div>`}</div>`).join("")}</div>`;
+  <div class="grid wide">${comp.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.printer)}</b>${p.ok ? L`<span class="pill ok">Kan printes</span>` : L`<span class="pill err">Problem</span>`}</div>${issues(p.issues) || L`<div class="issue ok">Ingen bemærkninger</div>`}</div>`).join("")}</div>`;
 
   $("#edit").onclick = () => editFilament(f);
-  $("#delF").onclick = async () => { if (await confirmDlg(`Slet ${esc(f.brand)} ${esc(f.name)}?`)) { await run(() => del(`/api/filaments/${f.id}`), "Slettet"); go("#/filaments"); } };
+  $("#delF").onclick = async () => { if (await confirmDlg(L`Slet ${esc(f.brand)} ${esc(f.name)}?`)) { await run(() => del(`/api/filaments/${f.id}`), L("Slettet")); go("#/filaments"); } };
   $("#addS").onclick = () => addSpools(f);
   $("#addL").onclick = () => editLink(f.id, null);
   $$("[data-el]").forEach((b) => (b.onclick = () => editLink(f.id, f.links.find((l) => l.id === +b.dataset.el))));
   $$("[data-dl]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/links/${b.dataset.dl}`)); render(); }));
   $$("[data-im]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/images/${b.dataset.im}/main`)); render(); }));
-  $$("[data-di]").forEach((b) => (b.onclick = async () => { if (await confirmDlg("Slet billedet?")) { await run(() => del(`/api/images/${b.dataset.di}`)); render(); } }));
+  $$("[data-di]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Slet billedet?"))) { await run(() => del(`/api/images/${b.dataset.di}`)); render(); } }));
   $("#upl").onchange = async (e) => {
     for (const file of e.target.files) { const fd = new FormData(); fd.append("file", file); await run(() => api(`/api/filaments/${f.id}/images`, { method: "POST", body: fd })); }
-    toast("Billede gemt"); render();
+    toast(L("Billede gemt")); render();
   };
   const fetchImg = async (quiet) => {
-    try { await post(`/api/filaments/${f.id}/images/online`, {}); if (!quiet) toast("Billede hentet"); render(); }
+    try { await post(`/api/filaments/${f.id}/images/online`, {}); if (!quiet) toast(L("Billede hentet")); render(); }
     catch (e) { if (!quiet) toast(e.message, true); }
   };
   $("#getImg").onclick = () => fetchImg(false);
   if (!f.images.length && !triedImg.has(f.id)) { triedImg.add(f.id); fetchImg(true); }
-  $("#addU").onclick = () => dialog(`<h2>Billede fra adresse</h2><label class="f">Billedets adresse (URL)<input name="url" type="url" required placeholder="https://…"></label>
+  $("#addU").onclick = () => dialog(L`<h2>Billede fra adresse</h2><label class="f">Billedets adresse (URL)<input name="url" type="url" required placeholder="https://…"></label>
     <label class="row small" style="margin-top:.6rem"><input type="checkbox" name="copy" checked> Gem en kopi her, så billedet virker selv hvis siden forsvinder</label>
     <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
-  async (form) => { await run(() => post(`/api/filaments/${f.id}/images/url`, { url: form.url.value, copy: form.copy.checked }), "Billede tilføjet"); render(); });
+  async (form) => { await run(() => post(`/api/filaments/${f.id}/images/url`, { url: form.url.value, copy: form.copy.checked }), L("Billede tilføjet")); render(); });
 });
 
 function editLink(fid, l) {
   l = l || { kind: "buy", currency: "DKK" };
-  dialog(`<h2>${l.id ? "Ret link" : "Nyt link"}</h2><div class="form">
+  dialog(L`<h2>${l.id ? L("Ret link") : L("Nyt link")}</h2><div class="form">
     <label class="f">Type<select name="kind">${Object.entries(LINK).map(([k, v]) => `<option value="${k}" ${l.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <label class="f">Navn (fx butik)<input name="label" value="${esc(l.label || "")}" placeholder="fx 3DJake"></label>
     <label class="f full">Adresse<input name="url" type="url" required value="${esc(l.url || "")}" placeholder="https://…"></label>
@@ -323,13 +323,13 @@ function editLink(fid, l) {
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = { kind: form.kind.value, label: form.label.value, url: form.url.value, price: form.price.value, currency: form.currency.value };
-    await run(() => (l.id ? put(`/api/links/${l.id}`, b) : post(`/api/filaments/${fid}/links`, b)), "Gemt"); render();
+    await run(() => (l.id ? put(`/api/links/${l.id}`, b) : post(`/api/filaments/${fid}/links`, b)), L("Gemt")); render();
   });
 }
 
 async function addSpools(f) {
   const nx = await api("/api/next-code").catch(() => ({}));
-  dialog(`<h2>Tilføj rulle(r)</h2><p class="muted small">${esc(f.brand)} ${esc(f.name)}${nx.code ? ` · næste nummer: <b>${esc(nx.code)}</b>` : ""}</p><div class="form">
+  dialog(L`<h2>Tilføj rulle(r)</h2><p class="muted small">${esc(f.brand)} ${esc(f.name)}${nx.code ? L` · næste nummer: <b>${esc(nx.code)}</b>` : ""}</p><div class="form">
     <label class="f">Antal<input name="count" type="number" min="1" max="50" value="1"></label>
     <label class="f">Filament pr. rulle (g)<input name="remaining_g" inputmode="decimal" value="${esc(f.nominal_g ?? 1000)}"></label>
     <label class="f">Placering<select name="location_id">${locOptions()}</select></label>
@@ -338,32 +338,113 @@ async function addSpools(f) {
     <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
   async (form) => {
     const r = await run(() => post("/api/spools", { filament_id: f.id, count: form.count.value, remaining_g: form.remaining_g.value, location_id: form.location_id.value || null, price: form.price.value, nfc_uid: form.nfc_uid.value }));
-    toast(`Oprettet: ${r.codes.join(", ")}`); render();
+    toast(L`Oprettet: ${r.codes.join(", ")}`); render();
   });
 }
 
 // ------------------------------------------------------------------ spools
+// colour families for the spool filter – hue in degrees; neighbours along the rainbow are shown too
+const COLOURS = [
+  ["red", L("Rød"), "#e03131", 0], ["orange", L("Orange"), "#f76707", 28], ["gold", L("Guld"), "#e8b400", 45], ["yellow", L("Gul"), "#fcc419", 55],
+  ["lime", L("Lime"), "#94d82d", 85], ["green", L("Grøn"), "#2f9e44", 125], ["teal", L("Turkis"), "#12b886", 165], ["cyan", L("Cyan"), "#15aabf", 190],
+  ["blue", L("Blå"), "#1c7ed6", 218], ["violet", L("Violet"), "#7048e8", 258], ["purple", L("Lilla"), "#ae3ec9", 285], ["pink", L("Pink"), "#e64980", 330],
+  ["brown", L("Brun"), "#8d5524", null], ["white", L("Hvid"), "#ffffff", null], ["grey", L("Grå"), "#adb5bd", null], ["black", L("Sort"), "#212529", null],
+];
+function hsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  return { h: (h + 360) % 360, s: sat, l };
+}
+const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+// how close a colour is to a family: 0 = right in it, larger = further away, null = not shown
+function colourScore(hex, fam) {
+  const c = hsl(hex);
+  if (!c) return null;
+  const grey = c.s < 0.15 || c.l > 0.93 || c.l < 0.09;
+  const brown = !grey && c.h >= 10 && c.h <= 50 && c.l < 0.42;
+  const [key, , , hue] = COLOURS.find((x) => x[0] === fam) || [];
+  if (key === "white") return grey && c.l > 0.7 ? 1 - c.l : c.l > 0.85 && c.s < 0.4 ? 0.3 + (1 - c.l) : null;
+  if (key === "black") return grey && c.l < 0.3 ? c.l : c.l < 0.18 ? 0.3 + c.l : null;
+  if (key === "grey") return grey && c.l >= 0.25 && c.l <= 0.8 ? Math.abs(c.l - 0.55) : null;
+  if (key === "brown") return brown ? 0 : !grey && c.h <= 40 && c.l < 0.55 ? 0.5 : null;
+  if (grey || hue == null) return null;
+  if (brown && !["red", "orange", "gold"].includes(key)) return null;
+  const d = hueDist(c.h, hue);
+  return d <= 42 ? d / 42 + (brown ? 0.4 : 0) : null;
+}
 route("spools", async (_, q) => {
   await locs();
   const st = q.status || "active";
   const list = await api(`/api/spools?status=${st}${q.location ? "&location_id=" + q.location : ""}`);
-  app.innerHTML = `<div class="row sp"><h1>Ruller</h1></div>
-    <div class="tabs">${[["active", "Aktive"], ["empty", "Tomme"], ["archived", "Arkiverede"], ["all", "Alle"]].map(([k, v]) => `<a href="#/spools?status=${k}" class="${st === k ? "on" : ""}">${v}</a>`).join("")}</div>
-    <div class="list">${list.map(spoolItem).join("") || `<div class="card muted">Ingen ruller.</div>`}</div>`;
+  let F = {};
+  try { F = JSON.parse(lsGet("spoolFilter") || "{}"); } catch { F = {}; }
+  const uniq = (fn) => [...new Set(list.map(fn).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const types = uniq((s) => s.filament && s.filament.type), brands = uniq((s) => s.filament && s.filament.brand), places = uniq((s) => s.location);
+  const opt = (v, cur) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(v)}</option>`;
+  app.innerHTML = L`<div class="row sp"><h1>Ruller</h1><span class="muted small" id="fCount"></span></div>
+    <div class="tabs">${[["active", L("Aktive")], ["empty", L("Tomme")], ["archived", L("Arkiverede")], ["all", L("Alle")]].map(([k, v]) => `<a href="#/spools?status=${k}" class="${st === k ? "on" : ""}">${v}</a>`).join("")}</div>
+    <details class="card filters" ${matchMedia("(max-width: 700px)").matches && !(F.q || F.type || F.brand || F.loc || F.cond || F.colour) ? "" : "open"}><summary class="small muted">Filtre og sortering</summary>
+      <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+        <input id="fQ" placeholder="Søg: K-nummer, navn, brand…" value="${esc(F.q || "")}" style="flex:1;min-width:12rem">
+        <select id="fType"><option value="">Alle materialer</option>${types.map((t) => opt(t, F.type)).join("")}</select>
+        <select id="fBrand"><option value="">Alle producenter</option>${brands.map((t) => opt(t, F.brand)).join("")}</select>
+        <select id="fLoc"><option value="">Alle placeringer</option>${places.map((t) => opt(t, F.loc)).join("")}</select>
+        <select id="fCond"><option value="">Ny og brugt</option>
+          ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      </div>
+      <div class="row colours" style="gap:.3rem;flex-wrap:wrap;margin-top:.5rem"><span class="small muted">Farve:</span>
+        ${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip ${F.colour === k ? "on" : ""}" data-col="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}
+        <button type="button" class="chip" id="fClear">Nulstil filtre</button></div>
+    </details>
+    <div class="list" id="fList"></div>`;
+  const draw = () => {
+    lsSet("spoolFilter", JSON.stringify(F));
+    const words = String(F.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    let rows = list.filter((s) => {
+      const f = s.filament || {};
+      if (F.type && f.type !== F.type) return false;
+      if (F.brand && f.brand !== F.brand) return false;
+      if (F.loc && s.location !== F.loc) return false;
+      const full = s.pct == null || s.pct >= 98;
+      if (F.cond === "new" && (s.opened_at || !full)) return false;
+      if (F.cond === "used" && !(s.opened_at || !full)) return false;
+      if (F.cond === "low" && !(s.pct != null && s.pct < 15)) return false;
+      if (words.length) { const hay = [s.code, f.brand, f.name, f.type, s.location, s.slot].join(" ").toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
+      return true;
+    }).map((s) => ({ s, c: F.colour ? colourScore((s.filament || {}).color, F.colour) : 0 })).filter((x) => x.c != null);
+    const num = (s) => parseInt(String(s.code).replace(/\D/g, "")) || 0;
+    const by = { code: (a, b) => num(a.s) - num(b.s), least: (a, b) => (a.s.remaining_g ?? 1e9) - (b.s.remaining_g ?? 1e9), most: (a, b) => (b.s.remaining_g ?? -1) - (a.s.remaining_g ?? -1),
+      name: (a, b) => ((a.s.filament || {}).brand + (a.s.filament || {}).name).localeCompare((b.s.filament || {}).brand + (b.s.filament || {}).name) }[F.sort || "code"];
+    rows.sort((a, b) => (F.colour ? a.c - b.c : 0) || by(a, b));
+    $("#fList").innerHTML = rows.map((x) => spoolItem(x.s)).join("") || L`<div class="card muted">Ingen ruller passer til filtrene.</div>`;
+    $("#fCount").textContent = rows.length === list.length ? L`${list.length} ruller` : L`${rows.length} af ${list.length} ruller`;
+    $$("[data-col]").forEach((b) => b.classList.toggle("on", b.dataset.col === F.colour));
+  };
+  $("#fQ").oninput = (e) => { F.q = e.target.value; draw(); };
+  for (const [id, k] of [["#fType", "type"], ["#fBrand", "brand"], ["#fLoc", "loc"], ["#fCond", "cond"], ["#fSort", "sort"]]) $(id).onchange = (e) => { F[k] = e.target.value; draw(); };
+  $$("[data-col]").forEach((b) => (b.onclick = () => { F.colour = F.colour === b.dataset.col ? "" : b.dataset.col; draw(); }));
+  $("#fClear").onclick = () => { F = { sort: F.sort }; $("#fQ").value = ""; ["#fType", "#fBrand", "#fLoc", "#fCond"].forEach((i) => ($(i).value = "")); draw(); };
+  draw();
 });
 
 route("spool", async ([id]) => {
   const [s] = await Promise.all([api(`/api/spools/${id}`), locs()]);
   const f = s.filament;
-  app.innerHTML = `<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
+  app.innerHTML = L`<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
   <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type)}</a></div>
   <div class="grid">
-    <div class="card"><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + " % af " + gr(f.nominal_g) : ""}${s.gross_g ? ` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div>
+    <div class="card"><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div>
       <div class="row" style="margin-top:.6rem"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret</button></div></div>
-    <div class="card"><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: "Aktiv", empty: "Tom", archived: "Arkiveret" }[s.status] || s.status}</dd>
-      <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? " (rulle)" : " (filament)"}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
-      <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString("da-DK") : "–"}</dd></dl>
-      <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
+    <div class="card"><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
+      <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
+      <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd></dl>
+      <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}</div></div>
     <div class="card labelcard"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
@@ -377,40 +458,40 @@ route("spool", async ([id]) => {
   $("#tape").value = lsGet("tape") || "24";
   tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
-  $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), "Lagt i label-køen"); labelBadge(); };
+  $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), L("Lagt i label-køen")); labelBadge(); };
   $("#weigh").onclick = async () => {
     const pk = await api("/api/packaging");
     const last = lsGet("weighPack") || "";
-    dialog(`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
+    dialog(L`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
     <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label>
     <div style="margin-top:.7rem"><div class="small muted" style="margin-bottom:.3rem">Ligger rullen stadig i emballagen?</div>
       <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag" ${last.includes("bag") ? "checked" : ""}> I plastikpose – trækkes fra: <input name="bag_g" inputmode="decimal" value="${pk.bag_g}" style="width:4.5rem"> g</label>
       <label class="row small" style="gap:.4rem;margin-top:.3rem"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> I papæske – trækkes fra: <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g</label>
-      ${!pk.bag_set || !pk.box_set ? `<div class="small muted" style="margin-top:.3rem">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
+      ${!pk.bag_set || !pk.box_set ? L`<div class="small muted" style="margin-top:.3rem">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
     <div class="small" id="wNet" style="margin-top:.6rem"></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
     async (form) => {
       if (+form.bag_g.value !== pk.bag_g || +form.box_g.value !== pk.box_g) await put("/api/packaging", { bag_g: form.bag_g.value, box_g: form.box_g.value });
       lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
-      await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), "Vejet"); render();
+      await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), L("Vejet")); render();
     });
     const f = $("#dlgForm");
     const net = () => { const g = parseFloat(String(f.g.value).replace(",", ".")); if (!g || s.empty_eff == null) { $("#wNet").textContent = ""; return; }
       const n = g - s.empty_eff - (f.bag.checked ? +String(f.bag_g.value).replace(",", ".") || 0 : 0) - (f.box.checked ? +String(f.box_g.value).replace(",", ".") || 0 : 0);
-      $("#wNet").innerHTML = `Filament tilbage: <b>${gr(Math.max(0, n))}</b>`; };
+      $("#wNet").innerHTML = L`Filament tilbage: <b>${gr(Math.max(0, n))}</b>`; };
     ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
   };
-  $("#use").onclick = () => dialog(`<h2>Brugt filament</h2><label class="f">Gram<input name="g" inputmode="decimal" autofocus required></label><label class="f">Note<input name="n" placeholder="fx testprint"></label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), "Trukket fra"); render(); });
-  $("#adj").onclick = () => dialog(`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`, async (form) => { await run(() => put(`/api/spools/${s.id}`, { remaining_g: form.g.value }), "Gemt"); render(); });
-  $("#dried").onclick = async () => { await run(() => put(`/api/spools/${s.id}`, { dried_at: new Date().toISOString().slice(0, 10) }), "Noteret"); render(); };
-  if ($("#find")) $("#find").onclick = () => run(() => post(`/api/spools/${s.id}/find`), "LED tændt");
-  $("#editS").onclick = () => dialog(`<h2>Ret ${esc(s.code)}</h2><div class="form">
+  $("#use").onclick = () => dialog(L`<h2>Brugt filament</h2><label class="f">Gram<input name="g" inputmode="decimal" autofocus required></label><label class="f">Note<input name="n" placeholder="fx testprint"></label>
+    <div class="row" style="margin-top:1rem"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), L("Trukket fra")); render(); });
+  $("#adj").onclick = () => dialog(L`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`, async (form) => { await run(() => put(`/api/spools/${s.id}`, { remaining_g: form.g.value }), L("Gemt")); render(); });
+  $("#dried").onclick = async () => { await run(() => put(`/api/spools/${s.id}`, { dried_at: new Date().toISOString().slice(0, 10) }), L("Noteret")); render(); };
+  if ($("#find")) $("#find").onclick = () => run(() => post(`/api/spools/${s.id}/find`), L("LED tændt"));
+  $("#editS").onclick = () => dialog(L`<h2>Ret ${esc(s.code)}</h2><div class="form">
     <label class="f">Placering<select name="location_id">${locOptions(s.location_id)}</select></label>
     <label class="f">Plads (fx hylde 2, plads 5)<input name="slot" value="${esc(s.slot || "")}"></label>
     <label class="f">LED-nummer (til Find)<input name="led" inputmode="numeric" value="${esc(s.led ?? "")}"></label>
-    <label class="f">Status<select name="status">${[["active", "Aktiv"], ["empty", "Tom"], ["archived", "Arkiveret"]].map(([k, v]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+    <label class="f">Status<select name="status">${[["active", L("Aktiv")], ["empty", L("Tom")], ["archived", L("Arkiveret")]].map(([k, v]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <label class="f">Tom spole (g) – kun hvis anderledes<input name="empty_g" inputmode="decimal" value="${esc(s.empty_g ?? "")}" placeholder="${esc(f.empty_g ?? "")}"></label>
     <label class="f">NFC-tag<input name="nfc_uid" value="${esc(s.nfc_uid || "")}"></label>
     <label class="f">Åbnet<input name="opened_at" type="date" value="${esc(s.opened_at || "")}"></label>
@@ -421,20 +502,20 @@ route("spool", async ([id]) => {
   async (form) => {
     const b = {}; ["location_id", "slot", "led", "status", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "notes"].forEach((k) => (b[k] = form[k].value));
     b.location_id = b.location_id ? +b.location_id : null;
-    await run(() => put(`/api/spools/${s.id}`, b), "Gemt"); render();
+    await run(() => put(`/api/spools/${s.id}`, b), L("Gemt")); render();
   });
   $("#swapF").onclick = () => {
-    dialog(`<h2>Skift filament på ${esc(s.code)}</h2><p class="small muted">Nu: ${esc(f.brand)} ${esc(f.name)}. Vægt, placering og historik bliver på rullen.</p>
+    dialog(L`<h2>Skift filament på ${esc(s.code)}</h2><p class="small muted">Nu: ${esc(f.brand)} ${esc(f.name)}. Vægt, placering og historik bliver på rullen.</p>
       <div class="row"><input id="swQ" placeholder="fx prusament pc blend light grey" style="flex:1"><button type="button" id="swGo">Søg</button></div>
       <div id="swHits" class="list" style="margin-top:.5rem"></div>`, null);
     const find = async () => {
       const q = await api(`/api/catalog?q=${encodeURIComponent($("#swQ").value)}&limit=8`);
-      $("#swHits").innerHTML = q.items.map((m, i) => `<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || `<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+      $("#swHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
       $$("[data-w]").forEach((b) => (b.onclick = async () => {
         const m = q.items[+b.dataset.w];
         const nf = await run(() => post("/api/filaments", { catalog_slug: m.slug, from_catalog: true, package: 0 }));
         if (!nf) return;
-        await run(() => put(`/api/spools/${s.id}`, { filament_id: nf.id }), `Skiftet til ${m.brand} ${m.name}`);
+        await run(() => put(`/api/spools/${s.id}`, { filament_id: nf.id }), L`Skiftet til ${m.brand} ${m.name}`);
         $("#dlg").close(); render();
       }));
     };
@@ -442,14 +523,14 @@ route("spool", async ([id]) => {
     $("#swQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); find(); } };
     $("#swQ").focus();
   };
-  $("#delS").onclick = async () => { if (await confirmDlg(`Slet ${esc(s.code)} og dens historik? Brug hellere "Arkiveret", hvis rullen bare er brugt op.`)) { await run(() => del(`/api/spools/${s.id}`), "Slettet"); go(`#/filament/${f.id}`); } };
+  $("#delS").onclick = async () => { if (await confirmDlg(L`Slet ${esc(s.code)} og dens historik? Brug hellere "Arkiveret", hvis rullen bare er brugt op.`)) { await run(() => del(`/api/spools/${s.id}`), L("Slettet")); go(`#/filament/${f.id}`); } };
 });
 
 // ------------------------------------------------------------------ catalog
 route("catalog", async (_, q) => {
   if (q.slug) return catalogItem(q.slug, +q.package || 0);
   const facets = await api("/api/catalog/facets");
-  app.innerHTML = `<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? VERSION.catalog.count.toLocaleString("da-DK") + " filamenter fra OpenPrintTag-databasen · " + esc(VERSION.catalog.built) : ""}</span></div>
+  app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) : ""}</span></div>
     <div class="row" style="margin-bottom:.8rem"><input id="cq" placeholder="Søg, fx prusament petg galaxy" value="${esc(q.q || "")}" style="flex:1;min-width:200px">
       <select id="ct"><option value="">Alle materialer</option>${facets.types.slice(0, 80).map(([t, n]) => `<option ${q.type === t ? "selected" : ""} value="${esc(t)}">${esc(t)} (${n})</option>`).join("")}</select>
       <select id="cb"><option value="">Alle brands</option>${facets.brands.map(([b, n]) => `<option ${q.brand === b ? "selected" : ""} value="${esc(b)}">${esc(b)} (${n})</option>`).join("")}</select></div>
@@ -460,7 +541,7 @@ route("catalog", async (_, q) => {
     if (!qq && !t && !b) return;
     const r = await api(`/api/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}&limit=60`);
     $("#cres").className = "";
-    $("#cres").innerHTML = `<p class="muted small">${r.total} fundet${r.total > r.items.length ? ` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
+    $("#cres").innerHTML = L`<p class="muted small">${r.total} fundet${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
       <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</div><div class="small muted">${esc(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
       <span class="small muted">${m.packages.length} pakninger</span></a>`).join("")}</div>`;
@@ -474,20 +555,20 @@ route("catalog", async (_, q) => {
 async function catalogItem(slug, pk) {
   const [m] = await Promise.all([api(`/api/catalog/item/${encodeURIComponent(slug)}`), locs()]);
   const p = m.props || {};
-  app.innerHTML = `<p class="small"><a href="javascript:history.back()">← Tilbage</a></p>
+  app.innerHTML = L`<p class="small"><a href="javascript:history.back()">← Tilbage</a></p>
   <div class="hero"><div>${m.photos[0] ? `<img class="main" src="${esc(m.photos[0])}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(m.color || "#ccc")}"></div></div>`}</div>
   <div><h1>${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</h1>
     <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${esc(m.type)}</span>${m.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
-    <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? ` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? ` · <a href="${esc(x.url)}" target="_blank" rel="noopener">produktside ↗</a>` : ""}</div></div></label>`).join("") || `<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
+    <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">produktside ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
     <div class="form" style="margin-top:.8rem"><label class="f">Ruller at oprette nu<input name="count" type="number" min="0" max="50" value="1"></label><label class="f">Placering<select name="loc">${locOptions()}</select></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Opret filament${""}</button></div></form></div></div>`;
   $("#cf").onsubmit = async (e) => {
     e.preventDefault();
     const fm = e.target, pki = fm.pk ? +(fm.querySelector("[name=pk]:checked") || { value: 0 }).value : 0;
     const r = await run(() => post("/api/filaments", { catalog_slug: slug, from_catalog: true, package: pki }));
-    if (r.existing) toast("Filamentet findes allerede – ruller lægges på det");
+    if (r.existing) toast(L("Filamentet findes allerede – ruller lægges på det"));
     const n = +fm.count.value;
     if (n > 0) await run(() => post("/api/spools", { filament_id: r.id, count: n, location_id: fm.loc.value || null }));
     go(`#/filament/${r.id}`);
@@ -498,21 +579,21 @@ async function catalogItem(slug, pk) {
 route("jobs", async (_, q) => {
   if (q.new) return newJob(q);
   const list = await api("/api/jobs");
-  app.innerHTML = `<div class="row sp"><h1>Print</h1><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div>
-  <div class="list">${list.map((j) => `<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? `<span class="pill warn">planlagt</span>` : ""}</div>
-    <div class="row">${j.status === "planned" ? `<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Print</h1><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div>
+  <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
+    <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
     <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${esc(l.type || "")} ${gr(l.grams)}</span>`).join("")}</div>
-    <div class="small muted">I alt ${gr(j.grams)}</div></div>`).join("") || `<div class="card muted">Ingen print registreret endnu.</div>`}</div>`;
-  $$("[data-done]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/jobs/${b.dataset.done}/complete`), "Trukket fra rullerne"); render(); }));
-  $$("[data-dj]").forEach((b) => (b.onclick = async () => { if (await confirmDlg("Slet printet? Filamentet lægges tilbage på rullerne.")) { await run(() => del(`/api/jobs/${b.dataset.dj}`), "Slettet"); render(); } }));
+    <div class="small muted">I alt ${gr(j.grams)}</div></div>`).join("") || L`<div class="card muted">Ingen print registreret endnu.</div>`}</div>`;
+  $$("[data-done]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/jobs/${b.dataset.done}/complete`), L("Trukket fra rullerne")); render(); }));
+  $$("[data-dj]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Slet printet? Filamentet lægges tilbage på rullerne."))) { await run(() => del(`/api/jobs/${b.dataset.dj}`), L("Slettet")); render(); } }));
 });
 
 async function newJob(q = {}) {
   const [ps, spools] = await Promise.all([printers(true), api("/api/spools?status=active")]);
-  const opt = (sel) => `<option value="">– vælg rulle –</option>` + spools.map((s) => `<option value="${s.id}" ${+sel === s.id ? "selected" : ""}>${esc(s.code)} · ${esc(s.filament.type)} · ${esc(s.filament.brand)} ${esc(s.filament.name)} (${gr(s.remaining_g)})</option>`).join("");
-  app.innerHTML = `<p class="small"><a href="#/jobs">← Print</a></p><h1>Nyt print</h1>
+  const opt = (sel) => L`<option value="">– vælg rulle –</option>` + spools.map((s) => `<option value="${s.id}" ${+sel === s.id ? "selected" : ""}>${esc(s.code)} · ${esc(s.filament.type)} · ${esc(s.filament.brand)} ${esc(s.filament.name)} (${gr(s.remaining_g)})</option>`).join("");
+  app.innerHTML = L`<p class="small"><a href="#/jobs">← Print</a></p><h1>Nyt print</h1>
   <form id="jf" class="card"><div class="form"><label class="f">Navn<input name="name" placeholder="fx Beslag v3"></label>
-    <label class="f">Printer<select name="printer">${ps.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.tools} værktøj${p.tools > 1 ? "er" : ""})</option>`).join("")}</select></label></div>
+    <label class="f">Printer<select name="printer">${ps.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.tools > 1 ? L`${p.tools} værktøjer` : L`${p.tools} værktøj`})</option>`).join("")}</select></label></div>
     <h3>Værktøjer / filamenter</h3><div class="small muted">Gram pr. værktøj finder du i PrusaSlicer under "Filament forbrug".</div>
     <div id="tools"></div><button type="button" id="addT" class="sm">+ Værktøj</button>
     <div id="cres" style="margin-top:1rem"></div>
@@ -529,17 +610,17 @@ async function newJob(q = {}) {
   const lines = () => $$(".tool", tools).map((d, i) => ({ tool: i + 1, spool_id: +$("select", d).value || null, grams: $("input", d).value })).filter((l) => l.spool_id);
   const check = async () => {
     const r = await run(() => post("/api/compat", { printer_id: +$("[name=printer]").value, tools: lines() }));
-    $("#cres").innerHTML = `<div class="card" style="background:#fafbfc"><div class="row sp"><b>Resultat</b>${{ ok: `<span class="pill ok">Ser fint ud</span>`, warn: `<span class="pill warn">Bemærk</span>`, error: `<span class="pill err">Problem</span>` }[r.result]}</div>
+    $("#cres").innerHTML = L`<div class="card" style="background:#fafbfc"><div class="row sp"><b>Resultat</b>${{ ok: L`<span class="pill ok">Ser fint ud</span>`, warn: L`<span class="pill warn">Bemærk</span>`, error: L`<span class="pill err">Problem</span>` }[r.result]}</div>
       ${issues(r.issues)}${r.items.map((i) => `<div style="margin-top:.5rem"><b>T${i.tool}</b> ${sw(i.filament.color)} ${esc(i.filament.type)} ${esc(i.filament.brand)} ${esc(i.filament.name)}${issues(i.issues) || `<div class="issue ok">OK</div>`}</div>`).join("")}</div>`;
     return r;
   };
   $("#chk").onclick = check;
   $("#jf").onsubmit = async (e) => {
     e.preventDefault();
-    const ls = lines(); if (!ls.length) return toast("Vælg mindst én rulle", true);
+    const ls = lines(); if (!ls.length) return toast(L("Vælg mindst én rulle"), true);
     const r = await check();
-    if (r.result === "error" && !(await confirmDlg("Kombinationen har problemer (se listen). Gem alligevel?", "Gem alligevel"))) return;
-    await run(() => post("/api/jobs", { name: e.target.name.value, printer_id: +e.target.printer.value, status: e.submitter?.value === "planned" ? "planned" : "done", lines: ls }), "Gemt");
+    if (r.result === "error" && !(await confirmDlg(L("Kombinationen har problemer (se listen). Gem alligevel?"), L("Gem alligevel")))) return;
+    await run(() => post("/api/jobs", { name: e.target.name.value, printer_id: +e.target.printer.value, status: e.submitter?.value === "planned" ? "planned" : "done", lines: ls }), L("Gemt"));
     if (q.printer) post(`/api/printers/${q.printer}/finished/clear`).catch(() => {});
     go("#/jobs");
   };
@@ -550,15 +631,15 @@ let ROOMS = null;
 async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms"); return ROOMS; }
 route("locations", async () => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
-  const card = (l) => `<a class="card" href="#/location/${l.id}" style="color:inherit;text-decoration:none"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>`;
+  const card = (l) => L`<a class="card" href="#/location/${l.id}" style="color:inherit;text-decoration:none"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>`;
   const groups = rs.map((r) => ({ r, ls: ls.filter((l) => l.room_id === r.id) }));
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
-  app.innerHTML = `<div class="row sp"><h1>Placeringer</h1><div class="row"><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
-  ${groups.map(({ r, ls }) => `<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}</span></h2>
+  app.innerHTML = L`<div class="row sp"><h1>Placeringer</h1><div class="row"><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  ${groups.map(({ r, ls }) => L`<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}</span></h2>
       <div class="row"><button class="sm" data-addloc="${r.id}">+ Placering her</button><button class="sm" data-er="${r.id}">Ret rum</button></div></div>
-    <div class="grid" style="margin-top:.6rem">${ls.map(card).join("") || `<div class="card muted small">Ingen placeringer i ${esc(r.name)} endnu.</div>`}</div>`).join("")}
-  ${loose.length ? `<h2>${rs.length ? "Uden rum" : "Alle placeringer"}</h2><div class="grid">${loose.map(card).join("")}</div>` : ""}
-  ${!ls.length && !rs.length ? `<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), og læg placeringer i det (fx "Reol A, hylde 2" eller "Tørreboks 1").</div>` : ""}`;
+    <div class="grid" style="margin-top:.6rem">${ls.map(card).join("") || L`<div class="card muted small">Ingen placeringer i ${esc(r.name)} endnu.</div>`}</div>`).join("")}
+  ${loose.length ? `<h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2><div class="grid">${loose.map(card).join("")}</div>` : ""}
+  ${!ls.length && !rs.length ? L`<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), og læg placeringer i det (fx "Reol A, hylde 2" eller "Tørreboks 1").</div>` : ""}`;
   $("#addLoc").onclick = () => editLoc(null);
   $("#addRoom").onclick = () => editRoom(null);
   $$("[data-addloc]").forEach((b) => (b.onclick = () => editLoc({ room_id: +b.dataset.addloc })));
@@ -566,18 +647,18 @@ route("locations", async () => {
 });
 function editRoom(r) {
   r = r || {};
-  dialog(`<h2>${r.id ? "Ret rum" : "Nyt rum"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
-    ${(ROOMS || []).filter((x) => x.id !== r.id).length ? `<div class="full small muted">Rum du har: ${(ROOMS || []).filter((x) => x.id !== r.id).map((x) => esc(x.name)).join(", ")}</div>` : ""}
+  dialog(L`<h2>${r.id ? L("Ret rum") : L("Nyt rum")}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+    ${(ROOMS || []).filter((x) => x.id !== r.id).length ? L`<div class="full small muted">Rum du har: ${(ROOMS || []).filter((x) => x.id !== r.id).map((x) => esc(x.name)).join(", ")}</div>` : ""}
     <label class="f full">Noter<input name="notes" value="${esc(r.notes || "")}"></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${r.id ? `<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
-  async (f) => { const b = { name: f.name.value, notes: f.notes.value }; await run(() => (r.id ? put(`/api/rooms/${r.id}`, b) : post("/api/rooms", b)), "Gemt"); await rooms(true); render(); });
-  if (r.id) $("#delR").onclick = async () => { $("#dlg").close(); if (await confirmDlg(`Slet rummet ${esc(r.name)}? Placeringerne beholdes, men mister rummet.`)) { await run(() => del(`/api/rooms/${r.id}`), "Slettet"); await rooms(true); await locs(true); render(); } };
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${r.id ? L`<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value }; await run(() => (r.id ? put(`/api/rooms/${r.id}`, b) : post("/api/rooms", b)), L("Gemt")); await rooms(true); render(); });
+  if (r.id) $("#delR").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet rummet ${esc(r.name)}? Placeringerne beholdes, men mister rummet.`)) { await run(() => del(`/api/rooms/${r.id}`), L("Slettet")); await rooms(true); await locs(true); render(); } };
 }
 async function editLoc(l) {
   l = l || {};
   const [rs, ls] = await Promise.all([rooms(), locs()]);
   const names = [...new Set(ls.filter((x) => x.id !== l.id).map((x) => x.name))].sort((a, b) => a.localeCompare(b, "da"));
-  dialog(`<h2>${l.id ? "Ret placering" : "Ny placering"}</h2><div class="form">
+  dialog(L`<h2>${l.id ? L("Ret placering") : L("Ny placering")}</h2><div class="form">
     <label class="f full">Rum<select name="room_id"><option value="">(intet rum)</option>${rs.map((r) => `<option value="${r.id}" ${l.room_id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2" list="locNames" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <datalist id="locNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -585,14 +666,14 @@ async function editLoc(l) {
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
     <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="http://10.0.0.50"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
-  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), "Gemt"); await locs(true); render(); });
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), L("Gemt")); await locs(true); render(); });
   // show what the other places in the chosen room are called, so new names follow the same pattern
   const f = $("#dlgForm"), same = $("#locSame");
   const showSame = () => {
     const rid = f.room_id.value ? +f.room_id.value : null;
     const inRoom = ls.filter((x) => x.id !== l.id && (x.room_id || null) === rid).map((x) => x.name).sort((a, b) => a.localeCompare(b, "da"));
     const room = rs.find((r) => r.id === rid);
-    same.innerHTML = inRoom.length ? `Allerede ${room ? "i " + esc(room.name) : "uden rum"}: ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? `Ingen placeringer i ${esc(room.name)} endnu.` : "");
+    same.innerHTML = inRoom.length ? L`Allerede ${room ? "i " + esc(room.name) : L("uden rum")}: ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? L`Ingen placeringer i ${esc(room.name)} endnu.` : "");
     $$("[data-nm]", same).forEach((a) => (a.onclick = (e) => { e.preventDefault(); f.name.value = a.dataset.nm; f.name.focus(); }));
   };
   f.room_id.onchange = showSame;
@@ -600,18 +681,18 @@ async function editLoc(l) {
 }
 route("location", async ([id]) => {
   const ls = await locs(true), l = ls.find((x) => x.id === +id);
-  if (!l) throw new Error("Placeringen findes ikke");
+  if (!l) throw new Error(L("Placeringen findes ikke"));
   const sp = await api(`/api/spools?location_id=${id}`);
-  app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
+  app.innerHTML = L`<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
     <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}`)}" style="flex-basis:100%">
     <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
     <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
-    ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
+    ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
   tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#edL").onclick = () => editLoc(l);
-  $("#delL").onclick = async () => { if (await confirmDlg(`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), "Slettet"); await locs(true); go("#/locations"); } };
+  $("#delL").onclick = async () => { if (await confirmDlg(L`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), L("Slettet")); await locs(true); go("#/locations"); } };
 });
 
 
@@ -628,7 +709,7 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 route("scan", async () => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
   let room = lsGet("scanRoom"), loc = lsGet("scanLoc");
-  app.innerHTML = `<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
+  app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
     <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
@@ -647,13 +728,13 @@ route("scan", async () => {
   const fillLocs = () => {
     const rid = $("#sRoom").value;
     const opts = ls.filter((l) => !rid || String(l.room_id) === rid);
-    $("#sLoc").innerHTML = `<option value="">(ingen placering)</option>` + opts.map((l) => `<option value="${l.id}" ${String(l.id) === loc ? "selected" : ""}>${esc(rid ? l.name : l.label || l.name)}</option>`).join("");
+    $("#sLoc").innerHTML = L`<option value="">(ingen placering)</option>` + opts.map((l) => `<option value="${l.id}" ${String(l.id) === loc ? "selected" : ""}>${esc(rid ? l.name : l.label || l.name)}</option>`).join("");
   };
   fillLocs();
   $("#sRoom").onchange = () => { lsSet("scanRoom", $("#sRoom").value); loc = ""; fillLocs(); lsSet("scanLoc", $("#sLoc").value); };
   $("#sLoc").onchange = () => { loc = $("#sLoc").value; lsSet("scanLoc", loc); };
   const locId = () => ($("#sLoc").value ? +$("#sLoc").value : null);
-  const locName = () => { const l = ls.find((x) => x.id === locId()); return l ? l.label || l.name : "ingen placering"; };
+  const locName = () => { const l = ls.find((x) => x.id === locId()); return l ? l.label || l.name : L("ingen placering"); };
   const logLine = (html) => $("#sLog").insertAdjacentHTML("afterbegin", `<div class="card small" style="padding:.5rem .7rem">${html}</div>`);
 
   async function handle(code) {
@@ -667,46 +748,46 @@ route("scan", async () => {
       if (l) {
         $("#sRoom").value = l.room_id ? String(l.room_id) : ""; lsSet("scanRoom", $("#sRoom").value);
         loc = String(l.id); fillLocs(); $("#sLoc").value = loc; lsSet("scanLoc", loc);
-        res.innerHTML = `<div class="card" style="border-color:#a5d8ff;background:#e7f5ff">📍 Placering valgt: <b>${esc(l.label || l.name)}</b>. Scan nu rullerne, der ligger her.</div>`;
+        res.innerHTML = L`<div class="card" style="border-color:#a5d8ff;background:#e7f5ff">📍 Placering valgt: <b>${esc(l.label || l.name)}</b>. Scan nu rullerne, der ligger her.</div>`;
         logLine(`📍 ${esc(l.label || l.name)}`);
-      } else res.innerHTML = `<div class="card"><div class="issue warn">Ukendt placering</div></div>`;
+      } else res.innerHTML = L`<div class="card"><div class="issue warn">Ukendt placering</div></div>`;
       setTimeout(() => (scanBusy = false), 800);
       return;
     }
-    res.innerHTML = `<div class="card muted">Slår ${esc(code)} op…</div>`;
+    res.innerHTML = L`<div class="card muted">Slår ${esc(code)} op…</div>`;
     setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     let r;
     try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
     const add = async (b, label) => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
-      logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? " (fandtes – flyttet)" : ""}`);
-      res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : `<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? ", eller print labelen fra 🏷️ Labels" : " – Prusament-QR'en virker også"}.</div>`} Scan næste rulle.</div>`;
+      logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
-      res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || "ingen placering")} · ${gr(s.remaining_g)}</div></div>
+      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || L("ingen placering"))} · ${gr(s.remaining_g)}</div></div>
         <div class="row"><button class="pri" id="mv">Flyt hertil</button><a class="btn" href="#/spool/${s.id}">Åbn</a></div></div></div>`;
       const seen = kSeen && kSeen.code === s.code ? kSeen : null;   // found by the K-scanner: say what it read, and let it be corrected
-      if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", `<div class="small muted" style="margin-top:.4rem">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
+      if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", L`<div class="small muted" style="margin-top:.4rem">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
       $("#mv").onclick = async () => {
-        await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), "Flyttet"); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = "";
+        await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), L("Flyttet")); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = "";
         if (seen && window.KochOCR) KochOCR.learn({ ...seen.r, tess: seen.raw }, seen.raw);   // moving it confirms the reading
       };
       if (seen) $("#kWrong").onclick = (e) => { e.preventDefault(); kFix(seen); };
     } else if (r.kind === "filament") {
       const f = r.filament;
-      res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${esc(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
+      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${esc(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
       $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
-      const head = r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? `<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
+      const head = r.kind === "prusament" ? L`<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? L` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? L` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? L`<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
       const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
-      const grams = `<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
+      const grams = L`<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
       const show = (cs, exact, q0) => {
         if (exact && cs.length) {
           const m = cs[0];
-          res.innerHTML = `<div class="card">${head}
+          res.innerHTML = L`<div class="card">${head}
             <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)} · fundet ud fra QR-koden</div></div></div>
             <div class="row">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>
             <div style="margin-top:.5rem"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
@@ -715,17 +796,17 @@ route("scan", async () => {
           return;
         }
         if (cs.length) {
-          res.innerHTML = `<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
+          res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
             <div class="row" style="margin-top:.6rem">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
           $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`); };
           return;
         }
-        res.innerHTML = `<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
+        res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
           <div class="row" style="margin-top:.6rem">${grams}</div></div>`;
         const find = async (e) => {
           e && e.preventDefault();
           const q = await api(`/api/catalog?q=${encodeURIComponent($("#sQ").value)}&limit=8`);
-          $("#sHits").innerHTML = q.items.map((m, i) => `<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || `<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+          $("#sHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
           $$("[data-h]").forEach((b) => (b.onclick = () => { const m = q.items[+b.dataset.h]; add({ catalog_slug: m.slug, ...extra() }, `${m.brand} ${m.name}`); }));
         };
         $("#sFind").onsubmit = find;
@@ -733,7 +814,7 @@ route("scan", async () => {
       };
       show(r.candidates || [], !!r.exact);
     } else {
-      res.innerHTML = `<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
+      res.innerHTML = L`<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
     }
     setTimeout(() => (scanBusy = false), 800);
   }
@@ -745,7 +826,7 @@ route("scan", async () => {
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
       await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
-    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
+    } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
   // K-scanner: keeps reading the frame for a hand-written K-number only (QR/barcodes are ignored meanwhile).
   // A number counts when it is read the same twice in a row and the spool exists.
@@ -759,14 +840,14 @@ route("scan", async () => {
         const m = r.text.match(/K?(\d{1,4})/);
         const raw = m ? (r.text.includes("K") ? "K" : "") + m[1] : "";
         const code = m ? "K" + String(parseInt(m[1], 10)).padStart(3, "0") : "";
-        kStatus(raw ? `🔤 Ser: <b>${esc(raw)}</b>${code === kPrev ? " – tjekker…" : ""}` : `🔤 Leder efter et K-nummer i rammen…${r.seen ? ` <span class="muted">(ser: ${esc(r.seen)})</span>` : ""}`);
+        kStatus(raw ? L`🔤 Ser: <b>${esc(raw)}</b>${code === kPrev ? L(" – tjekker…") : ""}` : L`🔤 Leder efter et K-nummer i rammen…${r.seen ? L` <span class="muted">(ser: ${esc(r.seen)})</span>` : ""}`);
         if (code && code === kPrev) {
           let hit = null; try { hit = await api(`/api/lookup?code=${encodeURIComponent(code)}`); } catch {}
           if (hit && hit.kind === "spool") {
             kSeen = { code, raw: raw || code, r }; kPrev = ""; kPause = Date.now() + 3500;
-            kStatus(`🔤 Fundet: <b>${esc(code)}</b>`);
+            kStatus(L`🔤 Fundet: <b>${esc(code)}</b>`);
             lastCode = ""; await handle(code);
-          } else kStatus(`🔤 Ser <b>${esc(raw)}</b> – men der er ingen rulle ${esc(code)}`);
+          } else kStatus(L`🔤 Ser <b>${esc(raw)}</b> – men der er ingen rulle ${esc(code)}`);
         }
         kPrev = code;
       } catch (e) { kStatus("🔤 " + esc(e.message || e)); await new Promise((ok) => setTimeout(ok, 1000)); }
@@ -774,15 +855,15 @@ route("scan", async () => {
     }
   }
   const kSet = async (on) => {
-    kOn = on; $("#sK").classList.toggle("pri", on); $("#sK").textContent = on ? "🔤 K-scanner til" : "🔤 K-scanner";
-    $("#kStat").style.display = on ? "" : "none"; kStatus("🔤 Henter læseren… (første gang ca. 6 MB)");
-    if (on) { try { await loadOCR(); kLoop(); } catch (e) { kStatus("Kunne ikke hente læseren: " + esc(e.message || e)); } }
+    kOn = on; $("#sK").classList.toggle("pri", on); $("#sK").textContent = on ? L("🔤 K-scanner til") : "🔤 K-scanner";
+    $("#kStat").style.display = on ? "" : "none"; kStatus(L("🔤 Henter læseren… (første gang ca. 6 MB)"));
+    if (on) { try { await loadOCR(); kLoop(); } catch (e) { kStatus(L("Kunne ikke hente læseren: ") + esc(e.message || e)); } }
   };
   $("#sK").onclick = () => kSet(!kOn);
   // wrong number read: type the right one, learn it, and look that spool up instead
   function kFix(seen) {
     const res = $("#sRes");
-    res.innerHTML = `<div class="card"><div class="small muted">Læst som <b>${esc(seen.raw)}</b>. Hvad står der?</div><form id="kF" class="row" style="margin-top:.4rem"><input id="kV" placeholder="fx K012" style="flex:1;text-transform:uppercase"><button class="pri">Ret</button></form></div>`;
+    res.innerHTML = L`<div class="card"><div class="small muted">Læst som <b>${esc(seen.raw)}</b>. Hvad står der?</div><form id="kF" class="row" style="margin-top:.4rem"><input id="kV" placeholder="fx K012" style="flex:1;text-transform:uppercase"><button class="pri">Ret</button></form></div>`;
     $("#kV").focus();
     $("#kF").onsubmit = async (e) => {
       e.preventDefault();
@@ -795,7 +876,7 @@ route("scan", async () => {
   // hand-written K-number: OCR + examples of the handwriting that grow every time a reading is confirmed or corrected
   $("#sOcr").onclick = async () => {
     const res = $("#sRes");
-    res.innerHTML = `<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
+    res.innerHTML = L`<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
     try {
       await loadOCR();
       const r = await KochOCR.read($("#sVid"));
@@ -805,17 +886,17 @@ route("scan", async () => {
       if (code) { try { hit = await api(`/api/lookup?code=${encodeURIComponent(code)}`); } catch {} }
       const sp = hit && hit.kind === "spool" ? await api(`/api/spools/${hit.id}`) : null;
       const stats = await api("/api/ocr/samples").catch(() => null);
-      const learnt = stats ? `<div class="small muted">Har lært af ${stats.items.length} tegn i din håndskrift${stats.recent ? ` · rigtig læst ${stats.recent_ok} af de sidste ${stats.recent}` : ""}.</div>` : "";
-      res.innerHTML = `<div class="card"><div class="row" style="gap:.7rem;align-items:center"><img src="${r.preview}" alt="" style="height:46px;border:1px solid var(--line);border-radius:6px;max-width:45%">
+      const learnt = stats ? L`<div class="small muted">Har lært af ${stats.items.length} tegn i din håndskrift${stats.recent ? L` · rigtig læst ${stats.recent_ok} af de sidste ${stats.recent}` : ""}.</div>` : "";
+      res.innerHTML = L`<div class="card"><div class="row" style="gap:.7rem;align-items:center"><img src="${r.preview}" alt="" style="height:46px;border:1px solid var(--line);border-radius:6px;max-width:45%">
           <div>Læste: <b style="font-size:1.5rem;letter-spacing:.05em">${esc(code || r.text || "?")}</b></div></div>
-        ${sp ? `<div class="item" style="margin:.5rem 0">${sw(sp.filament.color)}<div class="grow"><b>${esc(sp.code)}</b> ${esc(sp.filament.brand)} ${esc(sp.filament.name)}<div class="small muted">${esc(sp.location || "ingen placering")}</div></div></div>`
-          : `<div class="issue warn" style="margin:.5rem 0">${code ? `Der er ingen rulle med nummeret ${esc(code)}.` : "Kunne ikke læse et nummer – hold det inden for rammen i godt lys."}</div>`}
+        ${sp ? `<div class="item" style="margin:.5rem 0">${sw(sp.filament.color)}<div class="grow"><b>${esc(sp.code)}</b> ${esc(sp.filament.brand)} ${esc(sp.filament.name)}<div class="small muted">${esc(sp.location || L("ingen placering"))}</div></div></div>`
+          : `<div class="issue warn" style="margin:.5rem 0">${code ? L`Der er ingen rulle med nummeret ${esc(code)}.` : L("Kunne ikke læse et nummer – hold det inden for rammen i godt lys.")}</div>`}
         <form id="oFix" class="row"><input id="oVal" value="${esc(code)}" placeholder="Hvad står der? fx K012" style="flex:1;min-width:8rem;text-transform:uppercase">
-          ${sp ? `<button type="button" class="pri" id="oOk">✓ Rigtigt</button>` : ""}<button>Ret til dette</button></form>${learnt}</div>`;
+          ${sp ? L`<button type="button" class="pri" id="oOk">✓ Rigtigt</button>` : ""}<button>Ret til dette</button></form>${learnt}</div>`;
       const go = async (answer) => {
         const a = answer.toUpperCase().replace(/\s/g, "");
         const ad = (a.match(/\d+/) || [""])[0];
-        if (!ad) return toast("Skriv nummeret, fx K012", true);
+        if (!ad) return toast(L("Skriv nummeret, fx K012"), true);
         const full = "K" + ad.padStart(3, "0");
         // learn from the characters exactly as they were written: "K12" is the same spool as K012, but the picture holds 3 characters
         const n = String(parseInt(ad, 10));
@@ -826,14 +907,14 @@ route("scan", async () => {
       };
       if ($("#oOk")) $("#oOk").onclick = () => go(code);
       $("#oFix").onsubmit = (e) => { e.preventDefault(); go($("#oVal").value); };
-    } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">Kunne ikke læse: ${esc(e.message || e)}</div></div>`; }
+    } catch (e) { res.innerHTML = L`<div class="card"><div class="issue error">Kunne ikke læse: ${esc(e.message || e)}</div></div>`; }
   };
   $("#sStop").onclick = () => { stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; $("#kStat").style.display = "none"; };
 });
 
 
 // ------------------------------------------------------------------ stock status with list prices
-const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString("da-DK", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
+const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
 route("stock", async (_, q) => {
   const d = await api("/api/stock");
   const view = q.view || "spools", sort = q.sort || "room";
@@ -846,32 +927,32 @@ route("stock", async (_, q) => {
     else if (sort === "grams") sp.sort((a, b) => a.grams - b.grams);
     else if (sort === "type") sp.sort((a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
     const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value || 0), 0);
-    body = `<div class="tabs">${[["*", "Alle rum"], ...rooms.map((r) => [r, r || "Uden rum"])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>
-    <div class="tabs">${[["room", "Rum/placering"], ["type", "Materiale"], ["grams", "Mindst tilbage"], ["value", "Værdi"]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>
+    body = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>
+    <div class="tabs">${[["room", L("Rum/placering")], ["type", L("Materiale")], ["grams", L("Mindst tilbage")], ["value", L("Værdi")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>
     <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Rulle</th><th>Filament</th><th>Rum · placering</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Værdi</th></tr>
     ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}">${esc(x.code)}</a></td>
       <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a> <span class="pill">${esc(x.type)}</span></td>
       <td class="small">${x.room ? `<b>${esc(x.room)}</b> · ` : ""}${esc(x.location || "–")}</td>
       <td style="text-align:right;white-space:nowrap">${gr(x.grams)}${x.pct != null ? `<div class="bar ${x.pct < 15 ? "low" : ""}" style="min-width:4rem"><i style="width:${Math.min(100, x.pct)}%"></i></div>` : ""}</td>
-      <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
+      <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
     <tr><th></th><th>${sp.length} ruller</th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${kr(sumV)}</th></tr></table></div>`;
   } else {
     const items = [...d.items].filter((i) => q.all || i.spools).sort((a, b) => sort === "value" ? b.value - a.value : sort === "grams" ? b.grams - a.grams : (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
-    body = `<div class="tabs">${[["type", "Materiale"], ["value", "Værdi"], ["grams", "Mængde"]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>
+    body = L`<div class="tabs">${[["type", L("Materiale")], ["value", L("Værdi")], ["grams", L("Mængde")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>
     <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Filament</th><th style="text-align:right">Ruller</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Listepris</th><th style="text-align:right">Pr. kg</th><th style="text-align:right">Værdi</th></tr>
     ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a> <span class="pill">${esc(i.type)}</span>${i.low ? ` <span class="pill err">lavt</span>` : ""}</td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
-      <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : `<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
+      <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
     <tr><th></th><th>I alt</th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
   }
-  app.innerHTML = `<div class="row sp"><h1>Lagerstatus</h1><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div>
   <div class="grid">
     <div class="card"><div class="muted small">Lagerværdi</div><div class="big">${kr(d.total.value)}</div><div class="small muted">ud fra listepris eller købspris</div></div>
     <div class="card"><div class="muted small">På lager</div><div class="big">${gr(d.total.grams)}</div><div class="small muted">${d.total.spools} aktive ruller</div></div>
-    ${d.types.map((t) => `<div class="card"><div class="muted small">${esc(t.type)}</div><div class="big" style="font-size:1.4rem">${kr(t.value)}</div><div class="small muted">${gr(t.grams)} · ${t.spools} ruller</div></div>`).join("")}
+    ${d.types.map((t) => L`<div class="card"><div class="muted small">${esc(t.type)}</div><div class="big" style="font-size:1.4rem">${kr(t.value)}</div><div class="small muted">${gr(t.grams)} · ${t.spools} ruller</div></div>`).join("")}
   </div>
-  ${d.missing_price ? `<div class="upd small" style="margin-top:1rem">${d.missing_price} ruller har ingen pris og tæller ikke med i lagerværdien. Tilføj et købslink med pris på filamentet, eller en købspris på rullen.</div>` : ""}
+  ${d.missing_price ? L`<div class="upd small" style="margin-top:1rem">${d.missing_price} ruller har ingen pris og tæller ikke med i lagerværdien. Tilføj et købslink med pris på filamentet, eller en købspris på rullen.</div>` : ""}
   <div class="tabs" style="margin-top:1rem"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>
   ${body}`;
 });
@@ -881,34 +962,34 @@ async function brotherSettings() {
   const f = $("#bForm"); if (!f) return;
   const show = (b) => {
     f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? ""; f.margin.value = b.margin ?? 1; f.chain.checked = !!b.chain; f.half_cut.checked = !!b.half_cut;
-    $("#bStat").innerHTML = !b.configured ? `<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
+    $("#bStat").innerHTML = !b.configured ? L`<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
-      : b.note ? `<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
-      : `<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : "Klar"}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
+      : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
+      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : L("Klar")}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
   };
   show(await brotherInfo(true));
-  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
+  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
 route("settings", async () => {
   const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
   const now = (id) => {
     const l = live.find((x) => x.id === id);
-    if (!l || !l.ok) return l && l.linked ? `<span class="muted">ikke forbundet lige nu</span>` : "–";
+    if (!l || !l.ok) return l && l.linked ? L`<span class="muted">ikke forbundet lige nu</span>` : "–";
     const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
     return [`<span class="pill ${l.state === "PRINTING" ? "acc" : "ok"}">${esc(l.state_da || l.state)}</span>`,
-      t(l.temp_nozzle) && "dyse " + t(l.temp_nozzle), t(l.temp_bed) && "plade " + t(l.temp_bed), t(l.temp_chamber) && "kammer " + t(l.temp_chamber)].filter(Boolean).join(" · ");
+      t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
   };
-  const REL = { bonds: "Hæfter godt", weak: "Hæfter dårligt / slip-lag", soluble: "Opløselig støtte", avoid: "Bør ikke kombineres" };
-  app.innerHTML = `<h1>Indstillinger</h1>
-  <h2>Printere</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
-    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
-    <div class="small muted" style="margin-top:.3rem">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? ` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
-    ${p.link_info && p.link_info.summary ? `<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? " · serienr. " + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? "til" : "fra") : ""}</div>` : ""}
-    ${p.link_url ? `<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
+  const REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
+  app.innerHTML = L`<h1>Indstillinger</h1>
+  <h2>Printere</h2><div class="grid wide">${ps.map((p) => L`<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
+    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : L(" (mangler nøgle)")) : "–"}</dd></dl>
+    <div class="small muted" style="margin-top:.3rem">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
+    ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
+    ${p.link_url ? L`<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
 
   <h2>Materialepar (multi-filament)</h2><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
-  <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => `<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
+  <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
 
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
@@ -922,14 +1003,20 @@ route("settings", async () => {
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
+  <h2>Sprog · Language</h2><div class="card"><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div>
   <h2>Sikkerhedskopi</h2><div class="card"><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div>
 
   <h2>Om</h2><div class="card small"><img src="/static/logo.svg" class="logo-big" alt="KOCH Spool Tracker"><p style="text-align:center;margin-top:-.4rem"><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</p>
-    <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString("da-DK") + " filamenter · " + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
+    <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>`;
+  $("#lang").onchange = async (e) => {
+    const l = e.target.value;
+    await run(() => put("/api/lang", { lang: l }));
+    setLang(l); sessionStorage.setItem("ks-lang-sync", l); location.reload();
+  };
   const editP = (p) => {
     p = p || { tools: 1, nozzle_d: 0.4, max_nozzle: 290, max_bed: 120, enclosed: 1, diameter: 1.75 };
-    dialog(`<h2>${p.id ? "Ret printer" : "Ny printer"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(p.name || "")}"></label>
+    dialog(L`<h2>${p.id ? L("Ret printer") : L("Ny printer")}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(p.name || "")}"></label>
       <label class="f">Model<input name="model" value="${esc(p.model || "")}"></label><label class="f">Værktøjer<input name="tools" type="number" min="1" value="${p.tools}"></label>
       <label class="f">Dyse (mm)<input name="nozzle_d" value="${p.nozzle_d}"></label><label class="f">Maks dyse °C<input name="max_nozzle" value="${p.max_nozzle}"></label>
       <label class="f">Maks plade °C<input name="max_bed" value="${p.max_bed}"></label><label class="f">Maks kammer °C<input name="max_chamber" value="${p.max_chamber ?? ""}"></label><label class="f">Filament (mm)<input name="diameter" value="${p.diameter}"></label>
@@ -941,39 +1028,39 @@ route("settings", async () => {
       <label class="f full">Adresse<input name="link_url" value="${esc(p.link_url || "")}" placeholder="fx 10.0.0.121"></label>
       <label class="f">Login<select name="link_auth"><option value="apikey" ${p.link_auth !== "digest" ? "selected" : ""}>API-nøgle</option><option value="digest" ${p.link_auth === "digest" ? "selected" : ""}>Brugernavn + adgangskode</option></select></label>
       <label class="f">Brugernavn (kun ved adgangskode)<input name="link_user" value="${esc(p.link_user || "maker")}"></label>
-      <label class="f full">API-nøgle / adgangskode${p.link_secret_set ? " – gemt, lad feltet stå tomt for at beholde den" : ""}<input name="link_secret" type="password" autocomplete="new-password"></label>
+      <label class="f full">API-nøgle / adgangskode${p.link_secret_set ? L(" – gemt, lad feltet stå tomt for at beholde den") : ""}<input name="link_secret" type="password" autocomplete="new-password"></label>
       <label class="row small full"><input type="checkbox" name="auto_config" ${p.auto_config !== 0 ? "checked" : ""}> Hent dyse, model og værktøjer fra printeren automatisk</label></div>
-      <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${p.id && p.link_url ? `<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? `<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:.5rem"></div>`,
+      <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${p.id && p.link_url ? L`<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? L`<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:.5rem"></div>`,
     async (f) => {
       const b = { name: f.name.value, model: f.model.value, tools: +f.tools.value || 1, nozzle_d: +f.nozzle_d.value || 0.4, max_nozzle: +f.max_nozzle.value, max_bed: +f.max_bed.value, max_chamber: f.max_chamber.value ? +f.max_chamber.value : null, diameter: +f.diameter.value || 1.75, hardened: f.hardened.checked ? 1 : 0, enclosed: f.enclosed.checked ? 1 : 0, filter: f.filter.checked ? 1 : 0, notes: f.notes.value,
         link_url: f.link_url.value, link_auth: f.link_auth.value, link_user: f.link_user.value, link_secret: f.link_secret.value, auto_config: f.auto_config.checked ? 1 : 0 };
-      await run(() => (p.id ? put(`/api/printers/${p.id}`, b) : post("/api/printers", b)), "Gemt"); render();
+      await run(() => (p.id ? put(`/api/printers/${p.id}`, b) : post("/api/printers", b)), L("Gemt")); render();
     });
-    if ($("#testP")) $("#testP").onclick = async () => { $("#testRes").textContent = "Tester…"; try { const r = await post(`/api/printers/${p.id}/test`); $("#testRes").innerHTML = `<span class="issue ok">Forbundet: ${esc(r.state_da || r.state)} · plade ${Math.round(r.temp_bed ?? 0)} °C</span>`; } catch (e) { $("#testRes").innerHTML = `<span class="issue error">${esc(e.message)}</span>`; } };
-    if (p.id) $("#delP").onclick = async () => { $("#dlg").close(); if (await confirmDlg(`Slet ${esc(p.name)}?`)) { await run(() => del(`/api/printers/${p.id}`)); render(); } };
+    if ($("#testP")) $("#testP").onclick = async () => { $("#testRes").textContent = L("Tester…"); try { const r = await post(`/api/printers/${p.id}/test`); $("#testRes").innerHTML = L`<span class="issue ok">Forbundet: ${esc(r.state_da || r.state)} · plade ${Math.round(r.temp_bed ?? 0)} °C</span>`; } catch (e) { $("#testRes").innerHTML = `<span class="issue error">${esc(e.message)}</span>`; } };
+    if (p.id) $("#delP").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet ${esc(p.name)}?`)) { await run(() => del(`/api/printers/${p.id}`)); render(); } };
   };
   $$("[data-ep]").forEach((b) => (b.onclick = () => editP(ps.find((p) => p.id === +b.dataset.ep))));
   $$("[data-sync]").forEach((b) => (b.onclick = async () => {
-    b.disabled = true; b.textContent = "Henter…";
-    try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? `Opdateret: ${Object.keys(r.changed).join(", ")}` : "Allerede opdateret – intet ændret"); render(); }
-    catch (e) { toast(e.message, true); b.disabled = false; b.textContent = "⟳ Hent fra printeren"; }
+    b.disabled = true; b.textContent = L("Henter…");
+    try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? L`Opdateret: ${Object.keys(r.changed).join(", ")}` : L("Allerede opdateret – intet ændret")); render(); }
+    catch (e) { toast(e.message, true); b.disabled = false; b.textContent = L("⟳ Hent fra printeren"); }
   }));
   $("#addP").onclick = () => editP(null);
   const editPr = (p) => {
     p = p || { relation: "bonds" };
-    dialog(`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="PETG"></label>
+    dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="PETG"></label>
       <label class="f full">Forhold<select name="rel">${Object.entries(REL).map(([k, v]) => `<option value="${k}" ${p.relation === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
-    async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), "Gemt"); render(); });
+    async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), L("Gemt")); render(); });
   };
   $$("[data-epr]").forEach((b) => (b.onclick = () => editPr(pairs.find((p) => p.id === +b.dataset.epr))));
   $$("[data-dpr]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pairs/${b.dataset.dpr}`)); render(); }));
   $("#addPr").onclick = () => editPr(null);
   $("#pdbGo").onclick = async () => {
-    $("#pdbRes").innerHTML = `<p class="muted">Henter…</p>`;
+    $("#pdbRes").innerHTML = L`<p class="muted">Henter…</p>`;
     let r; try { r = await api("/api/import/partdb?category=" + encodeURIComponent($("#pdbCat").value)); } catch (e) { $("#pdbRes").innerHTML = `<p class="issue error">${esc(e.message)}</p>`; return; }
-    $("#pdbRes").innerHTML = `<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres.</p><table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
-      ${r.items.map((it, i) => `<tr><td><input type="checkbox" data-pi="${i}" ${it.imported ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? ` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${esc(it.type)}</td>
+    $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres.</p><table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
+      ${r.items.map((it, i) => `<tr><td><input type="checkbox" data-pi="${i}" ${it.imported ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${esc(it.type)}</td>
         <td class="small">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">intet</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
       <label class="row small" style="margin-top:.5rem"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
       <label class="row small"><input type="checkbox" id="pdbSp" checked> Opret ruller ud fra lots</label>
@@ -981,7 +1068,7 @@ route("settings", async () => {
     $("#pdbImp").onclick = async () => {
       const items = $$("[data-pi]").filter((c) => c.checked).map((c) => r.items[+c.dataset.pi]);
       const res = await run(() => post("/api/import/partdb", { items, use_catalog: $("#pdbCatUse").checked, spools: $("#pdbSp").checked }));
-      toast(`${res.ids.length} filamenter importeret`); go("#/filaments");
+      toast(L`${res.ids.length} filamenter importeret`); go("#/filaments");
     };
   };
   brotherSettings();
@@ -1001,15 +1088,15 @@ route("labels", async () => {
   const draw = () => {
     const sel = q.items.filter((x) => x.sel);
     const tape = lsGet("tape") || "24";
-    app.innerHTML = `<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
-    <div class="card">${q.items.length ? `<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
+    app.innerHTML = L`<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
+    <div class="card">${q.items.length ? L`<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
-      <div class="list">${q.items.map((x) => `<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
+      <div class="list">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
         <img class="lprev sm" loading="lazy" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${x.id}.pdf?tape=${tape}`)}"></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
       <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
       <p class="small muted" style="margin:.6rem 0 0">Print åbner én PDF med én label pr. side – print den på Brother P-touch med Brother-driveren (tapebredde ${tape} mm).</p>`
-      : `<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? " automatisk" : ", når du trykker “Læg i label-køen” på rullen"}.</span>`}</div>`;
+      : L`<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? L(" automatisk") : L(", når du trykker “Læg i label-køen” på rullen")}.</span>`}</div>`;
     const save = async (b) => { q = await post("/api/labels/queue", b); draw(); labelBadge(); };
     $("#qAuto").onchange = (e) => save({ auto: e.target.checked });
     if (!q.items.length) return;
@@ -1035,8 +1122,8 @@ document.addEventListener("click", async (e) => {
   const src = a.getAttribute("href");
   const b = await brotherInfo();
   if (b.configured) {        // straight from the server to the Brother – it picks the tape that is loaded
-    const old = a.innerHTML; a.innerHTML = "🖨️ Printer…";
-    try { const r = await post("/api/brother/print", { src }); toast(`${r.labels} label${r.labels === 1 ? "" : "s"} sendt til Brother (${r.tape_mm} mm)`); }
+    const old = a.innerHTML; a.innerHTML = L("🖨️ Printer…");
+    try { const r = await post("/api/brother/print", { src }); toast(r.labels === 1 ? L`1 label sendt til Brother (${r.tape_mm} mm)` : L`${r.labels} labels sendt til Brother (${r.tape_mm} mm)`); }
     catch (err) { toast(err.message, true); }
     a.innerHTML = old; brotherInfo(true);
   } else printPdf(src);
@@ -1047,8 +1134,8 @@ async function tapeFromPrinter(sel, after) {
   const w = b.status && b.status.width_mm;
   let note = sel.parentElement.querySelector(".tapenote");
   if (!note) { note = Object.assign(document.createElement("div"), { className: "small muted tapenote" }); note.style.flexBasis = "100%"; sel.parentElement.append(note); }
-  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = "Tapen, der sidder i printeren"; lsSet("tape", String(w)); after && after(); }
-  else if (b.configured) note.textContent = b.error ? "Brother svarer ikke" : b.note ? "Vælg tapen, der sidder i" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = L("Tapen, der sidder i printeren"); lsSet("tape", String(w)); after && after(); }
+  else if (b.configured) note.textContent = b.error ? L("Brother svarer ikke") : b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
 }
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).
@@ -1062,30 +1149,30 @@ function printPdf(url) {
 route("ocr", async () => {
   const st = await api("/api/ocr/samples").catch(() => ({ items: [] }));
   const per = {}; (st.items || []).forEach((x) => (per[x.ch] = (per[x.ch] || 0) + 1));
-  app.innerHTML = `<p class="small"><a href="#/scan">← Scan</a></p><h1>✍️ Øveark til håndskrift</h1>
+  app.innerHTML = L`<p class="small"><a href="#/scan">← Scan</a></p><h1>✍️ Øveark til håndskrift</h1>
   <div class="card"><b>1. Print arket</b><p class="small muted">A4 med små felter – skriv hvert tegn i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.</p>
     <div class="row"><button class="pri" id="oPrint">🖨️ Print øveark</button><a class="btn" href="/ocr/sheet.pdf" target="_blank">Åbn som PDF</a></div></div>
   <div class="card" style="margin-top:.8rem"><b>2. Tag et billede af det udfyldte ark</b><p class="small muted">Lige oppefra, i godt lys, med alle fire sorte hjørner i billedet.</p>
     <div class="row"><label class="btn pri">📷 Tag billede / vælg fil<input type="file" id="oFile" accept="image/*" capture="environment" hidden></label></div>
     <div id="oRes" style="margin-top:.8rem"></div></div>
   <div class="card" style="margin-top:.8rem"><b>Lært indtil nu</b><div class="row" style="margin-top:.4rem;gap:.35rem">${"K0123456789".split("").map((c) => `<span class="pill ${per[c] ? "ok" : ""}" style="font-size:.9rem">${c}: ${per[c] || 0}</span>`).join("")}</div>
-    <p class="small muted" style="margin:.5rem 0 0">${st.items.length} eksempler i alt${st.recent ? ` · rigtig læst ${st.recent_ok} af de sidste ${st.recent} gange på Scan-siden` : ""}.</p></div>`;
+    <p class="small muted" style="margin:.5rem 0 0">${st.items.length} eksempler i alt${st.recent ? L` · rigtig læst ${st.recent_ok} af de sidste ${st.recent} gange på Scan-siden` : ""}.</p></div>`;
   $("#oPrint").onclick = () => printPdf("/ocr/sheet.pdf");
   $("#oFile").onchange = async (e) => {
     const file = e.target.files[0]; if (!file) return;
-    const res = $("#oRes"); res.innerHTML = `<div class="muted">Læser arket…</div>`;
+    const res = $("#oRes"); res.innerHTML = L`<div class="muted">Læser arket…</div>`;
     try {
       await loadOCR();
       const g = await api("/api/ocr/sheet");
       const img = await createImageBitmap(file, { imageOrientation: "from-image" });
       const items = await KochOCR.readSheet(img, g);
-      if (!items.length) { res.innerHTML = `<div class="issue warn">Fandt ingen skrevne tegn i felterne.</div>`; return; }
-      res.innerHTML = `<p class="small">Fandt <b>${items.length}</b> tegn. Klik på et tegn, der er forkert eller grimt, for at springe det over.</p>
+      if (!items.length) { res.innerHTML = L`<div class="issue warn">Fandt ingen skrevne tegn i felterne.</div>`; return; }
+      res.innerHTML = L`<p class="small">Fandt <b>${items.length}</b> tegn. Klik på et tegn, der er forkert eller grimt, for at springe det over.</p>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${items.map((x, i) => `<button type="button" class="ocrcell" data-oi="${i}" title="${x.ch}"><img src="${x.url}" alt=""><span>${x.ch}</span></button>`).join("")}</div>
         <div class="row" style="margin-top:.8rem"><button class="pri" id="oSave">✓ Gem ${items.length} eksempler</button></div>`;
       const skip = new Set();
-      $$("[data-oi]").forEach((b) => (b.onclick = () => { const i = +b.dataset.oi; skip.has(i) ? skip.delete(i) : skip.add(i); b.classList.toggle("off", skip.has(i)); $("#oSave").textContent = `✓ Gem ${items.length - skip.size} eksempler`; }));
-      $("#oSave").onclick = async () => { const n = await run(() => KochOCR.saveSamples(items.filter((_, i) => !skip.has(i)))); toast(`${n} eksempler gemt – læseren kender nu din håndskrift bedre`); render(); };
+      $$("[data-oi]").forEach((b) => (b.onclick = () => { const i = +b.dataset.oi; skip.has(i) ? skip.delete(i) : skip.add(i); b.classList.toggle("off", skip.has(i)); $("#oSave").textContent = L`✓ Gem ${items.length - skip.size} eksempler`; }));
+      $("#oSave").onclick = async () => { const n = await run(() => KochOCR.saveSamples(items.filter((_, i) => !skip.has(i)))); toast(L`${n} eksempler gemt – læseren kender nu din håndskrift bedre`); render(); };
     } catch (err) { res.innerHTML = `<div class="issue error">${esc(err.message || err)}</div>`; }
     e.target.value = "";
   };
@@ -1102,13 +1189,13 @@ function matLine(type, name) {
   const i = bestMaterial(type, name);
   if (!i) return "";
   const m = i.main;
-  return `<div class="card small" style="margin:-.3rem 0 .9rem;padding:.6rem .8rem;background:#fafbfc">${m ? `<b>${esc(m.k)}</b> – ${esc(m.n)}: ${esc(m.t)}` : ""}${i.fibre ? `${m ? "<br>" : ""}<b>${esc(i.fibre.k)}</b>: ${esc(i.fibre.t)}` : ""} <a href="#/glossary">Ordliste →</a></div>`;
+  return L`<div class="card small" style="margin:-.3rem 0 .9rem;padding:.6rem .8rem;background:#fafbfc">${m ? `<b>${esc(m.k)}</b> – ${esc(m.n)}: ${esc(m.t)}` : ""}${i.fibre ? `${m ? "<br>" : ""}<b>${esc(i.fibre.k)}</b>: ${esc(i.fibre.t)}` : ""} <a href="#/glossary">Ordliste →</a></div>`;
 }
 route("glossary", async (_, q) => {
   const want = (q.m || "").toUpperCase();
   const i = want && window.materialInfo ? materialInfo(want) : null;
   const mark = (m) => i && (i.main === m || i.fibre === m);
-  app.innerHTML = `<h1>Ordliste</h1><p class="muted small">Materialer og forkortelser, kort forklaret. Temperaturer er typiske – det, der står på din rulle, gælder.</p>
+  app.innerHTML = L`<h1>Ordliste</h1><p class="muted small">Materialer og forkortelser, kort forklaret. Temperaturer er typiske – det, der står på din rulle, gælder.</p>
     <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:.25rem">${esc(m.t)}</div>${m.x ? `<div class="small muted" style="margin-top:.25rem">${esc(m.x)}</div>` : ""}</div>`).join("")}</div>
     <h2>Forkortelser og ord</h2><div class="card"><dl class="kv">${ABBREVIATIONS.map((a) => `<dt><b>${esc(a.k)}</b></dt><dd>${esc(a.t)}</dd>`).join("")}</dl></div>`;
   const h = $(".card.hl"); if (h) h.scrollIntoView({ block: "center" });
@@ -1121,20 +1208,25 @@ function updBanner() {
   const list = (VERSION.coming || []).map((c) => `• ${c.msg}`).join("\n");
   if (VERSION.update) {
     el.className = "updbar ready";
-    el.innerHTML = `⬇️ Ny version <b>${esc(VERSION.latest)}</b> er klar – Portainer installerer den inden for 5 minutter (eller tryk <b>Pull and redeploy</b> på stakken). Siden genindlæser selv.`;
+    el.innerHTML = L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> er klar – Portainer installerer den inden for 5 minutter (eller tryk <b>Pull and redeploy</b> på stakken). Siden genindlæser selv.`;
   } else if (VERSION.building) {
     el.className = "updbar building";
-    el.innerHTML = `⏳ Ny version bygges på GitHub (${esc(VERSION.pending)}: ${esc(VERSION.pending_msg || "")}) – tager 3–4 minutter.`;
+    el.innerHTML = L`⏳ Ny version bygges på GitHub (${esc(VERSION.pending)}: ${esc(VERSION.pending_msg || "")}) – tager 3–4 minutter.`;
   } else { el.hidden = true; return; }
-  el.title = list ? "På vej:\n" + list : "";
+  el.title = list ? L("På vej:\n") + list : "";
   el.hidden = false;
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · <a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? "Denne version: " + VERSION.msg : "") + ((VERSION.coming || []).length ? "\n\nPå vej:\n" + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
+  $("#foot").innerHTML = L`KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · <a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
+  // the language is a server setting (the same on the phone and the PC); the browser keeps a copy so the page starts in it
+  if (VERSION.lang && VERSION.lang !== LANG && sessionStorage.getItem("ks-lang-sync") !== VERSION.lang) { sessionStorage.setItem("ks-lang-sync", VERSION.lang); setLang(VERSION.lang); location.reload(); return; }
+  document.documentElement.lang = LANG;
+  $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
+  $("#scanIn").placeholder = L($("#scanIn").placeholder);
   footer();
   render();
   labelBadge();

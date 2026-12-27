@@ -34,6 +34,43 @@ window.ABBREVIATIONS = [
   { k: "Shore A / D", t: "Hårdhedsskala for fleksible materialer: jo lavere tal, jo blødere." },
   { k: "Tørring", t: "Mange materialer suger fugt, som giver bobler, tråde og svage print. Tørres i tørreboks ved den temperatur og tid, der står på filamentet." },
 ];
+
+// English texts (same entries, same keys for the materials)
+const MATERIALS_EN = [
+  { k: "PLA", n: "Polylactic acid", t: "The easiest to print. Stiff with a nice surface, but softens at about 55–60 °C and is brittle on impact. Good for prototypes, figures and parts that don't get hot.", x: "Nozzle about 200–220 °C · bed 50–60 °C · no enclosure" },
+  { k: "PLA+ / Tough PLA", n: "Modified PLA", t: "PLA with an impact modifier – less brittle than ordinary PLA, otherwise the same properties.", x: "As PLA, often a little hotter" },
+  { k: "PETG", n: "Polyethylene terephthalate glycol", t: "Tougher and more heat-resistant than PLA (about 70–80 °C), tolerates moisture and many chemicals. Can string. A good all-round material for functional parts.", x: "Nozzle about 230–250 °C · bed 70–90 °C" },
+  { k: "ABS", n: "Acrylonitrile butadiene styrene", t: "Tough and heat-resistant (about 95–100 °C), can be sanded and smoothed with acetone. Shrinks and warps – needs a closed enclosure and gives off smell/particles, so use a filter.", x: "Nozzle about 240–260 °C · bed 100–110 °C · enclosure + filter" },
+  { k: "ASA", n: "Acrylonitrile styrene acrylate", t: "Like ABS, but UV- and weather-resistant – good for outdoor parts. Also needs an enclosure and filtering.", x: "Nozzle about 240–270 °C · bed 100–110 °C · enclosure + filter" },
+  { k: "PC", n: "Polycarbonate", t: "Very strong, impact-resistant and heat-resistant (over 110 °C). Hard to print cleanly: high temperature, a warm enclosure and dry filament.", x: "Nozzle about 270–300 °C · bed 100–120 °C · warm enclosure" },
+  { k: "PC Blend", n: "Polycarbonate blend", t: "Polycarbonate blended with other plastics (e.g. Prusament PC Blend), so it is easier to print than pure PC but still very strong and heat-resistant (about 110 °C). Good for functional machine parts.", x: "Nozzle about 265–285 °C · bed 100–120 °C · enclosure" },
+  { k: "PA / Nylon", n: "Polyamide (PA6, PA11, PA12 …)", t: "Very tough and wear-resistant with low friction – gears, hinges, clips. Absorbs a lot of moisture: dry it before printing and store it dry. The number gives the type: PA12 and PA11 absorb less moisture than PA6.", x: "Nozzle about 250–290 °C · bed 80–110 °C · dry filament" },
+  { k: "TPU / TPE", n: "Thermoplastic polyurethane / elastomer", t: "Rubbery and flexible – gaskets, feet, protection. Hardness is given in Shore (e.g. 95A is firm-flexible, 85A softer). Printed slowly.", x: "Nozzle about 220–240 °C · bed 40–60 °C · slow" },
+  { k: "PP", n: "Polypropylene", t: "Light, chemical-resistant and tough; can make \"living hinges\". Sticks poorly to most beds and warps.", x: "Nozzle about 220–250 °C · special bed/tape" },
+  { k: "PVB", n: "Polyvinyl butyral", t: "Prints like PLA, but can be smoothed to a high gloss with isopropyl alcohol.", x: "Nozzle about 200–220 °C" },
+  { k: "PVA / BVOH", n: "Water-soluble support", t: "Support material that dissolves in water – for multi-filament prints with e.g. PLA or PETG. Very sensitive to moisture.", x: "Used as support" },
+  { k: "HIPS", n: "High-impact polystyrene", t: "Support material for ABS (dissolves in limonene) or a light, sandable material.", x: "As ABS" },
+  { k: "PEEK / PEI / PEKK", n: "High-performance engineering plastics", t: "Extremely heat- and chemical-resistant. Need special printers with very high nozzle and enclosure temperatures.", x: "Nozzle over 360 °C" },
+  { k: "-CF / -GF", n: "Carbon or glass fibre filled", t: "Suffix on a material (e.g. PETG-CF, PA11-CF): short carbon or glass fibres make the part stiffer and more dimensionally stable. The fibres wear brass nozzles – use a hardened nozzle.", x: "Hardened nozzle" },
+  { k: "HT", n: "High temperature", t: "Suffix for a version that tolerates more heat than the base material.", x: "" },
+  { k: "Silk / Matte / Galaxy", n: "Surface effects", t: "Silk gives a glossy, silky surface; Matte a matt one; Galaxy/Sparkle has glitter in it. Changes the look more than the strength.", x: "" },
+];
+const ABBREVIATIONS_EN = [
+  { k: "K-number (K001)", t: "The spool's own number in KOCH Spool. Written on the spool or printed on the label, and used to find it again." },
+  { k: "EAN / GTIN", t: "The barcode on the box – identifies the product (e.g. PETG Galaxy Black 1 kg), not the individual spool." },
+  { k: "QR", t: "Square code. On Prusament spools it points to the spool's page on prusament.com; on KOCH labels it points to the spool in the app." },
+  { k: "NFC / RFID", t: "Wireless tags that can be read at close range. OpenPrintTag uses NFC." },
+  { k: "OpenPrintTag", t: "Open standard (from Prusa) for NFC tags on filament spools: material, colour, temperatures and amount left are stored on the tag." },
+  { k: "Net / gross / empty spool", t: "Net is the filament alone; gross is what the scale shows (filament + spool, maybe bag and box); empty spool is the weight of the spool itself." },
+  { k: "Nozzle / bed / chamber", t: "The temperature in the print head's nozzle, on the print bed and inside the printer's closed enclosure." },
+  { k: "Hardened nozzle", t: "Nozzle of hardened steel or with a ruby/tungsten tip, which tolerates abrasive materials with carbon or glass fibre." },
+  { k: "INDX", t: "Prusa's tool changer for the CORE One: up to 8 tools (T1–T8), each with its own spool." },
+  { k: "PrusaLink", t: "The printer's local web API on the network – the app uses it for live status and usage." },
+  { k: "TZe", t: "Brother's laminated label tape (e.g. 12 and 24 mm) for P-touch printers." },
+  { k: "Shore A / D", t: "Hardness scale for flexible materials: the lower the number, the softer." },
+  { k: "Drying", t: "Many materials absorb moisture, which causes bubbles, strings and weak prints. Dry them in a dry box at the temperature and time given for the filament." },
+];
+if (window.LANG !== "da") { window.MATERIALS = MATERIALS_EN; window.ABBREVIATIONS = ABBREVIATIONS_EN; }
 // best explanation for a material name like "PETG", "PC Blend", "PA11-CF"
 window.materialInfo = function (type) {
   const t = String(type || "").toUpperCase().trim();
