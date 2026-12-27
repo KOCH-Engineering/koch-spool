@@ -727,7 +727,7 @@ route("scan", async () => {
         const m = r.text.match(/K?(\d{1,4})/);
         const raw = m ? (r.text.includes("K") ? "K" : "") + m[1] : "";
         const code = m ? "K" + String(parseInt(m[1], 10)).padStart(3, "0") : "";
-        kStatus(raw ? `🔤 Ser: <b>${esc(raw)}</b>${code === kPrev ? " – tjekker…" : ""}` : "🔤 Leder efter et K-nummer i rammen…");
+        kStatus(raw ? `🔤 Ser: <b>${esc(raw)}</b>${code === kPrev ? " – tjekker…" : ""}` : `🔤 Leder efter et K-nummer i rammen…${r.seen ? ` <span class="muted">(ser: ${esc(r.seen)})</span>` : ""}`);
         if (code && code === kPrev) {
           let hit = null; try { hit = await api(`/api/lookup?code=${encodeURIComponent(code)}`); } catch {}
           if (hit && hit.kind === "spool") {
@@ -1010,9 +1010,10 @@ document.addEventListener("click", async (e) => {
 async function tapeFromPrinter(sel, after) {
   const b = await brotherInfo(true);
   const w = b.status && b.status.width_mm;
-  const note = sel.parentElement.querySelector(".tapenote") || sel.insertAdjacentElement("afterend", Object.assign(document.createElement("span"), { className: "small muted tapenote" }));
-  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = ` – sidder i printeren (${b.status.media_name})`; lsSet("tape", String(w)); after && after(); }
-  else if (b.configured) note.textContent = b.error ? " – Brother svarer ikke" : b.note ? " – vælg tapen, der sidder i" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+  let note = sel.parentElement.querySelector(".tapenote");
+  if (!note) { note = Object.assign(document.createElement("div"), { className: "small muted tapenote" }); note.style.flexBasis = "100%"; sel.parentElement.append(note); }
+  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = "Tapen, der sidder i printeren"; lsSet("tape", String(w)); after && after(); }
+  else if (b.configured) note.textContent = b.error ? "Brother svarer ikke" : b.note ? "Vælg tapen, der sidder i" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
 }
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).

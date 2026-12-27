@@ -6,7 +6,7 @@
 (function () {
   const V = "/static/vendor/tesseract/";
   const N = 16;                       // characters are compared as 16x16 grey pictures
-  let worker = null, samples = null;
+  let worker = null, worker2 = null, samples = null;
 
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = rej; document.head.append(s); });
@@ -15,8 +15,16 @@
     if (worker) return worker;
     if (!window.Tesseract) await loadScript(V + "tesseract.min.js");
     worker = await Tesseract.createWorker("eng", 1, { workerPath: V + "worker.min.js", corePath: V, langPath: V + "lang", gzip: true });
-    await worker.setParameters({ tessedit_char_whitelist: "Kk0123456789", tessedit_pageseg_mode: "7" });
+    // sparse text: the frame often holds printed text too (the box label), so look for words and pick the K-number among them
+    await worker.setParameters({ tessedit_pageseg_mode: "11" });
     return worker;
+  }
+  // second reader for one line with only K and digits allowed – used on the spot where a word starts with K
+  async function getLineWorker() {
+    if (worker2) return worker2;
+    worker2 = await Tesseract.createWorker("eng", 1, { workerPath: V + "worker.min.js", corePath: V, langPath: V + "lang", gzip: true });
+    await worker2.setParameters({ tessedit_char_whitelist: "K0123456789", tessedit_pageseg_mode: "7" });
+    return worker2;
   }
   async function getSamples() {
     if (samples) return samples;
@@ -78,22 +86,109 @@
     return out;
   }
 
+  // letters that handwriting/OCR mixes up with digits, after the K
+  const DIG = { O: "0", o: "0", D: "0", Q: "0", U: "0", I: "1", l: "1", "|": "1", i: "1", j: "1", L: "1", T: "7", Z: "2", z: "2", S: "5", s: "5", B: "8", G: "6", b: "6", g: "9", q: "9" };
+  function asCode(t) {
+    const m = String(t || "").replace(/[^A-Za-z0-9|]/g, "").match(/^[Kk]([0-9OoDQUIl|ijLTZzSsBGbgq]{1,4})$/);
+    if (!m) return null;
+    const d = m[1].split("").map((c) => DIG[c] || c).join("");
+    return /^\d{1,4}$/.test(d) ? "K" + d : null;
+  }
+
+  // own reader: the ink blobs in the frame, each compared with the examples of the handwriting (nearest neighbour)
+  function blobsOf(canvas) {
+    const W = canvas.width, H = canvas.height, d = canvas.getContext("2d").getImageData(0, 0, W, H).data;
+    const ink = new Uint8Array(W * H); for (let i = 0, j = 0; i < d.length; i += 4, j++) ink[j] = d[i] < 128 ? 1 : 0;
+    const lab = new Int32Array(W * H), out = [];
+    for (let i = 0; i < W * H; i++) {
+      if (!ink[i] || lab[i]) continue;
+      const st = [i]; lab[i] = 1; let n = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
+      while (st.length) {
+        const k = st.pop(), x = k % W, y = (k / W) | 0; n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (const q of [k - 1, k + 1, k - W, k + W, k - W - 1, k - W + 1, k + W - 1, k + W + 1])
+          if (q >= 0 && q < W * H && ink[q] && !lab[q] && Math.abs((q % W) - x) <= 1) { lab[q] = 1; st.push(q); }
+      }
+      const h = y1 - y0 + 1, w = x1 - x0 + 1;
+      if (h > H * 0.12 && h < H * 0.95 && w < W * 0.3 && n > 25) out.push({ x0, x1: x1 + 1, y0, y1: y1 + 1, n });
+    }
+    // strokes of one character (e.g. the arms of a K) overlap in x: join them
+    out.sort((a, b) => a.x0 - b.x0);
+    const joined = [];
+    for (const b of out) {
+      const p = joined[joined.length - 1];
+      if (p && Math.min(p.x1, b.x1) - Math.max(p.x0, b.x0) > 0.5 * Math.min(p.x1 - p.x0, b.x1 - b.x0) && Math.min(p.y1, b.y1) > Math.max(p.y0, b.y0)) {
+        p.x0 = Math.min(p.x0, b.x0); p.x1 = Math.max(p.x1, b.x1); p.y0 = Math.min(p.y0, b.y0); p.y1 = Math.max(p.y1, b.y1); p.n += b.n;
+      } else joined.push({ ...b });
+    }
+    return joined;
+  }
+  function readOwn(canvas, all) {
+    const have = new Set(all.map((s) => s.ch));
+    if (all.length < 30 || !have.has("K")) return null;          // not trained enough yet
+    const bl = blobsOf(canvas).map((b) => { const v = glyph(canvas, b); const k = knn(v, all); return k && { ...b, v, ch: k.ch, dist: k.dist }; }).filter(Boolean);
+    let best = null;
+    bl.forEach((b, i) => {
+      if (b.ch !== "K" || b.dist > 3.4) return;
+      const h = b.y1 - b.y0, seq = [b];
+      for (let j = i + 1; j < bl.length && seq.length < 5; j++) {
+        const c = bl[j], prev = seq[seq.length - 1];
+        const sameLine = Math.min(c.y1, prev.y1) - Math.max(c.y0, prev.y0) > 0.4 * h, near = c.x0 - prev.x1 < 1.2 * h;
+        if (!sameLine || !near || c.ch === "K" || c.dist > 3.6) break;
+        seq.push(c);
+      }
+      if (seq.length < 2) return;
+      const score = seq.reduce((a, c) => a + c.dist, 0) / seq.length;
+      if (!best || score < best.score) best = { seq, score };
+    });
+    if (!best) return null;
+    return { text: best.seq.map((c) => c.ch).join(""), glyphs: best.seq.map((c) => c.v), score: best.score };
+  }
+
   // read the camera picture: returns { text, tess, glyphs, conf }
   async function read(video) {
     const canvas = grab(video);
     const [w, all] = await Promise.all([getWorker(), getSamples()]);
+    const own = readOwn(canvas, all);
     const r = await w.recognize(canvas, {}, { blocks: true, text: true });
-    const syms = symbolsOf(r.data).filter((s) => /[Kk0-9]/.test(s.text));
-    const glyphs = syms.map((s) => glyph(canvas, s.bbox));
-    let text = "", tess = "";
-    syms.forEach((s, i) => {
-      const t = s.text.toUpperCase(); tess += t;
-      const k = knn(glyphs[i], all);
-      // own examples win when they are close, or when Tesseract itself is unsure
-      text += k && (k.dist < 2.2 || (s.confidence < 60 && k.dist < 3.2)) ? k.ch : t;
+    // every word Tesseract saw; keep the ones that look like a K-number
+    const words = [];
+    (r.data.blocks || []).forEach((b) => (b.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => (l.words || []).forEach((x) => words.push(x)))));
+    let hit = null;
+    words.forEach((x) => {
+      const code = asCode(x.text);
+      if (code && (!hit || x.confidence > hit.conf)) hit = { code, conf: x.confidence, syms: x.symbols || [] };
     });
-    if (!text) { tess = (r.data.text || "").replace(/[^Kk0-9]/g, "").toUpperCase(); text = tess; }
-    return { text, tess, glyphs, conf: Math.round(r.data.confidence || 0), preview: canvas.toDataURL("image/png") };
+    if (!hit) {
+      // a word that starts with K but came out garbled (slanted handwriting): read just that spot again as one line of K + digits
+      const ks = words.filter((x) => /^[^A-Za-z0-9]*[Kk]/.test(x.text) && x.bbox).slice(0, 3);
+      for (const x of ks) {
+        const b = x.bbox, hgt = b.y1 - b.y0, pad = Math.round(hgt * 0.35);
+        const cx0 = Math.max(0, b.x0 - pad), cy0 = Math.max(0, b.y0 - pad);
+        const cw = Math.min(canvas.width - cx0, b.x1 - b.x0 + 2 * pad + hgt), ch = Math.min(canvas.height - cy0, hgt + 2 * pad);
+        const sub = document.createElement("canvas"); sub.width = cw; sub.height = ch;
+        sub.getContext("2d").drawImage(canvas, cx0, cy0, cw, ch, 0, 0, cw, ch);
+        const w2 = await getLineWorker();
+        const r2 = await w2.recognize(sub, {}, { blocks: true, text: true });
+        const t2 = (r2.data.text || "").replace(/\s/g, "");
+        const m2 = t2.match(/K(\d{1,4})/);
+        if (m2) {
+          const syms = [];
+          (r2.data.blocks || []).forEach((bb) => (bb.paragraphs || []).forEach((p) => (p.lines || []).forEach((l) => (l.words || []).forEach((wd) => (wd.symbols || []).forEach((sy) => syms.push(sy))))));
+          const sel = syms.filter((sy) => /[K0-9]/.test(sy.text)).slice(t2.indexOf("K"), t2.indexOf("K") + 1 + m2[1].length);
+          hit = { code: "K" + m2[1], conf: r2.data.confidence, syms: sel.map((sy) => ({ ...sy, bbox: { x0: sy.bbox.x0 + cx0, x1: sy.bbox.x1 + cx0, y0: sy.bbox.y0 + cy0, y1: sy.bbox.y1 + cy0 } })) };
+          break;
+        }
+      }
+    }
+    let text = "", tess = hit ? hit.code : "", glyphs = [];
+    if (hit) {
+      glyphs = hit.syms.map((s) => glyph(canvas, s.bbox));
+      // own examples correct single characters when they are close
+      text = hit.syms.length === hit.code.length ? hit.code.split("").map((ch, i) => { const k = i ? knn(glyphs[i], all) : null; return k && k.ch !== "K" && k.dist < 2.2 ? k.ch : ch; }).join("") : hit.code;
+    }
+    if (own && (!hit || own.score < 2.4)) { text = own.text; glyphs = own.glyphs; }
+    return { text, tess, glyphs, conf: Math.round((hit && hit.conf) || 0), preview: canvas.toDataURL("image/png"), seen: words.map((x) => x.text).join(" ").slice(0, 60) };
   }
 
   // the right answer is known (confirmed or typed in): learn from each character
