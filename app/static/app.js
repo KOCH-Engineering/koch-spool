@@ -107,7 +107,7 @@ $("#scan").onsubmit = async (e) => {
     if (r.kind === "spool") go(`#/spool/${r.id}`);
     else if (r.kind === "filament") go(`#/filament/${r.id}`);
     else if (r.kind === "catalog") go(`#/catalog?slug=${encodeURIComponent(r.slug)}&package=${r.package}`);
-  } catch { go(`#/filaments?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
+  } catch { lsSet("filCol", ""); lsSet("filProps", "[]"); go(`#/filaments?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
 };
 
 // ------------------------------------------------------------------ shared bits
@@ -490,6 +490,10 @@ route("filaments", async (_, q) => {
       <div class="small muted">${mt(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
+    // a search must never look empty just because a colour or property from last time is still chosen
+    const hidden = list.length - rows.length;
+    if (hidden && (col || P.length)) $("#fList").insertAdjacentHTML("afterbegin", `<div class="issue warn" style="margin-bottom:.5rem">${hidden === 1 ? L("1 filament er skjult af farve-/egenskabsfiltret.") : L`${hidden} filamenter er skjult af farve-/egenskabsfiltret.`} <button class="sm clearf" id="fShowAll">${L("✕ Vis alle")}</button></div>`);
+    if ($("#fShowAll")) $("#fShowAll").onclick = () => { P = []; col = ""; draw(); };
     $$("[data-prop]").forEach((b) => b.classList.toggle("on", P.includes(b.dataset.prop)));
     $$("[data-fcol]").forEach((b) => b.classList.toggle("on", b.dataset.fcol === col));
     $("#pClear").hidden = !P.length && !col;

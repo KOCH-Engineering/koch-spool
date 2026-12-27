@@ -1103,4 +1103,10 @@ window.I18N_EN = {
   "Slet placering": "Delete location",
   "{} mm tape": "{} mm tape",
   "Læst fra Brother-printeren – skift tapen i printeren, så følger appen med": "Read from the Brother printer – change the tape in the printer and the app follows",
+  "filament er skjult": "filament is hidden",
+  "filamenter er skjult": "filaments are hidden",
+  "{} {} af farve-/egenskabsfiltret. <button class=\"sm clearf\" id=\"fShowAll\">✕ Vis alle</button>": "{} {} by the colour/property filter. <button class=\"sm clearf\" id=\"fShowAll\">✕ Show all</button>",
+  "1 filament er skjult af farve-/egenskabsfiltret.": "1 filament is hidden by the colour/property filter.",
+  "{} filamenter er skjult af farve-/egenskabsfiltret.": "{} filaments are hidden by the colour/property filter.",
+  "✕ Vis alle": "✕ Show all",
 };
