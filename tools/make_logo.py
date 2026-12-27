@@ -172,8 +172,8 @@ if __name__ == "__main__":
     if os.environ.get("LOGO_TAIL"):
         rb = float(os.environ.get("LOGO_BOLD", "0"))
         open(os.path.join(out, "logo.svg"), "w").write(logo(tail=True, round_px=rb))
-        # for dark backgrounds (GitHub dark mode): white letters, lighter spool rim, transparent background
-        open(os.path.join(out, "logo-dark.svg"), "w").write(logo({"ink": WHITE, "flange": "#5b6b7a"}, tail=True, round_px=rb))
+        # the same logo on its own white background, so it looks identical in GitHub dark mode
+        open(os.path.join(out, "logo-white.svg"), "w").write(logo(tail=True, round_px=rb, bg=WHITE))
     if len(sys.argv) > 2:
         open(os.path.join(out, "logo-round.svg"), "w").write(logo(round_px=float(sys.argv[2])))
     print("ok")
