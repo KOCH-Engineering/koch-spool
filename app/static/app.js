@@ -316,7 +316,7 @@ route("spool", async ([id]) => {
       <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
     <div class="card"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Åbnes som PDF – print med Brother-driveren.</p>
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
-      <a class="btn pri" id="lbl" target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🏷️ Label</a></div>
+      <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
       <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
   ${s.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(s.notes)}</div>` : ""}
@@ -326,9 +326,28 @@ route("spool", async ([id]) => {
   $("#tape").value = lsGet("tape") || "24";
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); $("#lbl").href = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; };
   $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), "Lagt i label-køen"); labelBadge(); };
-  $("#weigh").onclick = () => dialog(`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
-    <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label><div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
-    async (form) => { await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value }), "Vejet"); render(); });
+  $("#weigh").onclick = async () => {
+    const pk = await api("/api/packaging");
+    const last = lsGet("weighPack") || "";
+    dialog(`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
+    <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label>
+    <div style="margin-top:.7rem"><div class="small muted" style="margin-bottom:.3rem">Ligger rullen stadig i emballagen?</div>
+      <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag" ${last.includes("bag") ? "checked" : ""}> I plastikpose – trækkes fra: <input name="bag_g" inputmode="decimal" value="${pk.bag_g}" style="width:4.5rem"> g</label>
+      <label class="row small" style="gap:.4rem;margin-top:.3rem"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> I papæske – trækkes fra: <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g</label>
+      ${!pk.bag_set || !pk.box_set ? `<div class="small muted" style="margin-top:.3rem">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
+    <div class="small" id="wNet" style="margin-top:.6rem"></div>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+    async (form) => {
+      if (+form.bag_g.value !== pk.bag_g || +form.box_g.value !== pk.box_g) await put("/api/packaging", { bag_g: form.bag_g.value, box_g: form.box_g.value });
+      lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
+      await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), "Vejet"); render();
+    });
+    const f = $("#dlgForm");
+    const net = () => { const g = parseFloat(String(f.g.value).replace(",", ".")); if (!g || s.empty_eff == null) { $("#wNet").textContent = ""; return; }
+      const n = g - s.empty_eff - (f.bag.checked ? +String(f.bag_g.value).replace(",", ".") || 0 : 0) - (f.box.checked ? +String(f.box_g.value).replace(",", ".") || 0 : 0);
+      $("#wNet").innerHTML = `Filament tilbage: <b>${gr(Math.max(0, n))}</b>`; };
+    ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
+  };
   $("#use").onclick = () => dialog(`<h2>Brugt filament</h2><label class="f">Gram<input name="g" inputmode="decimal" autofocus required></label><label class="f">Note<input name="n" placeholder="fx testprint"></label>
     <div class="row" style="margin-top:1rem"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), "Trukket fra"); render(); });
   $("#adj").onclick = () => dialog(`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
@@ -533,7 +552,7 @@ route("location", async ([id]) => {
   const sp = await api(`/api/spools?location_id=${id}`);
   app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
     <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
-    <a class="btn pri" id="lLbl" target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🏷️ Label (Brother)</a>
+    <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
     <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); $("#lLbl").href = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; };
@@ -911,7 +930,7 @@ route("labels", async () => {
     <div class="card">${q.items.length ? `<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
       <div class="list">${q.items.map((x) => `<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}>${sw(x.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
-      <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
+      <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
       <p class="small muted" style="margin:.6rem 0 0">Print åbner én PDF med én label pr. side – print den på Brother P-touch med Brother-driveren (tapebredde ${tape} mm).</p>`
       : `<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? " automatisk" : ", når du trykker “Læg i label-køen” på rullen"}.</span>`}</div>`;
@@ -923,7 +942,7 @@ route("labels", async () => {
     $("#qAll").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, true])) });
     $("#qNone").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, false])) });
     $("#qTape").onchange = (e) => { lsSet("tape", e.target.value); draw(); };
-    $("#qPrint").onclick = (e) => { if (!sel.length) e.preventDefault(); };
+    $("#qPrint").addEventListener("click", (e) => { if (!sel.length) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     $("#qDone").onclick = () => save({ remove: sel.map((x) => x.id) });
   };
   draw();
@@ -931,6 +950,11 @@ route("labels", async () => {
 
 // ------------------------------------------------------------------ practice sheet for hand-written K-numbers
 const loadOCR = () => window.KochOCR ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "/static/ocr.js?v=" + (VERSION.short || ""); sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest("a[data-print]");
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  e.preventDefault(); printPdf(a.getAttribute("href"));
+});
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen)
   const f = document.createElement("iframe");

@@ -987,11 +987,21 @@ def spool_delete(sid: int):
     return {"ok": True}
 
 
-def _weigh(c, sid, gross):
+def _packaging(c):
+    """Weight of the packaging a spool may still be in when weighed (set once in the weigh dialog)."""
+    return {"bag_g": float(_meta(c, "pack_bag_g") or 20), "box_g": float(_meta(c, "pack_box_g") or 130),
+            "bag_set": _meta(c, "pack_bag_g") is not None, "box_set": _meta(c, "pack_box_g") is not None}
+
+
+def _weigh(c, sid, gross, bag=False, box=False):
     s = spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
     if s["empty_eff"] is None:
         raise HTTPException(400, "Tom-vægten for spolen kendes ikke. Angiv den på filamentet eller rullen.")
-    _set_remaining(c, sid, gross - s["empty_eff"], "weigh", f"Vejet: {gross:.0f} g brutto", gross=gross)
+    pk = _packaging(c)
+    extra = (pk["bag_g"] if bag else 0) + (pk["box_g"] if box else 0)
+    what = " og ".join(w for w, on in (("plastikpose", bag), ("papæske", box)) if on)
+    _set_remaining(c, sid, gross - s["empty_eff"] - extra, "weigh",
+                   f"Vejet: {gross:.0f} g brutto" + (f" i {what} (−{extra:.0f} g)" if what else ""), gross=gross)
 
 
 @app.post("/api/spools/{sid}/weigh")
@@ -1000,8 +1010,25 @@ def spool_weigh(sid: int, body: dict = Body(...)):
     if gross is None:
         raise HTTPException(400, "Vægt mangler")
     with tx() as c:
-        _weigh(c, sid, gross)
+        _weigh(c, sid, gross, bool(body.get("bag")), bool(body.get("box")))
         return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+
+
+@app.get("/api/packaging")
+def packaging_get():
+    with tx() as c:
+        return _packaging(c)
+
+
+@app.put("/api/packaging")
+def packaging_put(body: dict = Body(...)):
+    """{"bag_g": 20, "box_g": 130} – weigh an empty bag and an empty box once and put the numbers here."""
+    with tx() as c:
+        for k, key in (("bag_g", "pack_bag_g"), ("box_g", "pack_box_g")):
+            v = clean_field("density", body.get(k))
+            if v is not None:
+                _set_meta(c, key, str(v))
+        return _packaging(c)
 
 
 @app.post("/api/spools/{sid}/use")
@@ -1051,7 +1078,7 @@ def station_scan(body: dict = Body(...)):
         if not s:
             return JSONResponse({"unknown_tag": True, "nfc_uid": uid}, status_code=404)
         if gross is not None:
-            _weigh(c, s["id"], gross)
+            _weigh(c, s["id"], gross, bool(body.get("bag")), bool(body.get("box")))
         return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (s["id"],)).fetchone())
 
 
