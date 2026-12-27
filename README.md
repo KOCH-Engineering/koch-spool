@@ -1,9 +1,4 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="app/static/logo-dark.svg">
-    <img src="app/static/logo.svg" width="340" alt="KOCH Spool">
-  </picture>
-</p>
+<p align="center"><img src="app/static/logo-white.svg" width="340" alt="KOCH Spool"></p>
 
 Filamentlager til 3D-print – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
