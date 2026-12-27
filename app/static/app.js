@@ -150,11 +150,11 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = `${VERSION.update ? `<div class="upd">Ny version (${esc(VERSION.latest)}) er bygget. Portainer henter den selv inden for 5 minutter, eller tryk <b>Pull and redeploy</b> på stakken.</div>` : ""}
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
+  ${nx.code ? `<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
   ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   ${sys ? `<h2>Server</h2><div class="grid wide"><div id="scard">${serverCard(sys)}</div></div>` : ""}<h2>Lager</h2>
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
-    ${nx.code ? `<div class="card"><div class="muted small">Næste rulle får nummer</div><div class="big" style="letter-spacing:.05em">${esc(nx.code)}</div><div class="muted small">Skriv det på rullen, før du lægger den ind</div></div>` : ""}
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
       <div class="muted small">${esc(t.type || "Ukendt type")}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools} rulle${t.spools === 1 ? "" : "r"} · ${t.filaments} filament${t.filaments === 1 ? "" : "er"}</div></a>`).join("")}
   </div>
