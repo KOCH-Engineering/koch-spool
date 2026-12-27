@@ -2048,41 +2048,61 @@ def _dry(f):
 TAPE_MARGIN = {12: 1.4, 18: 1.6, 24: 3.2, 36: 2.3}
 
 
+def _spool_label_plan(s, f, tape):
+    """Text lines and sizes for a spool label, and how long the label must be (mm) to hold them.
+    The printer prints at 360 dpi, so small text is sharp: a long name is split over two lines rather than
+    making the label long."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    H = tape * mm
+    m = TAPE_MARGIN.get(tape, 1.4) * mm
+    q = min(H - 2 * m, 24 * mm)
+    name = f"{f['brand']} {f['name']}".strip()
+    code_line = ("Helvetica-Bold", f"{f['type']}   {spool_code(s['id'])}", 1.6)
+    extra = [("Helvetica", t, 1.0) for t in _print_lines(f)] if tape > 12 else []
+    if tape == 18:
+        extra = extra[:2]
+
+    def plan(name_lines):
+        lines = [("Helvetica-Bold", t, 1.15) for t in name_lines] + [code_line] + extra
+        unit = (H - 2 * m) / sum(w for _, _, w in lines)
+        sizes = [min(unit * w * 0.8, 13 * w / 1.35) for _, _, w in lines]
+        small = [sz for (_, _, w), sz in zip(lines, sizes) if w == 1.0]
+        if small:
+            sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
+        width = max(stringWidth(t, fnt, sz) for (fnt, t, _), sz in zip(lines, sizes))
+        return lines, sizes, unit, width
+
+    best = plan([name])
+    words = name.split()
+    if len(words) > 1 and best[3] > 40 * mm:             # long name: try two lines, split where it is most even
+        cands = [plan([" ".join(words[:i]), " ".join(words[i:])]) for i in range(1, len(words))]
+        two = min(cands, key=lambda p: p[3])
+        nb = len((f["brand"] or "").split())
+        if 0 < nb < len(words) and cands[nb - 1][3] <= two[3] * 1.25:
+            two = cands[nb - 1]                            # split after the brand when it is about as short
+        if two[3] < best[3] * 0.8:
+            best = two
+    lines, sizes, unit, width = best
+    length_mm = (1.5 * mm + width + 2 * mm + q + 1.5 * mm) / mm
+    return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "length_mm": max(25.0, min(150.0, length_mm))}
+
+
 def _draw_spool_label(cv, s, f, request, tape, length):
     """One spool label on the current page of `cv` (the page size must already be set)."""
     from reportlab.lib.units import mm
-    sid = s["id"]
-    H, W = tape * mm, max(40, min(150, length)) * mm
-    m = TAPE_MARGIN.get(tape, 1.4) * mm     # top/bottom: what the printer can't print
-    q = min(H - 2 * m, 24 * mm)             # on wide tape a bigger QR only takes room from the text
-    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - 1.5 * mm - q, (H - q) / 2, q, q)
+    pl = _spool_label_plan(s, f, tape)
+    H, W = tape * mm, (length or pl["length_mm"]) * mm
+    m, q, unit = pl["m"], pl["q"], pl["unit"]
+    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{s['id']}"), W - 1.5 * mm - q, (H - q) / 2, q, q)
     cv.setFillColorRGB(0, 0, 0)
     # (no colour box: the tape printer only prints black, so it came out as an empty frame)
     x, maxw = 1.5 * mm, W - 3 * mm - q - 2 * mm
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-    # (font, text, weight): the two top lines are bigger; print settings in English, one per line
-    lines = [("Helvetica-Bold", f"{f['brand']} {f['name']}".strip(), 1.35),
-             ("Helvetica-Bold", f"{f['type']}   {spool_code(sid)}", 1.6)]
-    if tape > 12:
-        lines += [("Helvetica", t, 1.0) for t in _print_lines(f)]
-    lines = [l for l in lines if l[1]]
-    if tape <= 18:
-        lines = lines[:2 + (2 if tape == 18 else 0)]
-    unit = (H - 2 * m) / sum(w for _, _, w in lines)
-    sizes = []
-    for font, text, w in lines:
-        sz = min(unit * w * 0.8, 13 * w / 1.35)
-        while sz > 4 and stringWidth(text, font, sz) > maxw:
-            sz -= 0.25
-        sizes.append(sz)
-    small = [sz for (_, _, w), sz in zip(lines, sizes) if w == 1.0]
-    small = min(small) if small else None            # the setting lines share one size
     y = H - m
-    for (font, text, w), sz in zip(lines, sizes):
+    for (font, text, w), sz in zip(pl["lines"], pl["sizes"]):
         y -= unit * w
-        use = small if (small and w == 1.0) else sz
-        cv.setFont(font, use)
-        cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, use, maxw))
+        cv.setFont(font, sz)
+        cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
 
 
 def _print_lines(f):
@@ -2109,7 +2129,7 @@ def _label_size(tape, length):
 
 
 @app.get("/label/spool/{sid}.pdf")
-def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
+def label_spool(sid: int, request: Request, tape: int = 24, length: int = 0):
     """Label for one spool, sized for Brother P-touch TZe tape (tape = width in mm: 12, 18, 24 or 36)."""
     from reportlab.pdfgen import canvas
     with tx() as c:
@@ -2117,9 +2137,11 @@ def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
         if not s:
             raise HTTPException(404)
         f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
-    tape, length, size = _label_size(tape, length)
+    from reportlab.lib.units import mm
+    tape = tape if tape in (12, 18, 24, 36) else 24
+    length = length or _spool_label_plan(s, f, tape)["length_mm"]       # 0 = as long as the text needs
     buf = io.BytesIO()
-    cv = canvas.Canvas(buf, pagesize=size)
+    cv = canvas.Canvas(buf, pagesize=(length * mm, tape * mm))
     cv.setTitle(f"{spool_code(sid)} {f['brand']} {f['name']}")
     _draw_spool_label(cv, s, f, request, tape, length)
     cv.showPage()
@@ -2162,10 +2184,12 @@ def label_queue_change(body: dict = Body(...)):
 
 
 @app.get("/label/queue.pdf")
-def label_queue_pdf(request: Request, tape: int = 24, length: int = 70, ids: str = ""):
-    """All ticked labels in the queue (or the given ids) as one PDF, one label per page – print it in one go."""
+def label_queue_pdf(request: Request, tape: int = 24, length: int = 0, ids: str = ""):
+    """All ticked labels in the queue (or the given ids) as one PDF, one label per page – print it in one go.
+    Each label is as long as its own text needs (length 0)."""
     from reportlab.pdfgen import canvas
-    tape, length, size = _label_size(tape, length)
+    from reportlab.lib.units import mm
+    tape = tape if tape in (12, 18, 24, 36) else 24
     with tx() as c:
         want = [int(x) for x in ids.split(",") if x.strip().isdigit()] or [r["id"] for r in c.execute("SELECT id FROM spools WHERE label_q=1 ORDER BY id")]
         pairs = []
@@ -2176,10 +2200,12 @@ def label_queue_pdf(request: Request, tape: int = 24, length: int = 70, ids: str
     if not pairs:
         raise HTTPException(404, "Ingen labels valgt i køen")
     buf = io.BytesIO()
-    cv = canvas.Canvas(buf, pagesize=size)
+    cv = canvas.Canvas(buf)
     cv.setTitle(f"KOCH Spool labels ({len(pairs)})")
     for s, f in pairs:
-        _draw_spool_label(cv, s, f, request, tape, length)
+        ln = length or _spool_label_plan(s, f, tape)["length_mm"]
+        cv.setPageSize((ln * mm, tape * mm))
+        _draw_spool_label(cv, s, f, request, tape, ln)
         cv.showPage()
     cv.save()
     return Response(buf.getvalue(), media_type="application/pdf",
@@ -2236,14 +2262,14 @@ def _label_pages(request, src, dpi=360):
     import pypdfium2 as pdfium
     u = urllib.parse.urlparse(src)
     q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
-    tape, length = int(q.get("tape", 24) or 24), int(q.get("length", 70) or 70)
+    tape, length = int(q.get("tape", 24) or 24), int(q.get("length", 0) or 0)
     m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/queue\.pdf", u.path)
     if not m:
         raise HTTPException(400, "Ukendt label")
     if u.path.startswith("/label/spool/"):
         pdf = label_spool(int(m.group(1)), request, tape, length).body
     elif u.path.startswith("/label/location/"):
-        pdf = label_location_tape(int(m.group(1)), request, tape, length).body
+        pdf = label_location_tape(int(m.group(1)), request, tape, length or 70).body
     else:
         pdf = label_queue_pdf(request, tape, length, q.get("ids", "")).body
     out = []
@@ -2371,14 +2397,17 @@ def label_print(request: Request, src: str):
     printing the PDF itself made the browser send an extra, empty page to the tape printer."""
     import base64
     pages = [(w, h, base64.b64encode(png).decode()) for w, h, png in _label_pages(request, src)]
+    css = "".join(f"@page p{i} {{ size: {w:.2f}mm {h:.2f}mm; margin: 0; }}\n.p{i} {{ page: p{i}; width: {w:.2f}mm; height: {h:.2f}mm; }}\n.p{i} img {{ width: {w:.2f}mm; height: {h:.2f}mm; }}\n"
+                  for i, (w, h, _) in enumerate(pages))
+    body = "".join(f'<div class="p p{i}"><img src="data:image/png;base64,{d}"></div>' for i, (_, _, d) in enumerate(pages))
     W, H = pages[0][0], pages[0][1]
-    body = "".join(f'<div class="p"><img src="data:image/png;base64,{d}"></div>' for _, _, d in pages)
     html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Labels</title><style>
 @page {{ size: {W:.2f}mm {H:.2f}mm; margin: 0; }}
+{css}
 html, body {{ margin: 0; padding: 0; }}
-.p {{ width: {W:.2f}mm; height: {H:.2f}mm; overflow: hidden; break-after: page; }}
+.p {{ overflow: hidden; break-after: page; }}
 .p:last-child {{ break-after: auto; }}
-.p img {{ width: {W:.2f}mm; height: {H:.2f}mm; display: block; }}
+.p img {{ display: block; }}
 @media screen {{ body {{ background: #888; }} .p {{ background: #fff; margin: 4mm; }} }}
 </style></head><body>{body}</body></html>"""
     return Response(html_doc, media_type="text/html", headers={"Cache-Control": "no-store"})
