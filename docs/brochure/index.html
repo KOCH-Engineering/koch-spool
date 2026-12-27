@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOCH Spool Tracker – brochure</title>
+<style>
+  :root { --ink:#1f2933; --muted:#5d6874; --acc:#e8590c; --acc2:#b8470a; --line:#e3e6ea; --soft:#fff4ec; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #e9ecef; color: var(--ink); font: 15px/1.5 "Inter", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+  .page { width: 210mm; height: 297mm; margin: 10mm auto; background: #fff; padding: 16mm 16mm 14mm; position: relative; box-shadow: 0 2px 14px rgba(0,0,0,.12); overflow: hidden; }
+  @media print { html, body { background: #fff; } .page { margin: 0; box-shadow: none; break-after: page; } .page:last-child { break-after: auto; } }
+  @page { size: A4; margin: 0; }
+  h1 { font-size: 29px; line-height: 1.12; margin: 0 0 8px; letter-spacing: -.01em; }
+  h2 { font-size: 22px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h3 { font-size: 15.5px; margin: 0 0 4px; }
+  p { margin: 0 0 10px; }
+  .lead { font-size: 16px; color: var(--muted); max-width: 150mm; }
+  .kicker { color: var(--acc2); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin-bottom: 4px; }
+  .bar { height: 6px; background: var(--acc); border-radius: 3px; width: 46mm; margin: 3mm 0 5mm; }
+  .crop { object-fit: cover; object-position: top left; }
+  .shot { width: 100%; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 22px rgba(31,41,51,.13); display: block; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm; align-items: start; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 3mm 3.5mm; background: #fff; }
+  .tile .ic { font-size: 22px; line-height: 1; margin-bottom: 6px; }
+  .tile p { font-size: 13.2px; color: var(--muted); margin: 0; }
+  ul.ticks { list-style: none; padding: 0; margin: 0 0 10px; }
+  ul.ticks li { padding-left: 22px; position: relative; margin: 0 0 6px; font-size: 14px; }
+  ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--acc); font-weight: 800; }
+  .phone { width: 54mm; border: 9px solid #1f2933; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 28px rgba(31,41,51,.25); background: #1f2933; }
+  .phone img { width: 100%; display: block; border-radius: 24px; }
+  .callout { background: var(--soft); border-left: 4px solid var(--acc); padding: 3.5mm 4.5mm; border-radius: 6px; font-size: 13.5px; }
+  .foot { position: absolute; left: 16mm; right: 16mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
+  .hero { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4mm; }
+  .hero img.logo { height: 26mm; }
+  .tag { display: inline-block; background: var(--soft); color: var(--acc2); border: 1px solid #ffd8a8; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; margin: 0 4px 4px 0; }
+  .spec { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .spec td { padding: 2.2mm 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .spec td:first-child { width: 44mm; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .small { font-size: 12.5px; }
+  a { color: var(--acc2); }
+</style>
+</head>
+<body>
+
+<!-- 1 · cover -->
+<section class="page">
+  <div class="hero">
+    <img class="logo" src="img/logo.svg" alt="KOCH Spool">
+    <div style="text-align:right" class="small muted">Self-hosted filament inventory<br>for 3D printing workshops</div>
+  </div>
+  <div class="kicker">KOCH Spool Tracker</div>
+  <h1>Know every spool –<br>how much is left, where it is, and what it is.</h1>
+  <div class="bar"></div>
+  <p class="lead">Scan a spool, put it on a shelf, print a label. KOCH Spool Tracker keeps the weight, place and history of every roll of filament – and takes off what your Prusa printers use, all by itself.</p>
+  <img class="shot crop" src="img/overview.jpg" alt="Overview with printers, the next spool number and stock" style="margin:4mm 0 5mm;height:74mm">
+  <div class="grid3">
+    <div class="tile"><div class="ic">📷</div><h3>Scan it in</h3><p>Phone or webcam reads Prusament QR codes, EAN barcodes, its own labels – and hand-written spool numbers.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>One-click labels</h3><p>Prints straight to a Brother P-touch on the network, sized to the tape that is loaded.</p></div>
+    <div class="tile"><div class="ic">🖨️</div><h3>Knows your printers</h3><p>Live status from PrusaLink; filament used is taken off the right spool when a print ends.</p></div>
+    <div class="tile"><div class="ic">⚖️</div><h3>Weigh, don't guess</h3><p>Weigh a spool – even still in its bag and box – and the remaining filament is worked out.</p></div>
+    <div class="tile"><div class="ic">📚</div><h3>16,000+ filaments</h3><p>Built-in catalogue from the open OpenPrintTag database: temperatures, drying, density, EAN.</p></div>
+    <div class="tile"><div class="ic">💰</div><h3>Stock &amp; value</h3><p>Every spool across rooms and shelves, with colour, what is left and what it is worth.</p></div>
+  </div>
+  <div class="foot"><span>KOCH Engineering · Henrik J. Koch · Denmark</span><span>github.com/KOCH-Engineering/koch-spool</span></div>
+</section>
+
+<!-- 2 · scanning and labels -->
+<section class="page">
+  <div class="kicker">Getting spools in</div>
+  <h2>Point the phone at the spool. Done.</h2>
+  <div class="bar"></div>
+  <div style="display:grid;grid-template-columns:58mm 1fr;gap:8mm;align-items:start">
+    <div class="phone"><img src="img/scan-phone.jpg" alt="Scanning a Prusament spool with the phone"></div>
+    <div>
+      <p>Choose the room and shelf, then scan. The app works out what the spool is and puts it there – a second scan of the same spool moves it instead of adding it twice.</p>
+      <ul class="ticks">
+        <li><b>Prusament QR code</b> – looks up the spool on prusament.com and picks exactly the right filament, weight and production date included.</li>
+        <li><b>EAN barcode</b> on the box – matched against the catalogue.</li>
+        <li><b>K-numbers</b> – every spool gets a short id (K001, K002 …) that never changes. Print it on a label, or just write it on the spool with a marker.</li>
+        <li><b>Hand-written K-numbers</b> are read by the camera (OCR). A practice sheet and every confirmed reading teach it <i>your</i> handwriting.</li>
+        <li><b>Shelf labels</b> – scan the shelf first, then the spools on it.</li>
+      </ul>
+      <div class="callout">Runs in the browser as an app (PWA) on iPhone, Android and PC – nothing to install from an app store.</div>
+    </div>
+  </div>
+
+  <div class="kicker" style="margin-top:7mm">Labels</div>
+  <h2>Labels that fit – first time.</h2>
+  <div class="grid2" style="margin-top:4mm">
+    <div>
+      <ul class="ticks">
+        <li>Prints <b>directly from the server</b> to a Brother PT-P900W over the network – no driver, no PC, no print dialog, also from the phone.</li>
+        <li>Asks the printer which <b>tape is loaded</b> (12–36 mm) and makes the label for it.</li>
+        <li>The label is only as long as its text: about <b>35 mm on 12 mm tape</b>.</li>
+        <li>The <b>preview</b> shows exactly what is printed – including the edge the printer can't reach.</li>
+        <li>New spools wait in a <b>label queue</b>; tick the ones you want and print them as one strip with perforation.</li>
+      </ul>
+    </div>
+    <img src="img/labels-examples.jpg" alt="Example spool labels" style="width:100%;max-height:92mm;object-fit:contain;object-position:top">
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>2</span></div>
+</section>
+
+<!-- 3 · printers, stock, knowledge -->
+<section class="page">
+  <div class="kicker">Printers</div>
+  <h2>Your printers keep the books.</h2>
+  <div class="bar"></div>
+  <div class="grid2">
+    <div>
+      <ul class="ticks">
+        <li><b>Live status</b> from PrusaLink: what is printing, progress, temperatures.</li>
+        <li>Set which spool sits in the printer – per tool on a <b>CORE One INDX</b>.</li>
+        <li>When a print ends, the grams from the sliced file are <b>taken off automatically</b> – a stopped print only for the part it got through. One tap undoes it.</li>
+        <li>Reads the printer's own setup: model, nozzle size and tools.</li>
+        <li><b>Compatibility check</b>: can this printer print this filament? Which materials work together in a multi-material print?</li>
+      </ul>
+    </div>
+    <img class="shot" src="img/spool.jpg" alt="A spool with weight, place and label preview">
+  </div>
+
+  <div class="kicker" style="margin-top:7mm">Stock</div>
+  <h2>See everything you own – and what it is worth.</h2>
+  <img class="shot crop" src="img/stock.jpg" alt="Stock status across rooms" style="margin:4mm 0 6mm;height:88mm">
+  <div class="grid3">
+    <div class="tile"><h3>Rooms &amp; shelves</h3><p>Office · Shelf A · level 2. Earlier names are suggested as you type.</p></div>
+    <div class="tile"><h3>Value</h3><p>From the price you paid or the shop's list price, scaled by what is left. Export to Excel.</p></div>
+    <div class="tile"><h3>Glossary</h3><p>PLA, PETG, ASA, PC Blend, PA-CF … explained in plain words next to each filament.</p></div>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>3</span></div>
+</section>
+
+<!-- 4 · under the hood -->
+<section class="page">
+  <div class="kicker">Under the hood</div>
+  <h2>Your data stays in your workshop.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:6mm">KOCH Spool Tracker runs on your own little server – a Raspberry Pi 5 is plenty – and updates itself from GitHub. No cloud account, no subscription.</p>
+  <table class="spec">
+    <tr><td>Runs on</td><td>Docker – Raspberry Pi 5 (arm64) or any PC/NAS (amd64). Installed as a Portainer stack straight from the GitHub repository.</td></tr>
+    <tr><td>Updates</td><td>GitHub Actions builds every change; Portainer pulls it automatically. The app shows a banner while a new version is being built and when it is ready.</td></tr>
+    <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click.</td></tr>
+    <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week.</td></tr>
+    <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
+    <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
+    <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix; OCR for hand-written K-numbers (runs on the device).</td></tr>
+    <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
+    <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings.</td></tr>
+    <tr><td>Interface</td><td>Danish today; built to be translated.</td></tr>
+  </table>
+  <div class="callout" style="margin-top:8mm">
+    <b>Coming:</b> finding a spool in the pile (UHF RFID), reading OpenPrintTag NFC tags straight from the printer, and a weighing station with NFC reader.
+  </div>
+  <div style="margin-top:12mm;display:flex;gap:8mm;align-items:center">
+    <img src="img/logo.svg" alt="" style="height:16mm">
+    <div class="small">
+      <b>KOCH Engineering</b> · Henrik J. Koch · Denmark<br>
+      <a href="https://github.com/KOCH-Engineering/koch-spool">github.com/KOCH-Engineering/koch-spool</a> ·
+      <a href="https://www.linkedin.com/in/henrikjkoch/">linkedin.com/in/henrikjkoch</a>
+    </div>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>4</span></div>
+</section>
+
+</body>
+</html>
