@@ -76,6 +76,8 @@ async function render() {
   const name = parts[0] || "overview";
   const q = Object.fromEntries(new URLSearchParams(qs || ""));
   $$("nav a").forEach((a) => a.classList.toggle("on", (a.getAttribute("href").replace("#/", "") || "overview") === name.replace(/^(filament|spool|location|job)$/, "$1s")));
+  document.body.className = "r-" + name;
+  const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
   try { await fn(parts.slice(1), q); } catch (e) { app.innerHTML = `<div class="card"><b>Fejl:</b> ${esc(e.message)}</div>`; }
   window.scrollTo(0, 0);
@@ -529,17 +531,16 @@ const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 route("scan", async () => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
   let room = lsGet("scanRoom"), loc = lsGet("scanLoc");
-  app.innerHTML = `<h1>📷 Scan ruller ind</h1>
-  <div class="card"><div class="form">
-    <label class="f">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-    <label class="f">Placering<select id="sLoc"></select></label></div>
-    <p class="small muted" style="margin:.6rem 0 0">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken, eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p></div>
-  <div class="card" style="margin-top:.8rem;padding:.5rem">
-    <video id="sVid" playsinline muted style="width:100%;height:26vh;max-height:220px;object-fit:cover;border-radius:10px;background:#111;display:none"></video>
+  app.innerHTML = `<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
+    <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+    <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div></div>
+  <div class="card" style="margin-top:.5rem;padding:.5rem">
+    <video id="sVid" playsinline muted style="width:100%;height:140px;object-fit:cover;border-radius:10px;background:#111;display:none"></video>
     <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
-  <div id="sRes" style="margin-top:.8rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>`;
+  <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
+  <p class="small muted" style="margin-top:1rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
   const fillLocs = () => {
     const rid = $("#sRoom").value;
     const opts = ls.filter((l) => !rid || String(l.room_id) === rid);
@@ -558,7 +559,7 @@ route("scan", async () => {
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
     const res = $("#sRes");
     res.innerHTML = `<div class="card muted">Slår ${esc(code)} op…</div>`;
-    setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     let r;
     try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
     const add = async (b, label) => {
