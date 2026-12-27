@@ -19,7 +19,7 @@ const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print:
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
-let VERSION = {};
+let VERSION = {}, SYS = null;
 
 function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "on" + (err ? " err" : "");
@@ -360,7 +360,7 @@ route("overview", async () => {
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
   ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
-  ${sys ? `<a href="#/system" id="sline" class="sysline">${serverLine(sys)}</a>` : ""}<h2>Lager</h2>
+  <h2>Lager</h2>
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
@@ -376,7 +376,7 @@ route("overview", async () => {
     $$("[data-fundo]").forEach((b) => (b.onclick = async () => { if (!(await confirmDlg(L("Læg filamentet tilbage på rullen og slet print-loggen for dette print?"), L("Ja, fortryd")))) return;
       await run(() => del(`/api/jobs/${b.dataset.fundo}?restore=true`), L("Fortrudt")); await post(`/api/printers/${b.dataset.fp}/finished/clear`); refresh(); }));
   };
-  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const [p2, s2] = await Promise.all([api("/api/printers/status"), api("/api/system").catch(() => null)]); el.innerHTML = p2.map(printerCard).join(""); if ($("#sline") && s2) $("#sline").innerHTML = serverLine(s2); hook(); } catch {} };
+  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const p2 = await api("/api/printers/status"); el.innerHTML = p2.map(printerCard).join(""); hook(); } catch {} };
   hook();
   clearInterval(statusTimer);
   if (ps.some((p) => p.linked)) statusTimer = setInterval(() => (location.hash.replace(/^#\/?/, "") === "" ? refresh() : clearInterval(statusTimer)), 10000);
@@ -1400,7 +1400,7 @@ function updBanner() {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = L`KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · <a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
+  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? `<span class="fs">· <a href="#/system" class="sysline">${serverLine(SYS)}</a></span>` : "");
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
@@ -1409,6 +1409,7 @@ async function boot() {
   document.documentElement.lang = LANG;
   $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
   $("#scanIn").placeholder = L($("#scanIn").placeholder);
+  try { SYS = await api("/api/system"); } catch { SYS = null; }
   footer();
   render();
   labelBadge();
@@ -1418,7 +1419,8 @@ async function boot() {
       const v = await api("/api/version");
       if (VERSION.sha && v.sha && v.sha !== VERSION.sha && !document.querySelector("dialog[open]") && !location.hash.startsWith("#/scan")) { location.reload(); return; }
       const changed = v.update !== VERSION.update || v.building !== VERSION.building || v.pending !== VERSION.pending;
-      VERSION = v; footer();
+      VERSION = v; try { SYS = await api("/api/system"); } catch {}
+      footer();
       if (changed && !location.hash.startsWith("#/scan")) render();
     } catch {}
   }, 30000);
