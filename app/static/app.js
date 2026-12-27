@@ -569,26 +569,38 @@ route("scan", async () => {
       $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
-      const cs = r.candidates || [];
-      res.innerHTML = `<div class="card">${r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}<div style="margin:.3rem 0"><b>${esc(pr.name || "")}</b></div>` : ""}
-        ${cs.length ? `<div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
-          <div class="row" style="margin-top:.6rem"><label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label><button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>`
-        : `<div class="small muted" style="margin-bottom:.4rem">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
-          <div class="row" style="margin-top:.6rem"><label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label></div>`}</div>`;
-      if ($("#sFind")) {
+      const head = r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}` : "";
+      const extra = () => ({ remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
+      const grams = `<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
+      const show = (cs, exact, q0) => {
+        if (exact && cs.length) {
+          const m = cs[0];
+          res.innerHTML = `<div class="card">${head}
+            <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)} · fundet ud fra QR-koden</div></div></div>
+            <div class="row">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>
+            <div style="margin-top:.5rem"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
+          $("#ad").onclick = () => add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`);
+          $("#notIt").onclick = () => show([], false, `${m.brand} ${m.name}`);
+          return;
+        }
+        if (cs.length) {
+          res.innerHTML = `<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
+            <div class="row" style="margin-top:.6rem">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
+          $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`); };
+          return;
+        }
+        res.innerHTML = `<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
+          <div class="row" style="margin-top:.6rem">${grams}</div></div>`;
         const find = async (e) => {
           e && e.preventDefault();
           const q = await api(`/api/catalog?q=${encodeURIComponent($("#sQ").value)}&limit=8`);
           $("#sHits").innerHTML = q.items.map((m, i) => `<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || `<div class="muted small">Intet fundet – prøv færre ord.</div>`;
-          $$("[data-h]").forEach((b) => (b.onclick = () => { const m = q.items[+b.dataset.h]; add({ catalog_slug: m.slug, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" }, `${m.brand} ${m.name}`); }));
+          $$("[data-h]").forEach((b) => (b.onclick = () => { const m = q.items[+b.dataset.h]; add({ catalog_slug: m.slug, ...extra() }, `${m.brand} ${m.name}`); }));
         };
         $("#sFind").onsubmit = find;
         if ($("#sQ").value) find();
-      }
-      if ($("#ad")) $("#ad").onclick = () => {
-        const m = cs[+(($("[name=cand]:checked") || {}).value || 0)];
-        add({ catalog_slug: m.slug, package: m._package || 0, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" }, `${m.brand} ${m.name}`);
       };
+      show(r.candidates || [], !!r.exact);
     } else {
       res.innerHTML = `<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
     }

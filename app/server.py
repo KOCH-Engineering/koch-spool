@@ -948,9 +948,15 @@ def scan_resolve(body: dict = Body(...)):
         if pr.get("gtin") and catalog()["by_gtin"].get(pr["gtin"]):
             slug, pk = catalog()["by_gtin"][pr["gtin"]]
             cands = [dict(cat_public(catalog()["by_slug"][slug]), _package=pk)]
+        exact = bool(cands)
         if not cands and pr.get("name"):
-            cands = _catalog_by_name(pr["name"] if "prusament" in pr["name"].lower() else "Prusament " + pr["name"])
-        return {"kind": "prusament", "prusament": {k: v for k, v in pr.items() if k != "raw"}, "candidates": cands}
+            full = pr["name"] if "prusament" in pr["name"].lower() else "Prusament " + pr["name"]
+            norm = lambda x: " ".join(re.split(r"\W+", x.lower())).strip()
+            cands = _catalog_by_name(full)
+            hit = [m for m in cands if norm(f"{m['brand']} {m['name']}") == norm(full)]
+            if hit:  # the QR code names exactly one catalog material – don't offer a list
+                cands, exact = hit[:1], True
+        return {"kind": "prusament", "prusament": {k: v for k, v in pr.items() if k != "raw"}, "candidates": cands, "exact": exact}
     digits = re.sub(r"\D", "", code)
     with tx() as c:
         if digits and len(digits) >= 8:
