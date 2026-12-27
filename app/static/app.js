@@ -487,7 +487,7 @@ route("filaments", async (_, q) => {
     rows.sort((a, b) => (col ? sc.get(a.id) - sc.get(b.id) : 0) || by(a, b));
     $("#fList").innerHTML = rows.map((f) => { const ps = PROPS.filter((p) => p[2](f)).map((p) => p[1]);
       return L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
-      <div class="small muted">${mt(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
+      <div class="small muted">${mt(f.type)} · Dyse ${f.nozzle_min || f.nozzle_max ? range(f.nozzle_min, f.nozzle_max) : `<span class="miss">${L("ikke angivet")}</span>`} · Plade ${f.bed_min || f.bed_max ? range(f.bed_min, f.bed_max) : `<span class="miss">${L("ikke angivet")}</span>`}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
     // a search must never look empty just because a colour or property from last time is still chosen
@@ -534,16 +534,23 @@ route("filament", async ([id]) => {
   const links = { product: [], buy: [], datasheet: [], other: [] };
   f.links.forEach((l) => (links[l.kind] || links.other).push(l));
   setTimeout(() => filamentRuns(f.id), 0);
+  const TT = typTemps(f.type, f.name);
+  // what is missing, in words – and how to fill it in
+  const hasPrice = f.links.some((l) => l.price != null);
+  const miss = [!(f.nozzle_min || f.nozzle_max) && L("dysetemperatur"), !(f.bed_min || f.bed_max) && L("pladetemperatur"), !f.nominal_g && L("vægt pr. rulle"),
+    !f.empty_g && L("tom spoles vægt (bruges når rullen vejes)"), !hasPrice && L("pris (til lagerværdi)")].filter(Boolean);
+  const canTyp = (!(f.nozzle_min || f.nozzle_max) && TT.nozzle) || (!(f.bed_min || f.bed_max) && TT.bed);
+  const missHtml = miss.length ? `<div class="issue warn" style="margin:0 0 .8rem">${L("Mangler:")} ${miss.map(esc).join(", ")}. ${canTyp ? `<button class="sm" id="useTyp">${L`Brug typiske temperaturer for ${esc(TT.k)}`}</button> ` : ""}<button class="sm" id="edit2">${L("Ret")}</button></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
     <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
-    ${matLine(f.type, f.name)}
+    ${matLine(f.type, f.name)}${missHtml}
     <div class="card facts">
       <div><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
-      <div><dl class="kv"><dt>Dyse</dt><dd>${range(f.nozzle_min, f.nozzle_max)}</dd><dt>Plade</dt><dd>${range(f.bed_min, f.bed_max)}</dd>
+      <div><dl class="kv"><dt>Dyse</dt><dd>${rangeOr(f.nozzle_min, f.nozzle_max, TT.nozzle, TT.k)}</dd><dt>Plade</dt><dd>${rangeOr(f.bed_min, f.bed_max, TT.bed, TT.k)}</dd>
         <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : range(f.chamber_min, f.chamber_max)}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : "–"}</dd></dl></div>
-      <div><dl class="kv"><dt>Diameter</dt><dd>${f.diameter ?? "–"} mm</dd><dt>Densitet</dt><dd>${f.density ?? "–"}</dd><dt>Rulle</dt><dd>${gr(f.nominal_g)} netto</dd><dt>Tom spole</dt><dd>${gr(f.empty_g)}</dd><dt>EAN</dt><dd>${esc(f.gtin || "–")}</dd></dl></div>
+      <div><dl class="kv"><dt>Diameter</dt><dd>${f.diameter ?? "–"} mm</dd><dt>Densitet</dt><dd>${f.density ?? "–"}</dd><dt>Rulle</dt><dd>${f.nominal_g ? L`${gr(f.nominal_g)} netto` : `<span class="miss">${L("ikke angivet")}</span>`}</dd><dt>Tom spole</dt><dd>${f.empty_g ? gr(f.empty_g) : `<span class="miss" title="${esc(L("Uden den kan restvægten ikke regnes ud, når rullen vejes"))}">${L("ikke angivet")}</span>`}</dd><dt>EAN</dt><dd>${f.gtin ? esc(f.gtin) : `<span class="muted">${L("ingen")}</span>`}</dd></dl></div>
     </div>
     ${f.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
   </div></div>
@@ -565,6 +572,13 @@ route("filament", async ([id]) => {
   <div class="grid wide">${comp.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.printer)}</b>${p.ok ? L`<span class="pill ok">Kan printes</span>` : L`<span class="pill err">Problem</span>`}</div>${issues(p.issues) || L`<div class="issue ok">Ingen bemærkninger</div>`}</div>`).join("")}</div>`;
 
   $("#edit").onclick = () => editFilament(f);
+  if ($("#edit2")) $("#edit2").onclick = () => editFilament(f);
+  if ($("#useTyp")) $("#useTyp").onclick = async () => {
+    const b = {};
+    if (!(f.nozzle_min || f.nozzle_max) && TT.nozzle) [b.nozzle_min, b.nozzle_max] = TT.nozzle;
+    if (!(f.bed_min || f.bed_max) && TT.bed) [b.bed_min, b.bed_max] = TT.bed;
+    await run(() => put(`/api/filaments/${f.id}`, b), L`Typiske værdier for ${TT.k} sat – ret dem gerne til rullens egne`); render();
+  };
   $("#delF").onclick = async () => { if (await confirmDlg(L`Slet ${esc(f.brand)} ${esc(f.name)}?`)) { await run(() => del(`/api/filaments/${f.id}`), L("Slettet")); go("#/filaments"); } };
   $("#addS").onclick = () => addSpools(f);
   $("#addL").onclick = () => editLink(f.id, null);
@@ -1746,6 +1760,17 @@ route("ocr", async () => {
 });
 
 // ------------------------------------------------------------------ materials and abbreviations explained
+// typical nozzle/bed range for a material, read from the glossary's "Dyse ca. 230–250 °C · plade 70–90 °C"
+function typTemps(type, name) {
+  const i = bestMaterial(type, name), x = (i && i.main && i.main.x) || "";
+  const grab = (re) => { const m = x.match(re); return m ? [+m[1], +(m[2] || m[1])] : null; };
+  return { k: i && i.main ? i.main.k : "", nozzle: grab(/(?:dyse|nozzle)\D*?(\d{3})(?:\s*[–-]\s*(\d{3}))?/i), bed: grab(/(?:plade|bed)\D*?(\d{2,3})(?:\s*[–-]\s*(\d{2,3}))?/i) };
+}
+// a value that isn't given: say so, and show what is typical for the material
+function rangeOr(a, b, typ, k) {
+  if (a || b) return range(a, b);
+  return `<span class="miss" title="${esc(L("Ikke angivet for dette filament – tryk Ret for at angive det"))}">${L("ikke angivet")}</span>${typ ? ` <span class="muted small">${L`typisk ${typ[0] === typ[1] ? typ[0] : typ[0] + "–" + typ[1]} °C`}${k ? ` (${esc(k)})` : ""}</span>` : ""}`;
+}
 function bestMaterial(type, name) {
   // the name can be more precise than the type ("PC" + name "PC Blend Light Grey" -> PC Blend)
   const a = window.materialInfo && materialInfo(type), b = name && window.materialInfo && materialInfo(name);
@@ -1756,14 +1781,14 @@ function matLine(type, name) {
   const i = bestMaterial(type, name);
   if (!i) return "";
   const m = i.main;
-  return L`<div class="card small" style="margin:-.3rem 0 .9rem;padding:.6rem .8rem;background:#fafbfc">${m ? `<b>${esc(m.k)}</b> – ${esc(m.n)}: ${esc(m.t)}` : ""}${i.fibre ? `${m ? "<br>" : ""}<b>${esc(i.fibre.k)}</b>: ${esc(i.fibre.t)}` : ""} <a href="#/glossary">Ordliste →</a></div>`;
+  return L`<div class="card small" style="margin:-.3rem 0 .9rem;padding:.6rem .8rem;background:#fafbfc">${m ? `<b>${esc(m.k)}</b> – ${esc(m.n)}: ${esc(m.t)}` : ""}${i.fibre ? `${m ? "<br>" : ""}<b>${esc(i.fibre.k)}</b>: ${esc(i.fibre.t)}` : ""} <a href="#/glossary">Ordliste →</a>${[m, i.fibre].filter((x) => x && guideUrl(x)).map((x) => ` · <a href="${guideUrl(x)}" target="_blank" rel="noopener">${L`Prusas guide til ${esc(x.k)}`} ↗</a>`).join("")}</div>`;
 }
 route("glossary", async (_, q) => {
   const want = (q.m || "").toUpperCase();
   const i = want && window.materialInfo ? materialInfo(want) : null;
   const mark = (m) => i && (i.main === m || i.fibre === m);
   app.innerHTML = L`<h1>Ordliste</h1><p class="muted small">Materialer og forkortelser, kort forklaret. Temperaturer er typiske – det, der står på din rulle, gælder.</p>
-    <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:.25rem">${esc(m.t)}</div>${m.x ? `<div class="small muted" style="margin-top:.25rem">${esc(m.x)}</div>` : ""}</div>`).join("")}</div>
+    <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:.25rem">${esc(m.t)}</div>${m.x || guideUrl(m) ? `<div class="small muted" style="margin-top:.25rem">${esc(m.x || "")}${guideUrl(m) ? `${m.x ? " · " : ""}<a href="${guideUrl(m)}" target="_blank" rel="noopener">${L("Prusas materialeguide")} ↗</a>` : ""}</div>` : ""}</div>`).join("")}</div>
     <h2>Forkortelser og ord</h2><div class="card"><dl class="kv">${ABBREVIATIONS.map((a) => `<dt><b>${esc(a.k)}</b></dt><dd>${esc(a.t)}</dd>`).join("")}</dl></div>`;
   const h = $(".card.hl"); if (h) h.scrollIntoView({ block: "center" });
 });

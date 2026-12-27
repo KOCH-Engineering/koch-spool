@@ -85,6 +85,12 @@ const ABBREVIATIONS_EN = [
   { k: "Drying", t: "Many materials absorb moisture, which causes bubbles, strings and weak prints. Dry them in a dry box at the temperature and time given for the filament." },
 ];
 if (window.LANG !== "da") { window.MATERIALS = MATERIALS_EN; window.ABBREVIATIONS = ABBREVIATIONS_EN; }
+// Prusa's material guide (help.prusa3d.com) – a longer article on each material, linked from the glossary and the filament page
+window.PRUSA_GUIDE = { "PLA": "pla_2062", "PLA+ / Tough PLA": "pla_2062", "PETG": "petg_2059", "ASA": "asa_1809", "ABS": "abs_2058", "PC": "polycarbonate-pc_165812",
+  "PC Blend": "polycarbonate-pc_165812", "CPE": "cpe_166877", "PVA / BVOH": "water-soluble-bvoh-pva_167012", "HIPS": "hips_167118", "PP": "polypropylene-pp_167126",
+  "TPU / TPE": "flexible-materials_2057", "PA / Nylon": "polyamide-nylon_167188", "PVB": "pvb_196708", "PEEK / PEI / PEKK": "how-to-print-with-pei-1010_794930",
+  "-CF / -GF": "composite-materials-filled-with-carbon-kevlar-or-glass_167387" };
+window.guideUrl = (m) => m && PRUSA_GUIDE[m.k] ? "https://help.prusa3d.com/article/" + PRUSA_GUIDE[m.k] : "";
 // best explanation for a material name like "PETG", "PC Blend", "PA11-CF"
 window.materialInfo = function (type) {
   const t = String(type || "").toUpperCase().trim();
