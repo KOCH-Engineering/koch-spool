@@ -2043,9 +2043,10 @@ def _dry(f):
     return f"Tørres {f['dry_temp']} °C" + (f" i {t/60:.0f} t" if t and t >= 60 else (f" i {t} min" if t else ""))
 
 
-# Brother P-touch can't print right to the edges of the tape: vertical margin (mm) per tape width,
-# from the printable height of a PT-P900W (12 mm tape ≈ 9.9 mm printable, 24 mm ≈ 18 mm, 36 mm ≈ 32 mm)
-TAPE_MARGIN = {12: 1.4, 18: 1.6, 24: 3.2, 36: 2.3}
+# Brother P-touch can't print right to the edges of the tape: vertical margin (mm) per tape width.
+# From the PT-P900 print area (pins over the tape, 360 dpi) plus 0.25 mm to spare:
+# 12 mm tape: 150 pins = 10.6 mm printable -> 0.7 mm unprintable each side; 18: 234 pins; 24: 320 pins; 36: 454 pins.
+TAPE_MARGIN = {12: 0.95, 18: 1.0, 24: 0.95, 36: 2.25}
 
 
 def _spool_label_plan(s, f, tape):
