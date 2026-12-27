@@ -2058,7 +2058,8 @@ def _spool_label_plan(s, f, tape):
     m = TAPE_MARGIN.get(tape, 1.4) * mm
     q = min(H - 2 * m, 24 * mm)
     name = f"{f['brand']} {f['name']}".strip()
-    code_line = ("Helvetica-Bold", f"{f['type']}   {spool_code(s['id'])}", 1.6)
+    # the K-number big and bold; the material after it, smaller and plain, so the two can't be mixed up
+    code_line = ("CODE", (spool_code(s["id"]), f["type"] or ""), 1.6)
     extra = [("Helvetica", t, 1.0) for t in _print_lines(f)] if tape > 12 else []
     if tape == 18:
         extra = extra[:2]
@@ -2070,7 +2071,11 @@ def _spool_label_plan(s, f, tape):
         small = [sz for (_, _, w), sz in zip(lines, sizes) if w == 1.0]
         if small:
             sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
-        width = max(stringWidth(t, fnt, sz) for (fnt, t, _), sz in zip(lines, sizes))
+        def wid(fnt, t, sz):
+            if fnt == "CODE":
+                return stringWidth(t[0], "Helvetica-Bold", sz) + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
+            return stringWidth(t, fnt, sz)
+        width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
 
     best = plan([name])
@@ -2091,6 +2096,7 @@ def _spool_label_plan(s, f, tape):
 def _draw_spool_label(cv, s, f, request, tape, length):
     """One spool label on the current page of `cv` (the page size must already be set)."""
     from reportlab.lib.units import mm
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     pl = _spool_label_plan(s, f, tape)
     H, W = tape * mm, (length or pl["length_mm"]) * mm
     m, q, unit = pl["m"], pl["q"], pl["unit"]
@@ -2101,7 +2107,16 @@ def _draw_spool_label(cv, s, f, request, tape, length):
     y = H - m
     for (font, text, w), sz in zip(pl["lines"], pl["sizes"]):
         y -= unit * w
-        cv.setFont(font, sz)
+        if font != "CODE":
+            cv.setFont(font, sz)
+        if font == "CODE":
+            code, typ = text
+            cv.setFont("Helvetica-Bold", sz)
+            cv.drawString(x, y + unit * w * 0.22, code)
+            if typ:
+                cv.setFont("Helvetica", sz * 0.6)
+                cv.drawString(x + stringWidth(code, "Helvetica-Bold", sz), y + unit * w * 0.22, _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - stringWidth(code, "Helvetica-Bold", sz)))
+            continue
         cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
 
 
