@@ -879,14 +879,14 @@ route("stock", async (_, q) => {
 async function brotherSettings() {
   const f = $("#bForm"); if (!f) return;
   const show = (b) => {
-    f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? ""; f.margin.value = b.margin ?? 1; f.chain.checked = !!b.chain;
+    f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? ""; f.margin.value = b.margin ?? 1; f.chain.checked = !!b.chain; f.half_cut.checked = !!b.half_cut;
     $("#bStat").innerHTML = !b.configured ? `<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? `<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
       : `<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : "Klar"}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
   };
   show(await brotherInfo(true));
-  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked })); show(BROTHER); };
+  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
 route("settings", async () => {
   const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
@@ -915,6 +915,7 @@ route("settings", async () => {
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Flyt ned (mm)<input name="shift" inputmode="decimal"></label>
       <label class="f" style="width:9.5rem" title="Tape før og efter labelen. Printeren kan ikke gå under 1 mm">Margen i enderne (mm)<input name="margin" inputmode="decimal"></label>
       <label class="row small" style="gap:.35rem;align-self:flex-end" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
+      <label class="row small" style="gap:.35rem;align-self:flex-end" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
       <label class="row small" style="gap:.35rem;align-self:flex-end"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri" style="align-self:flex-end">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>

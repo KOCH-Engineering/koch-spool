@@ -51,19 +51,38 @@ def parse_status(b):
             "media_name": MEDIA.get(b[11], f"type {b[11]:#04x}"), "errors": errs, "status_type": b[18]}
 
 
+_silent = {}      # host -> time it last gave no status on port 9100 (then the web page is asked straight away)
+
+
 def status(host):
-    """Which tape is loaded, and any errors (cover open, no tape …)."""
-    try:
-        return parse_status(_talk(host, b"\x00" * 200 + b"\x1bia\x01" + b"\x1b@" + b"\x1biS", timeout=5))
-    except NoStatus as e:
-        web = web_status(host)          # the printer's own web page also shows the tape ("Media Type 12mm")
-        if web:
-            return web
-        raise e
+    """Which tape is loaded, and any errors (cover open, no tape …).
+    Some printers (Henrik's PT-P900W in P-touch Template mode) never answer on port 9100; waiting for that costs
+    seconds on every print, so after one silent answer the web page is used for 10 minutes."""
+    if time.time() - _silent.get(host, 0) > 600:
+        try:
+            return parse_status(_talk(host, b"\x00" * 200 + b"\x1bia\x01" + b"\x1b@" + b"\x1biS", timeout=3))
+        except NoStatus:
+            _silent[host] = time.time()
+    web = web_status(host)              # the printer's own web page also shows the tape ("Media Type 12mm")
+    if web:
+        return web
+    raise NoStatus("intet svar")
+
+
+_web_cache = {}
 
 
 def web_status(host):
-    """Read tape width and state from the printer's web page (Status: Device Status / Media Type)."""
+    """Read tape width and state from the printer's web page (Status: Device Status / Media Type). Cached 15 s."""
+    hit = _web_cache.get(host)
+    if hit and time.time() - hit[0] < 15:
+        return hit[1]
+    res = _web_status(host)
+    _web_cache[host] = (time.time(), res)
+    return res
+
+
+def _web_status(host):
     import re, html, urllib.request
     for path in ("/home/status.html", "/general/status.html", "/"):
         try:
@@ -131,8 +150,10 @@ def raster_lines(img, width_mm, flip=False, shift_mm=0.0):
     return lines
 
 
-def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, shift_mm=0.0, chain=False):
-    """Bytes for a print job: one label per picture, cut after each, feed and cut after the last."""
+def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, shift_mm=0.0, chain=False, half_cut=False):
+    """Bytes for a print job: one label per picture, cut after each, feed and cut after the last.
+    half_cut: perforate (cut through the tape but not the backing) between the labels and cut only after the last,
+    so a row of labels comes out as one strip that is easy to peel one by one."""
     out = bytearray(b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01")
     for i, img in enumerate(pages):
         lines = raster_lines(img, width_mm, flip, shift_mm)
@@ -140,10 +161,10 @@ def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, 
         page_flag = 0 if (i == 0 and len(pages) > 1) else (2 if i == len(pages) - 1 else 1)
         out += b"\x1biz" + bytes([0x02 | 0x04 | 0x80, media, width_mm, 0]) + n.to_bytes(4, "little") + bytes([page_flag, 0])
         out += b"\x1biM" + bytes([0x40 if cut_each else 0x00])           # auto cut
-        out += b"\x1biA\x01"                                              # cut after every label
+        out += b"\x1biA" + bytes([min(255, len(pages)) if half_cut else 1])  # full cut after every label – or only after the last
         # chain printing on: the last label stays in the printer and is cut off when the next job starts – no tape wasted
         # on feeding it out; off: feed and cut after the last label
-        out += b"\x1biK" + bytes([0x00 if chain else 0x08])
+        out += b"\x1biK" + bytes([(0x00 if chain else 0x08) | (0x04 if half_cut else 0x00)])
         out += b"\x1bid" + int(margin_dots).to_bytes(2, "little")
         out += b"M\x02"                                                   # TIFF PackBits
         for ln in lines:
@@ -156,7 +177,8 @@ def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, 
     return bytes(out)
 
 
-def print_pages(host, pages, width_mm, media=0x01, flip=False, shift_mm=0.0, margin_mm=1.0, chain=False):
-    data = job(pages, width_mm, media, margin_dots=max(14, round(margin_mm * DPI / 25.4)), flip=flip, shift_mm=shift_mm, chain=chain)
+def print_pages(host, pages, width_mm, media=0x01, flip=False, shift_mm=0.0, margin_mm=1.0, chain=False, half_cut=False):
+    data = job(pages, width_mm, media, margin_dots=max(14, round(margin_mm * DPI / 25.4)), flip=flip, shift_mm=shift_mm,
+               chain=chain, half_cut=half_cut)
     _talk(host, data, want=0, timeout=30)
     return len(data)
