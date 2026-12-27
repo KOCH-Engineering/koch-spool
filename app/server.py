@@ -115,7 +115,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
-           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER"), ("trusted", "invited", "REAL")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -2590,19 +2590,31 @@ def _share_link(request, t):
 def _trusted_out(request, t):
     return {"id": t["id"], "name": t["name"], "email": t.get("email") or "", "share_counts": bool(t["share_counts"]), "share_locations": bool(t["share_locations"]),
             "sharing": bool(t["token"]), "link": _share_link(request, t) if t["token"] else "", "seen": t["seen"],
-            "their_url": t["their_url"], "following": bool(t["their_url"] and t["their_token"])}
+            "their_url": t["their_url"], "following": bool(t["their_url"] and t["their_token"]), "invited": t.get("invited")}
 
 
 @app.get("/api/trusted")
 def trusted_list(request: Request):
     with tx() as c:
-        return {"me": _meta(c, "share_name") or "", "items": [_trusted_out(request, t) for t in rows(c.execute("SELECT * FROM trusted ORDER BY name"))]}
+        return {"me": _meta(c, "share_name") or "", "me_email": _meta(c, "share_email") or "", "items": [_trusted_out(request, t) for t in rows(c.execute("SELECT * FROM trusted ORDER BY name"))]}
 
 
 @app.put("/api/trusted/me")
 def trusted_me(body: dict = Body(...)):
     with tx() as c:
-        _set_meta(c, "share_name", str(body.get("name") or "").strip()[:60])
+        if "name" in body:
+            _set_meta(c, "share_name", str(body.get("name") or "").strip()[:60])
+        if "email" in body:
+            _set_meta(c, "share_email", str(body.get("email") or "").strip()[:120])
+    return {"ok": True}
+
+
+@app.post("/api/trusted/{tid}/invited")
+def trusted_invited(tid: int):
+    """The invitation was opened in the mail program – remember when, so the card can say so."""
+    with tx() as c:
+        c.execute("UPDATE trusted SET invited=? WHERE id=?", (now(), tid))
+    applog("trusted", f"Invitation åbnet i mailprogrammet for betroet #{tid}")
     return {"ok": True}
 
 

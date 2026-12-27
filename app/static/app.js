@@ -130,34 +130,49 @@ function issues(list) { return (list || []).map((i) => `<div class="issue ${i.le
 
 // ------------------------------------------------------------------ trusted people: see each other's stock
 // an invitation e-mail opened in your own mail program (nothing is sent by the server)
-function inviteMail(t, me) {
+function inviteMail(t, me, myEmail) {
   const who = me || "KOCH Spool";
-  const da = LANG === "da";
-  const subject = da ? `${who} deler sit filamentlager med dig` : `${who} shares their filament stock with you`;
-  const body = da ? `Hej ${t.name}
+  // Danish and English in the same mail – the receiver may use the app in either language
+  const subject = `${who} deler sit filamentlager med dig · shares their filament stock with you`;
+  const body = `Hej ${t.name}
 
-${who} vil gerne dele sit filamentlager med dig i KOCH Spool Tracker – så kan du se, hvad der er på lager (filament og mængde).
+${who} vil gerne dele sit filamentlager med dig i KOCH Spool Tracker, så du kan se, hvad der er på lager (filament og mængde).
 
-1. Åbn KOCH Spool Tracker → Lagerstatus → Betroede → + Ny betroet
-2. Skriv mit navn, og indsæt dette link under "Personens link":
-
-${t.link}
-
-Send gerne dit eget link tilbage, så kan jeg også se dit lager.
-
-Har du ikke KOCH Spool Tracker endnu: https://github.com/KOCH-Engineering/koch-spool` : `Hi ${t.name}
-
-${who} would like to share their filament stock with you in KOCH Spool Tracker – so you can see what is in stock (filament and amount).
-
-1. Open KOCH Spool Tracker → Stock → Trusted people → + New trusted person
-2. Enter my name and paste this link under "Their link":
+Sådan gør du:
+1. Åbn din KOCH Spool Tracker → Lager → Betroede → + Ny betroet
+2. Skriv mit navn, og indsæt hele linjen herunder i feltet "Personens link":
 
 ${t.link}
 
-Please send me your own link back, so I can see your stock too.
+3. Gem. Send mig gerne dit eget link tilbage (samme sted: "Kopiér link"), så kan jeg også se dit lager.
 
-Don't have KOCH Spool Tracker yet: https://github.com/KOCH-Engineering/koch-spool`;
-  return `mailto:${encodeURIComponent(t.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+Har du ikke KOCH Spool Tracker endnu? Den er gratis og kører på din egen Raspberry Pi eller NAS:
+Brochure: https://koch-engineering.github.io/koch-spool/docs/brochure/
+Installation: https://koch-engineering.github.io/koch-spool/docs/install/
+
+Linket er personligt – del det ikke videre. Priser og K-numre deles aldrig.
+
+Venlig hilsen
+${who}
+
+— English —
+
+Hi ${t.name}
+
+${who} would like to share their filament stock with you in KOCH Spool Tracker, so you can see what is in stock (filament and amount).
+
+1. Open your KOCH Spool Tracker → Stock → Trusted people → + New trusted person
+2. Enter my name and paste the whole line above into "Their link"
+3. Save. Please send me your own link back ("Copy link"), so I can see your stock too.
+
+Don't have KOCH Spool Tracker yet? It's free and runs on your own Raspberry Pi or NAS – see the brochure and install guide above.
+
+The link is personal – please don't pass it on. Prices and K-numbers are never shared.
+
+Best regards
+${who}`;
+  // a copy to yourself (cc) is your receipt – it lands in your own inbox as well as in Sent
+  return `mailto:${encodeURIComponent(t.email || "")}?${myEmail ? `cc=${encodeURIComponent(myEmail)}&` : ""}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast(L("Kopieret")); } catch { prompt(L("Kopiér linket:"), t); } }
 function trustedDialog(t, done) {
@@ -183,14 +198,21 @@ route("trusted", async () => {
   const d = await api("/api/trusted");
   app.innerHTML = L`<p class="small"><a href="#/stock">← Lagerstatus</a></p><div class="row sp"><h1>Betroede</h1><button class="pri" id="tAdd">+ Ny betroet</button></div>
     <p class="small muted">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden (ingen fælles server), og du kan trække det tilbage når som helst. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
-    <div class="card"><label class="f" style="max-width:24rem">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet"></label></div>
+    <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+      <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div></div>
     <div class="card" style="margin-top:.8rem"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
     <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:.8rem" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
-      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" href="${inviteMail(t, d.me)}">✉️ Send invitation</a>` : ""}` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
+      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
       <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:.8rem">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
   const reload = () => render();
   $("#tAdd").onclick = () => trustedDialog(null, reload);
   $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
+  $("#tMeMail").onchange = async (e) => { await run(() => put("/api/trusted/me", { email: e.target.value }), L("Gemt")); render(); };
+  $$("[data-tmail]").forEach((a) => (a.onclick = () => {
+    // the mail program opens; the app can't see it being sent – so it says what to look for
+    setTimeout(async () => { try { await post(`/api/trusted/${a.dataset.tmail}/invited`); } catch {} ;
+      toast(d.me_email ? L`Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på ${d.me_email}` : L("Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi")); render(); }, 300);
+  }));
   $$("[data-tedit]").forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), reload)));
   $$("[data-tcopy]").forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
   const stocks = {};

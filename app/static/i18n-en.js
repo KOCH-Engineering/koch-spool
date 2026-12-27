@@ -1132,4 +1132,10 @@ window.I18N_EN = {
   "Kun de valgte printes. Når Brother har taget dem, fjernes de fra køen af sig selv – de andre bliver stående.": "Only the selected ones are printed. When the Brother has taken them, they leave the queue by themselves – the others stay.",
   "Kun de valgte printes. Print åbner én PDF med én label pr. side (tapebredde {} mm) – tryk ✓ Printet bagefter, så fjernes netop de valgte fra køen.": "Only the selected ones are printed. Print opens one PDF with one label per page ({} mm tape) – press ✓ Printed afterwards, and just the selected ones leave the queue.",
   "navn@eksempel.dk": "name@example.com",
+  "Min e-mail (får en kopi af hver invitation)": "My e-mail (gets a copy of every invitation)",
+  "dig@eksempel.dk": "you@example.com",
+  "invitation sendt {}": "invitation sent {}",
+  "Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på {}": "The invitation is open in your mail program – when you send it, you get a copy at {}",
+  "Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi": "The invitation is open in your mail program – once sent, it is in Sent. Enter your e-mail at the top to get a copy",
+  "~Invitation åbnet i mailprogrammet for betroet #{}": "Invitation opened in the mail program for trusted #{}",
 };
