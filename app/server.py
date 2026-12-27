@@ -2228,6 +2228,9 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
                     headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
 
 
+_PDFIUM_LOCK = threading.Lock()   # pdfium is not thread-safe: two renders at once crash the whole server
+
+
 def _label_pages(request, src, dpi=360):
     """Render one of the label PDFs below to pictures: [(width mm, height mm, png bytes)]."""
     import pypdfium2 as pdfium
@@ -2244,12 +2247,80 @@ def _label_pages(request, src, dpi=360):
     else:
         pdf = label_queue_pdf(request, tape, length, q.get("ids", "")).body
     out = []
-    for page in pdfium.PdfDocument(pdf):
-        w, h = page.get_size()                                   # points
-        b = io.BytesIO()
-        page.render(scale=dpi / 72, grayscale=True).to_pil().save(b, "PNG")
-        out.append((w * 25.4 / 72, h * 25.4 / 72, b.getvalue()))
+    with _PDFIUM_LOCK:
+        doc = pdfium.PdfDocument(pdf)
+        for page in doc:
+            w, h = page.get_size()                               # points
+            b = io.BytesIO()
+            page.render(scale=dpi / 72, grayscale=True).to_pil().save(b, "PNG")
+            out.append((w * 25.4 / 72, h * 25.4 / 72, b.getvalue()))
+            page.close()
+        doc.close()
     return out
+
+
+# ------------------------------------------------------------------ Brother P-touch on the network: print straight from the server
+def _brother(c):
+    return {"host": (_meta(c, "brother_host") or os.environ.get("BROTHER_HOST", "")).strip(), "flip": _meta(c, "brother_flip") == "1"}
+
+
+@app.get("/api/brother")
+def brother_get():
+    import brother_pt
+    with tx() as c:
+        cfg = _brother(c)
+    out = {"host": cfg["host"], "flip": cfg["flip"], "configured": bool(cfg["host"])}
+    if cfg["host"]:
+        try:
+            out["status"] = brother_pt.status(cfg["host"])
+        except Exception as e:  # noqa: BLE001
+            out["error"] = f"Brother-printeren svarer ikke på {cfg['host']} ({e.__class__.__name__}) – er den tændt og på netværket?"
+    return out
+
+
+@app.put("/api/brother")
+def brother_put(body: dict = Body(...)):
+    with tx() as c:
+        if "host" in body:
+            _set_meta(c, "brother_host", str(body["host"] or "").strip())
+        if "flip" in body:
+            _set_meta(c, "brother_flip", "1" if body["flip"] else "0")
+    return brother_get()
+
+
+@app.post("/api/brother/print")
+def brother_print(request: Request, body: dict = Body(...)):
+    """{"src": "/label/spool/7.pdf"} – asks the printer which tape is loaded, makes the label(s) for that tape and prints."""
+    import brother_pt
+    from PIL import Image
+    with tx() as c:
+        cfg = _brother(c)
+    if not cfg["host"]:
+        raise HTTPException(400, "Brother-printerens adresse er ikke sat (Indstillinger)")
+    try:
+        st = brother_pt.status(cfg["host"])
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Brother-printeren svarer ikke på {cfg['host']} – er den tændt og på netværket? ({e.__class__.__name__})")
+    if st["errors"]:
+        raise HTTPException(409, "Brother: " + ", ".join(st["errors"]))
+    w = st["width_mm"]
+    if w not in (12, 18, 24, 36):
+        raise HTTPException(409, f"Der sidder {st['tape_mm']} mm tape i – labels kan laves på 12, 18, 24 og 36 mm")
+    u = urllib.parse.urlparse(str(body.get("src", "")))
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+    q["tape"] = str(w)
+    src = u.path + "?" + urllib.parse.urlencode(q)
+    left, pins = brother_pt.PINS[w]
+    pics = []
+    for _, _, png in _label_pages(request, src, dpi=brother_pt.DPI):
+        im = Image.open(io.BytesIO(png))
+        top = max(0, (im.height - pins) // 2)            # keep the middle: the printable part of the tape
+        pics.append(im.crop((0, top, im.width, top + pins)) if im.height > pins else im)
+    try:
+        n = brother_pt.print_pages(cfg["host"], pics, w, st["media"] if st["media"] in (0x01, 0x03, 0x04) else 0x01, cfg["flip"])
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke sende til Brother: {e}")
+    return {"ok": True, "labels": len(pics), "tape_mm": w, "media": st["media_name"], "bytes": n}
 
 
 @app.get("/label/preview.png")

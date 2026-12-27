@@ -325,6 +325,7 @@ route("spool", async ([id]) => {
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button class="del" id="delS">Slet rulle</button></div>`;
   $("#tape").value = lsGet("tape") || "24";
+  tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), "Lagt i label-køen"); labelBadge(); };
   $("#weigh").onclick = async () => {
@@ -557,6 +558,7 @@ route("location", async ([id]) => {
     <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
     <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
+  tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#edL").onclick = () => editLoc(l);
   $("#delL").onclick = async () => { if (await confirmDlg(`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), "Slettet"); await locs(true); go("#/locations"); } };
@@ -825,6 +827,17 @@ route("stock", async (_, q) => {
 });
 
 // ------------------------------------------------------------------ settings
+async function brotherSettings() {
+  const f = $("#bForm"); if (!f) return;
+  const show = (b) => {
+    f.host.value = b.host || ""; f.flip.checked = !!b.flip;
+    $("#bStat").innerHTML = !b.configured ? `<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
+      : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
+      : `<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : "Klar"}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
+  };
+  show(await brotherInfo(true));
+  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked })); show(BROTHER); };
+}
 route("settings", async () => {
   const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
   const now = (id) => {
@@ -847,6 +860,10 @@ route("settings", async () => {
   <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => `<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
 
+  <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
+    <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
+      <label class="row small" style="gap:.35rem;align-self:flex-end"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri" style="align-self:flex-end">Gem og test</button></form>
+    <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
@@ -912,6 +929,7 @@ route("settings", async () => {
       toast(`${res.ids.length} filamenter importeret`); go("#/filaments");
     };
   };
+  brotherSettings();
 });
 
 // ------------------------------------------------------------------ label print queue
@@ -953,11 +971,29 @@ route("labels", async () => {
 
 // ------------------------------------------------------------------ practice sheet for hand-written K-numbers
 const loadOCR = () => window.KochOCR ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "/static/ocr.js?v=" + (VERSION.short || ""); sc.onload = ok; sc.onerror = no; document.head.append(sc); });
-document.addEventListener("click", (e) => {
+let BROTHER = null;   // {configured, status:{tape_mm,…}} when the Brother printer is set up on the network
+async function brotherInfo(force) { if (!BROTHER || force) { try { BROTHER = await api("/api/brother"); } catch { BROTHER = { configured: false }; } } return BROTHER; }
+document.addEventListener("click", async (e) => {
   const a = e.target.closest && e.target.closest("a[data-print]");
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-  e.preventDefault(); printPdf(a.getAttribute("href"));
+  e.preventDefault();
+  const src = a.getAttribute("href");
+  const b = await brotherInfo();
+  if (b.configured) {        // straight from the server to the Brother – it picks the tape that is loaded
+    const old = a.innerHTML; a.innerHTML = "🖨️ Printer…";
+    try { const r = await post("/api/brother/print", { src }); toast(`${r.labels} label${r.labels === 1 ? "" : "s"} sendt til Brother (${r.tape_mm} mm)`); }
+    catch (err) { toast(err.message, true); }
+    a.innerHTML = old; brotherInfo(true);
+  } else printPdf(src);
 });
+// with the Brother on the network: preview and tape size follow the tape that is in the printer
+async function tapeFromPrinter(sel, after) {
+  const b = await brotherInfo(true);
+  const w = b.status && b.status.width_mm;
+  const note = sel.parentElement.querySelector(".tapenote") || sel.insertAdjacentElement("afterend", Object.assign(document.createElement("span"), { className: "small muted tapenote" }));
+  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = ` – sidder i printeren (${b.status.media_name})`; lsSet("tape", String(w)); after && after(); }
+  else if (b.configured) note.textContent = b.error ? " – Brother svarer ikke" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+}
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).
   // Label PDFs go through a print page with one page per label of exactly the label's size – no blank extra label.

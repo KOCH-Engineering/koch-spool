@@ -1,0 +1,122 @@
+"""Print straight to a Brother P-touch PT-P900 series tape printer (PT-P900W) over the network (raw TCP port 9100),
+without a printer driver. Follows Brother's "Raster Command Reference PT-P900/P900W/P950NW/P910BT" v1.02:
+the printer reports which tape is loaded, so labels are made for that tape automatically.
+
+The print head has 560 pins (360 dpi). Each raster line is one column across the tape: 70 bytes = 560 bits,
+and only the pins over the tape print (the table below)."""
+import socket, time
+
+PORT = 9100
+HEAD_PINS = 560
+LINE_BYTES = 70
+DPI = 360
+# TZe tape width (mm) -> (pins left of the print area, print area pins), from the reference's table 2.3.5
+PINS = {4: (248, 48), 6: (240, 64), 9: (219, 106), 12: (197, 150), 18: (155, 234), 24: (112, 320), 36: (45, 454)}
+WIDTH_MM = {4: 3.5}            # the printer reports 3.5 mm tape as 4
+
+MEDIA = {0x00: "ingen tape", 0x01: "lamineret", 0x03: "ikke-lamineret", 0x04: "stof", 0x11: "krympeflex 2:1",
+         0x13: "Flexi", 0x17: "krympeflex 3:1", 0xFF: "ukendt tape"}
+ERR1 = {0x01: "ingen tape", 0x02: "tapen er sluppet op", 0x04: "kniven sidder fast", 0x08: "svagt batteri",
+        0x40: "forkert strømforsyning"}
+ERR2 = {0x01: "forkert tape", 0x04: "kommunikationsfejl", 0x08: "bufferen er fuld", 0x10: "låget er åbent",
+        0x20: "printeren er for varm", 0x40: "sort markering ikke fundet", 0x80: "systemfejl"}
+
+
+def _talk(host, payload, want=32, timeout=8):
+    with socket.create_connection((host, PORT), timeout=timeout) as s:
+        s.sendall(payload)
+        if not want:
+            return b""
+        buf, t0 = b"", time.time()
+        while len(buf) < want and time.time() - t0 < timeout:
+            try:
+                chunk = s.recv(want - len(buf))
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
+
+def parse_status(b):
+    if len(b) < 32 or b[0] != 0x80:
+        raise ValueError("Printeren svarede ikke med en status")
+    errs = [t for k, t in ERR1.items() if b[8] & k] + [t for k, t in ERR2.items() if b[9] & k]
+    return {"model": chr(b[4]), "width_mm": b[10], "tape_mm": WIDTH_MM.get(b[10], b[10]), "media": b[11],
+            "media_name": MEDIA.get(b[11], f"type {b[11]:#04x}"), "errors": errs, "status_type": b[18]}
+
+
+def status(host):
+    """Which tape is loaded, and any errors (cover open, no tape …)."""
+    return parse_status(_talk(host, b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01" + b"\x1biS"))
+
+
+def _packbits(row):
+    out, i, n = bytearray(), 0, len(row)
+    while i < n:
+        j = i
+        while j + 1 < n and row[j + 1] == row[i] and j - i < 127:
+            j += 1
+        if j > i:                                   # a run of 2..128 equal bytes
+            out += bytes([(257 - (j - i + 1)) & 0xFF, row[i]])
+            i = j + 1
+            continue
+        j = i                                       # literal bytes until the next run
+        while j + 1 < n and j - i < 127 and not (j + 2 < n and row[j + 1] == row[j + 2]):
+            j += 1
+        out += bytes([j - i]) + bytes(row[i:j + 1])
+        i = j + 1
+    return bytes(out)
+
+
+def raster_lines(img, width_mm, flip=False):
+    """A label picture (PIL, any mode; height = across the tape, width = along it) -> raster lines.
+    The picture is scaled to the print area of the tape and turned black/white."""
+    from PIL import Image
+    left, pins = PINS[width_mm]
+    g = img.convert("L")
+    if g.height != pins:
+        g = g.resize((max(1, round(g.width * pins / g.height)), pins), Image.LANCZOS)
+    if flip:
+        g = g.transpose(Image.FLIP_TOP_BOTTOM)
+    bw = g.point(lambda v: 255 if v < 128 else 0, "1")        # 1 = ink
+    px = bw.load()
+    lines = []
+    for x in range(bw.width):                     # one raster line per column along the tape
+        bits = bytearray(LINE_BYTES)
+        for y in range(pins):
+            if px[x, y]:
+                p = left + y
+                bits[p >> 3] |= 0x80 >> (p & 7)
+        lines.append(bytes(bits))
+    return lines
+
+
+def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False):
+    """Bytes for a print job: one label per picture, cut after each, feed and cut after the last."""
+    out = bytearray(b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01")
+    for i, img in enumerate(pages):
+        lines = raster_lines(img, width_mm, flip)
+        n = len(lines)
+        page_flag = 0 if (i == 0 and len(pages) > 1) else (2 if i == len(pages) - 1 else 1)
+        out += b"\x1biz" + bytes([0x02 | 0x04 | 0x80, media, width_mm, 0]) + n.to_bytes(4, "little") + bytes([page_flag, 0])
+        out += b"\x1biM" + bytes([0x40 if cut_each else 0x00])           # auto cut
+        out += b"\x1biA\x01"                                              # cut after every label
+        out += b"\x1biK" + bytes([0x08])                                  # no chain printing: feed + cut after the last
+        out += b"\x1bid" + int(margin_dots).to_bytes(2, "little")
+        out += b"M\x02"                                                   # TIFF PackBits
+        for ln in lines:
+            if not any(ln):
+                out += b"Z"
+            else:
+                c = _packbits(ln)
+                out += b"G" + len(c).to_bytes(2, "little") + c
+        out += b"\x1a" if i == len(pages) - 1 else b"\x0c"
+    return bytes(out)
+
+
+def print_pages(host, pages, width_mm, media=0x01, flip=False):
+    data = job(pages, width_mm, media, flip=flip)
+    _talk(host, data, want=0, timeout=30)
+    return len(data)
