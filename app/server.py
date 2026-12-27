@@ -4,7 +4,7 @@ FastAPI + SQLite. Keeps filaments (products), spools (physical rolls), storage l
 printers and print jobs (multi-filament), with images, product/buy links, compatibility
 checks, label PDFs and an API for the NFC/scale station.
 """
-import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error
+import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
@@ -198,47 +198,66 @@ def health():
 
 
 # ------------------------------------------------------------------ version / update check (as OnCue)
-_latest = {"t": 0, "sha": "", "ok": 0, "pending": "", "pending_msg": "", "etag": "", "commits": None, "good": 0}
+_latest = {"t": 0, "sha": "", "ok": 0, "pending": "", "pending_msg": "", "good": 0, "commits": []}
+
+
+def _commits_feed():
+    """Newest commits on main from GitHub's public Atom feed (no API rate limit): [(sha, first line of message)]."""
+    import html as _h
+    req = urllib.request.Request(f"https://github.com/{APP_REPO}/commits/main.atom?t={int(time.time())}", headers={"User-Agent": APP_NAME})
+    xml = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "replace")
+    out = []
+    for e in re.findall(r"<entry>(.*?)</entry>", xml, re.S):
+        sha = re.search(r"Commit/([0-9a-f]{40})", e)
+        body = re.search(r"<content[^>]*>(.*?)</content>", e, re.S)
+        msg = _h.unescape(_h.unescape(body.group(1))) if body else ""
+        msg = re.sub(r"<[^>]+>", "", msg).strip().split("\n")[0]
+        if sha:
+            out.append((sha.group(1), msg))
+    if not out:
+        raise ValueError("tomt feed")
+    return out
+
+
+def _commits_api():
+    req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits?sha=main&per_page=20",
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME,
+                                          **({"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"} if os.environ.get("GITHUB_TOKEN") else {})})
+    return [(c["sha"], c["commit"]["message"].split("\n")[0]) for c in json.loads(urllib.request.urlopen(req, timeout=6).read())]
 
 
 def latest_built():
-    """One GitHub call: the newest code commit on main and the newest built image (the bot's "Deploy image sha-…" commit)."""
-    if time.time() - _latest["t"] > (90 if _latest["ok"] else 20):
+    """The newest built image (the bot's "Deploy image sha-…" commit) and the newest code change on main (maybe not built yet).
+    Read from GitHub's public commit feed – it has no hourly limit – with the API as fallback. Cached 60 s."""
+    if time.time() - _latest["t"] > (60 if _latest["ok"] else 20):
         _latest["t"] = time.time()
-        try:
-            # conditional request: an unchanged answer (304) does not count against GitHub's 60 calls/hour without login,
-            # which other apps on the same internet connection share
-            hdr = {"Accept": "application/vnd.github+json", "User-Agent": APP_NAME}
-            if _latest["etag"] and _latest["commits"] is not None:
-                hdr["If-None-Match"] = _latest["etag"]
-            if os.environ.get("GITHUB_TOKEN"):
-                hdr["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
-            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits?sha=main&per_page=15", headers=hdr)
+        for get in (_commits_feed, _commits_api):
             try:
-                r = urllib.request.urlopen(req, timeout=6)
-                commits = json.loads(r.read())
-                _latest["etag"], _latest["commits"] = r.headers.get("ETag", ""), commits
-            except urllib.error.HTTPError as he:
-                if he.code != 304:
-                    raise
-                commits = _latest["commits"]
-            _latest["good"] = time.time()
-            code = next((c for c in commits if not c["commit"]["message"].startswith("Deploy image")), None)
-            built = next((re.search(r"sha-([0-9a-f]{7,40})", c["commit"]["message"]) for c in commits
-                          if c["commit"]["message"].startswith("Deploy image")), None)
+                commits = get()
+            except Exception as e:  # noqa: BLE001
+                print("update check failed:", get.__name__, e, flush=True)
+                continue
+            built = next((m.group(1) for _, msg in commits for m in [re.search(r"^Deploy image sha-([0-9a-f]{7,40})", msg)] if m), None)
+            code = next(((sha, msg) for sha, msg in commits if not msg.startswith("Deploy image")), None)
             if built:
-                _latest.update(sha=built.group(1), ok=1)
-            _latest["pending"] = code["sha"] if code else ""
-            _latest["pending_msg"] = code["commit"]["message"].split("\n")[0][:90] if code else ""
-        except Exception as e:  # noqa: BLE001
-            print("update check (commits) failed:", e, flush=True)
-            try:
-                req = urllib.request.Request(f"https://raw.githubusercontent.com/{APP_REPO}/main/docker-compose.yml", headers={"User-Agent": APP_NAME})
-                m = re.search(r"image:\s*\S+:sha-([0-9a-f]{7,40})", urllib.request.urlopen(req, timeout=6).read().decode())
-                _latest.update(sha=m.group(1), ok=1) if m else _latest.update(ok=0)
-            except Exception:  # noqa: BLE001
-                _latest["ok"] = 0
+                _latest.update(sha=built, ok=1)
+            _latest["pending"], _latest["pending_msg"] = code if code else ("", "")
+            _latest["commits"] = [(sha, msg) for sha, msg in commits if not msg.startswith("Deploy image")]
+            _latest["good"] = time.time()
+            break
+        else:
+            _latest["ok"] = 0
     return _latest["sha"]
+
+
+def _changes_since(sha):
+    """Code changes on GitHub newer than the running version (newest first)."""
+    out = []
+    for c, msg in _latest["commits"]:
+        if c.startswith(sha[:7]):
+            return out
+        out.append({"sha": c[:7], "msg": msg})
+    return []   # running version is older than the feed reaches – don't guess
 
 
 @app.get("/api/version")
@@ -249,6 +268,8 @@ def version():
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
             "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
+            "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
+            "coming": _changes_since(SHA) if SHA != "dev" else [],
             "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
             "catalog": {"count": cat["count"], "built": cat["built"]}}
 
