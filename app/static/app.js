@@ -16,6 +16,9 @@ const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), co
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
 const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret") };
+// K-number with the logo's own K (rounded, no notch) and B612 Mono digits
+const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
+const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
 let VERSION = {};
 
 function toast(msg, err = false) {
@@ -354,7 +357,7 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
+  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   ${sys ? `<a href="#/system" id="sline" class="sysline">${serverLine(sys)}</a>` : ""}<h2>Lager</h2>
   <div class="grid">
@@ -895,7 +898,7 @@ route("scan", async () => {
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
   <p class="small muted" style="margin-top:1rem"><a href="#/ocr">✍️ Øveark til håndskrevne K-numre</a> – lær appen din håndskrift på én gang.</p>
   <p class="small muted" style="margin-top:.4rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
-  const showNext = async () => { try { $("#sNext").textContent = (await api("/api/next-code")).code; } catch {} };
+  const showNext = async () => { try { $("#sNext").innerHTML = kcode((await api("/api/next-code")).code); } catch {} };
   showNext();
   const fillLocs = () => {
     const rid = $("#sRoom").value;
@@ -934,7 +937,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
-      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;

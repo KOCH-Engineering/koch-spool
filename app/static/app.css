@@ -131,3 +131,5 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 @font-face { font-family: "B612 Mono"; src: url("/static/fonts/b612-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 .nextk .k, .kcode { font-family: "B612 Mono", ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: .02em; }
 .tstock table td:first-child{width:1.6rem;padding-right:.2rem}.tstock table{width:100%}
+.kc { white-space: nowrap; }
+.kc .logok { height: .72em; width: auto; vertical-align: baseline; margin-right: .06em; overflow: visible; }
