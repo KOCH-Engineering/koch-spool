@@ -1446,7 +1446,67 @@ def scan_resolve(body: dict = Body(...)):
     hit = catalog()["by_gtin"].get(digits) if digits else None
     if hit:
         return {"kind": "catalog", "candidates": [dict(cat_public(catalog()["by_slug"][hit[0]]), _package=hit[1])]}
+    if digits and len(digits) in (8, 12, 13, 14):
+        return _ean_unknown(digits)
     return {"kind": "unknown", "code": code}
+
+
+def _ean_online(digits):
+    """Look a barcode up in a public product database (cached). Returns {"title", "brand", "images", "source"} or None."""
+    key = f"ean:{digits}"
+    with tx() as c:
+        hit = _meta(c, key)
+    if hit is not None:
+        return json.loads(hit) or None
+    found = None
+    try:
+        url = f"https://api.upcitemdb.com/prod/trial/lookup?upc={digits}"
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": APP_NAME, "Accept": "application/json"}), timeout=6) as r:
+            d = json.loads(r.read())
+        it = (d.get("items") or [None])[0]
+        if it and it.get("title"):
+            found = {"title": it["title"], "brand": it.get("brand") or "", "images": (it.get("images") or [])[:3], "source": "upcitemdb.com"}
+    except Exception as e:  # noqa: BLE001
+        print("EAN lookup:", digits, e, flush=True)
+        return None                      # not cached: try again next time
+    with tx() as c:
+        _set_meta(c, key, json.dumps(found))
+    return found
+
+
+def _ean_unknown(digits):
+    """An EAN that is neither yours nor in the catalogue: guess the brand from your own filaments with the same company prefix,
+    look it up online, and suggest catalogue filaments – so the scan still ends in one tap."""
+    brand = ""
+    with tx() as c:
+        for n in (9, 8, 7):
+            r = one(c, "SELECT brand FROM filaments WHERE gtin LIKE ? AND brand<>'' GROUP BY brand ORDER BY COUNT(*) DESC LIMIT 1", digits[:n] + "%")
+            if r:
+                brand = r["brand"]
+                break
+    online = _ean_online(digits)
+    words = " ".join(x for x in [(online or {}).get("brand") or brand, (online or {}).get("title") or ""] if x)
+    guess = {"gtin": digits, "brand": (online or {}).get("brand") or brand}
+    t = (online or {}).get("title") or ""
+    m = re.search(r"\b(PLA\+?|PETG|PCTG|ABS|ASA|PC|PA\d*|TPU|TPE|PVA|BVOH|HIPS|PP)\b", t, re.I)
+    if m:
+        guess["type"] = m.group(1).upper()
+    w = re.search(r"(\d+(?:[.,]\d+)?)\s*(kg|g)\b", t, re.I)
+    if w:
+        guess["nominal_g"] = round(float(w.group(1).replace(",", ".")) * (1000 if w.group(2).lower() == "kg" else 1))
+    if t:
+        name = re.sub(re.escape(guess.get("brand") or "@@"), "", t, flags=re.I)
+        name = re.sub(r"\b\d+(?:[.,]\d+)?\s*(kg|g|mm)\b|\bfilament\b", "", name, flags=re.I)
+        guess["name"] = re.sub(r"\s+", " ", name).strip(" -–,")[:80]
+    cands = []
+    if words:
+        toks = [x for x in re.findall(r"[\w+]+", words.lower()) if len(x) > 1 and x not in ("filament", "mm", "kg", "1kg", "spool")]
+        for n in range(len(toks), 0, -1):          # drop words from the end until something matches
+            r = catalog_search(" ".join(toks[:n]), limit=8)
+            if r.get("items"):
+                cands = r["items"]
+                break
+    return {"kind": "unknown", "code": digits, "ean": True, "online": online, "brand_guess": brand, "guess": guess, "suggest": cands}
 
 
 @app.post("/api/scan/add")

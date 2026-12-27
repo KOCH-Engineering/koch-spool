@@ -1112,6 +1112,16 @@ route("scan", async () => {
         if ($("#sQ").value) find();
       };
       show(r.candidates || [], !!r.exact);
+    } else if (r.ean) {
+      // a barcode that is neither yours nor in the catalogue (e.g. 3DSUPREME): show what was found and make a new filament with it in one tap
+      const g = r.guess || {};
+      res.innerHTML = L`<div class="card"><div class="issue warn">Stregkoden <b>${esc(r.code)}</b> er ikke i kataloget endnu.</div>
+        ${r.online ? L`<div style="margin-top:.4rem">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
+        ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
+        ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></a>`).join("")}</div>` : ""}
+        <div class="row" style="margin-top:.6rem"><button class="pri" id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
+        <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
+      $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g });
     } else {
       res.innerHTML = L`<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
     }
