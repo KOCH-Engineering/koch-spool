@@ -177,3 +177,15 @@ def test_mcp_browser_page(srv):
     assert c.get("/mcp/wrong", headers={"accept": "text/html"}).status_code == 401
     r = c.post(f"/mcp/{key}", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()
     assert any(t["name"] == "enough_filament" for t in r["result"]["tools"])
+
+
+def test_search_all(srv):
+    s, c = srv
+    rid = c.post("/api/rooms", json={"name": "Kontor"}).json()["id"]
+    lid = c.post("/api/locations", json={"name": "Gulv", "room_id": rid}).json()["id"]
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Mango Yellow", "type": "PETG"}).json()["id"]
+    c.post("/api/spools", json={"filament_id": fid, "count": 1, "location_id": lid})
+    r = c.get("/api/search?q=mango").json()
+    assert len(r["filaments"]) == 1 and len(r["spools"]) == 1
+    assert len(c.get("/api/search?q=kontor gulv").json()["locations"]) == 1
+    assert c.get("/api/search?q=zzzz").json()["spools"] == []

@@ -107,7 +107,7 @@ $("#scan").onsubmit = async (e) => {
     if (r.kind === "spool") go(`#/spool/${r.id}`);
     else if (r.kind === "filament") go(`#/filament/${r.id}`);
     else if (r.kind === "catalog") go(`#/catalog?slug=${encodeURIComponent(r.slug)}&package=${r.package}`);
-  } catch { lsSet("filCol", ""); lsSet("filProps", "[]"); go(`#/filaments?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
+  } catch { go(`#/search?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
 };
 
 // ------------------------------------------------------------------ shared bits
@@ -1005,6 +1005,37 @@ route("locations", async () => {
   $$("[data-addarea]").forEach((b) => (b.onclick = () => editArea({ room_id: +b.dataset.addarea })));
   $$("[data-ea]").forEach((b) => (b.onclick = () => editArea(as.find((a) => a.id === +b.dataset.ea))));
   $$("[data-er]").forEach((b) => (b.onclick = () => editRoom(rs.find((r) => r.id === +b.dataset.er))));
+});
+// the search field at the top: everything that matches, in groups – independent of the filters on the other pages
+route("search", async (_, q) => {
+  const qq = q.q || "";
+  const r = await api(`/api/search?q=${encodeURIComponent(qq)}`);
+  const n = r.spools.length + r.filaments.length + r.locations.length + r.catalog.total;
+  const grp = (title, count, body, more) => count ? `<h2 style="margin:1rem 0 .4rem">${title} <span class="muted small" style="font-weight:400">${count}</span>${more ? ` <a class="small" style="font-weight:400" href="${more}">${L("se alle")} →</a>` : ""}</h2>${body}` : "";
+  const nr = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
+  app.innerHTML = `<h1>${L`Søgning: “${esc(qq)}”`}</h1>
+    ${!n ? `<div class="card muted">${L`Intet fundet for “${esc(qq)}” – hverken i dine ruller, filamenter, placeringer eller kataloget.`}</div>` : ""}
+    ${grp(L("Ruller"), r.spools.length, `<div class="list">${r.spools.map(spoolItem).join("")}</div>`)}
+    ${grp(L("Filamenter"), r.filaments.length, `<div class="list">${r.filaments.map((f) => `<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type)}</div></div><div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${nr(f.spools_active)}</div></div></a>`).join("")}</div>`)}
+    ${grp(L("Placeringer"), r.locations.length, `<div class="card room">${r.locations.map((l) => `<div class="lrow"><a class="grow" href="#/location/${l.id}"><b>${esc(l.label)}</b></a><span class="muted small nowrap">${nr(l.spools)}</span></div>`).join("")}</div>`)}
+    ${grp(L("I kataloget"), r.catalog.total, `<div class="list">${r.catalog.items.map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><div class="t">${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>`, `#/catalog?q=${encodeURIComponent(qq)}`)}`;
+});
+const LOG_AREA = { partdb: "Part-DB", shops: L("Butikker"), barcode: L("Stregkoder"), printer: L("Printere"), labels: "Labels", community: L("Fællesskabet"), update: L("Opdateringer") };
+route("log", async (_, q) => {
+  const area = q.area || "", lvl = q.level || "info", qq = q.q || "";
+  const r = await api(`/api/log?area=${encodeURIComponent(area)}&level=${lvl}&q=${encodeURIComponent(qq)}`);
+  const ic = { debug: "·", info: "ℹ️", warn: "⚠️", error: "❌" };
+  const go2 = (o) => go(`#/log?${new URLSearchParams({ area, level: lvl, q: qq, ...o })}`);
+  app.innerHTML = L`<div class="row sp"><h1>Log</h1><div class="row"><a class="btn sm" href="/api/log.txt">⬇️ Hent som tekst</a><button class="sm del" id="logClr">Ryd</button></div></div>
+    <div class="row" style="margin-bottom:.5rem;gap:.35rem"><a class="chip ${!area ? "on" : ""}" href="#" data-la="">Alle</a>${r.areas.map((a) => `<a class="chip ${a === area ? "on" : ""}" href="#" data-la="${esc(a)}">${esc(LOG_AREA[a] || a)}</a>`).join("")}
+      <select id="logLv" style="width:auto"><option value="debug" ${lvl === "debug" ? "selected" : ""}>${L("Alt (også detaljer)")}</option><option value="info" ${lvl === "info" ? "selected" : ""}>${L("Normal")}</option><option value="warn" ${lvl === "warn" ? "selected" : ""}>${L("Kun advarsler og fejl")}</option></select>
+      <input id="logQ" placeholder="${L("Søg i loggen")}" value="${esc(qq)}" style="flex:1;min-width:10rem"></div>
+    <div class="card" style="padding:.3rem .6rem">${r.items.map((e) => `<div class="logl ${e.level}"><span class="muted">${esc(new Date(e.t * 1000).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }))}</span> <span class="pill">${esc(LOG_AREA[e.area] || e.area)}</span> ${ic[e.level] || ""} ${esc(LS(e.msg))}${e.data ? `<div class="small muted">${Object.entries(e.data).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(" · ")}</div>` : ""}</div>`).join("") || L`<div class="muted small" style="padding:.4rem 0">Intet i loggen endnu.</div>`}</div>
+    <p class="small muted">${L`Viser ${r.items.length} af ${r.total} linjer. Gemmes i /data/app.log.`}</p>`;
+  $$("[data-la]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); go2({ area: a.dataset.la }); }));
+  $("#logLv").onchange = (e) => go2({ level: e.target.value });
+  let h; $("#logQ").oninput = (e) => { clearTimeout(h); h = setTimeout(() => go2({ q: e.target.value }), 400); };
+  $("#logClr").onclick = async () => { if (await confirmDlg(L("Ryd hele loggen?"))) { await run(() => del("/api/log")); render(); } };
 });
 function editArea(a) {
   a = a || {};

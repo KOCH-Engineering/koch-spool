@@ -1109,4 +1109,8 @@ window.I18N_EN = {
   "1 filament er skjult af farve-/egenskabsfiltret.": "1 filament is hidden by the colour/property filter.",
   "{} filamenter er skjult af farve-/egenskabsfiltret.": "{} filaments are hidden by the colour/property filter.",
   "✕ Vis alle": "✕ Show all",
+  "se alle": "see all",
+  "Søgning: “{}”": "Search: “{}”",
+  "Intet fundet for “{}” – hverken i dine ruller, filamenter, placeringer eller kataloget.": "Nothing found for “{}” – not in your spools, filaments, locations or the catalogue.",
+  "I kataloget": "In the catalogue",
 };

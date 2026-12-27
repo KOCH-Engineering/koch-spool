@@ -1838,6 +1838,31 @@ def station_scan(body: dict = Body(...)):
         return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (s["id"],)).fetchone())
 
 
+@app.get("/api/search")
+def search_all(q: str = ""):
+    """The search field at the top: spools, filaments, locations and the catalogue in one go – no page filters."""
+    toks = [t for t in re.split(r"\s+", q.lower().strip()) if t]
+    if not toks:
+        return {"spools": [], "filaments": [], "locations": [], "catalog": {"total": 0, "items": []}}
+    hit = lambda txt: all(t in txt for t in toks)
+    locs_ = {l["id"]: l for l in locations()}
+    with tx() as c:
+        fs = rows(c.execute("SELECT * FROM filaments"))
+        fl = [f for f in fs if hit(f"{f['brand']} {f['name']} {f['type']} {f.get('gtin') or ''} {f.get('notes') or ''}".lower())]
+        sp = []
+        fby = {f["id"]: f for f in fs}
+        for srow in c.execute("SELECT * FROM spools WHERE status<>'deleted' ORDER BY id"):
+            f = fby.get(srow["filament_id"]) or {}
+            l = locs_.get(srow["location_id"]) or {}
+            txt = f"{spool_code(srow['id'])} {f.get('brand', '')} {f.get('name', '')} {f.get('type', '')} {l.get('label', '')} {srow['notes'] or ''} {srow['loan_to'] or ''}".lower()
+            if hit(txt):
+                sp.append(spool_out(c, srow))
+        fl_out = [filament_out(c, c.execute("SELECT * FROM filaments WHERE id=?", (f["id"],)).fetchone()) for f in fl[:40]]
+    lo = [l for l in locs_.values() if hit(f"{l.get('label', '')} {l.get('notes') or ''}".lower())]
+    sp.sort(key=lambda x: (x.get("status") != "active", x["id"]))
+    return {"spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": catalog_search(q=q, limit=8)}
+
+
 @app.get("/api/lookup")
 def lookup(code: str):
     """What does this code point at? Spool code (K007, or S-0007 on older labels), NFC tag id, or GTIN/EAN from the box."""
