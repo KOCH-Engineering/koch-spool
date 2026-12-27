@@ -488,6 +488,72 @@ def image_url(fid: int, body: dict = Body(...)):
     return {"ok": True}
 
 
+def _page(url):
+    req = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 ({APP_NAME})", "Accept-Language": "en"})
+    with urllib.request.urlopen(req, timeout=12) as r:
+        return r.geturl(), r.read(2_000_000).decode("utf-8", "replace")
+
+
+def _page_image(html, base):
+    """The product picture of a shop page: og:image, else the first big product png/jpg."""
+    for pat in (r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image',
+                r'<img[^>]+src=["\'](https?://[^"\']*(?:factorify|/products?/|/uploads/)[^"\']+\.(?:png|jpe?g|webp))'):
+        m = re.search(pat, html, re.I)
+        if m and m.group(1).strip():
+            return urllib.parse.urljoin(base, m.group(1).strip())
+    return None
+
+
+def _online_image(c, f):
+    """Find a picture of a filament online: its product/shop links, then Prusa's own shop for Prusament."""
+    urls = [r["url"] for r in c.execute("SELECT url FROM links WHERE filament_id=? ORDER BY kind<>'product', id", (f["id"],))]
+    if (f["brand"] or "").lower().startswith("prusament"):
+        slug = re.sub(r"[^a-z0-9]+", "-", f"prusament {f['name']}".lower()).strip("-")
+        w = int(f["nominal_g"] or 1000)
+        urls += [f"https://www.prusa3d.com/product/{slug}-{w}g-nfc/", f"https://www.prusa3d.com/product/{slug}-{w}g/",
+                 f"https://www.prusa3d.com/product/{slug}-1kg/"]
+    for u in urls:
+        try:
+            real, html = _page(u)
+        except Exception:  # noqa: BLE001
+            continue
+        img = _page_image(html, real)
+        if img:
+            return img, real
+    return None, None
+
+
+def _add_online_image(fid, url, page=None):
+    """Download a picture and make it the filament's image; adds the page as a product link if it is new."""
+    req = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 ({APP_NAME})"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        data = r.read(MAX_IMG + 1)
+    if len(data) > MAX_IMG:
+        raise ValueError("for stort")
+    name = _store_image(data)
+    with tx() as c:
+        c.execute("INSERT INTO images(filament_id,url,file,sort,created) VALUES(?,?,?,?,?)", (fid, url, name, _next_sort(c, fid), now()))
+        if page and not one(c, "SELECT id FROM links WHERE filament_id=? AND url=?", fid, page):
+            c.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)",
+                      (fid, "product", "Producentens produktside", page, now()))
+
+
+@app.post("/api/filaments/{fid}/images/online")
+def image_online(fid: int):
+    with tx() as c:
+        f = one(c, "SELECT * FROM filaments WHERE id=?", fid)
+        if not f:
+            raise HTTPException(404, "Filament findes ikke")
+        img, page = _online_image(c, f)
+    if not img:
+        raise HTTPException(404, "Fandt ikke noget billede online – tilføj et produktlink eller upload et billede")
+    try:
+        _add_online_image(fid, img, page)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Kunne ikke hente billedet: {e}")
+    return {"ok": True, "url": img, "page": page}
+
+
 @app.post("/api/images/{iid}/main")
 def image_main(iid: int):
     with tx() as c:
@@ -899,6 +965,9 @@ def _prusament_lookup(pid):
         out["error"] = "prusament.com kender ikke rullen – vælg filamentet i kataloget"
         name = ""
     out["name"] = name
+    img = re.search(r'<img[^>]+src=["\'](https?://[^"\']*factorify[^"\']+\.(?:png|jpe?g|webp))', html, re.I)
+    if img and name:
+        out["image"] = img.group(1)
     w = _find(data, "weight") if data else None
     try:
         out["weight_g"] = float(w) if w not in (None, "") else None
@@ -985,6 +1054,13 @@ def scan_add(body: dict = Body(...)):
         if not body.get("catalog_slug"):
             raise HTTPException(400, "Vælg et filament")
         fid = filament_create({"catalog_slug": body["catalog_slug"], "from_catalog": True, "package": body.get("package") or 0})["id"]
+    with tx() as c:
+        has_img = one(c, "SELECT id FROM images WHERE filament_id=?", fid)
+    if not has_img and re.match(r"^https://[\w.-]*factorify\.cz/", body.get("image") or ""):
+        try:
+            _add_online_image(fid, body["image"])
+        except Exception:  # noqa: BLE001
+            pass
     r = spool_add({"filament_id": fid, "location_id": body.get("location_id") or None, "remaining_g": body.get("remaining_g"),
                    "notes": body.get("notes", "")})
     sid = r["ids"][0]

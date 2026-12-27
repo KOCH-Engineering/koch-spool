@@ -36,6 +36,7 @@ async function api(path, opt = {}) {
 const post = (p, b) => api(p, { method: "POST", body: b || {} });
 const put = (p, b) => api(p, { method: "PUT", body: b });
 const del = (p) => api(p, { method: "DELETE" });
+const triedImg = new Set();
 async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); throw e; } }
 
 function login() {
@@ -213,7 +214,7 @@ route("filament", async ([id]) => {
 
   <h2>Billeder</h2>
   <div class="card"><div class="gallery">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a><figcaption>${n ? `<button class="sm" data-im="${i.id}">Hovedbillede</button>` : `<span class="pill acc">Hoved</span>`}<button class="sm del" data-di="${i.id}">✕</button></figcaption></figure>`).join("") || `<span class="muted">Ingen billeder endnu.</span>`}</div>
-    <div class="row" style="margin-top:.8rem"><label class="btn">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button id="addU">🔗 Billede fra adresse</button></div></div>
+    <div class="row" style="margin-top:.8rem"><label class="btn">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button id="addU">🔗 Billede fra adresse</button><button id="getImg">🌐 Hent fra producenten</button></div></div>
 
   <h2>Printere</h2>
   <div class="grid wide">${comp.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.printer)}</b>${p.ok ? `<span class="pill ok">Kan printes</span>` : `<span class="pill err">Problem</span>`}</div>${issues(p.issues) || `<div class="issue ok">Ingen bemærkninger</div>`}</div>`).join("")}</div>`;
@@ -230,6 +231,12 @@ route("filament", async ([id]) => {
     for (const file of e.target.files) { const fd = new FormData(); fd.append("file", file); await run(() => api(`/api/filaments/${f.id}/images`, { method: "POST", body: fd })); }
     toast("Billede gemt"); render();
   };
+  const fetchImg = async (quiet) => {
+    try { await post(`/api/filaments/${f.id}/images/online`, {}); if (!quiet) toast("Billede hentet"); render(); }
+    catch (e) { if (!quiet) toast(e.message, true); }
+  };
+  $("#getImg").onclick = () => fetchImg(false);
+  if (!f.images.length && !triedImg.has(f.id)) { triedImg.add(f.id); fetchImg(true); }
   $("#addU").onclick = () => dialog(`<h2>Billede fra adresse</h2><label class="f">Billedets adresse (URL)<input name="url" type="url" required placeholder="https://…"></label>
     <label class="row small" style="margin-top:.6rem"><input type="checkbox" name="copy" checked> Gem en kopi her, så billedet virker selv hvis siden forsvinder</label>
     <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
@@ -570,7 +577,7 @@ route("scan", async () => {
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
       const head = r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}` : "";
-      const extra = () => ({ remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
+      const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
       const grams = `<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
       const show = (cs, exact, q0) => {
         if (exact && cs.length) {
