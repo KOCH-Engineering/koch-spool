@@ -29,7 +29,11 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Import fra Part-DB**: indsæt kategoriens link eller nummer, se listen med katalog-match og vælg hvad der skal med
 - **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)
 
-## Installation i Portainer
+## Installation
+
+Kører på alt med Docker: Raspberry Pi, NAS (Synology, QNAP, Unraid), Windows/Mac med Docker Desktop – eller direkte med Python. Trin-for-trin-vejledning (engelsk): **[docs/INSTALL.md](docs/INSTALL.md)**, og en færdig [docker-compose.example.yml](docs/docker-compose.example.yml) med `:latest`-imaget. Et almindeligt webhotel (PHP/MySQL) kan ikke bruges – appen skal køre hele tiden og kunne nå printerne på det lokale netværk. Kameraet på mobilen kræver HTTPS.
+
+### Installation i Portainer
 
 Stakken hentes direkte fra dette repo (Stacks → Add stack → Repository), med automatisk opdatering (polling) slået til. Øverst på alle sider vises en bjælke, mens en ny version bygges (blå) og når den er klar til at blive installeret (orange). Nederst i appen står versionen – med “⏳ ny ændring på GitHub … – bygges, ikke installeret endnu”, så snart der er en ny ændring i repoet, og “ny version klar”, når den er bygget, og siden genindlæser selv, når den nye version kører. Miljøvariabler ændres under Stacks → koch-spool → **Edit stack settings** – ikke ved at rette containeren.
 GitHub Actions bygger imaget og skriver den nye tag ind i `docker-compose.yml`, så Portainer selv henter nye versioner.

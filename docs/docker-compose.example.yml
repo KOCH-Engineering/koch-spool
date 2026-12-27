@@ -1,0 +1,18 @@
+# KOCH Spool Tracker – docker-compose.yml for your own installation
+# Copy this file, set the values below, then run:  docker compose up -d
+# Update to the newest version later with:          docker compose pull && docker compose up -d
+services:
+  koch-spool:
+    image: ghcr.io/koch-engineering/koch-spool:latest   # arm64 (Raspberry Pi) and amd64 (PC/NAS)
+    container_name: koch-spool
+    restart: unless-stopped
+    ports:
+      - "8095:8000"                 # open the app at http://<server-ip>:8095
+    environment:
+      ACCESS_CODE: "change-me"      # password for the app – choose your own
+      PUBLIC_URL: ""                # e.g. https://spool.example.com – used in the QR codes on labels
+    volumes:
+      - koch-spool-data:/data       # database and pictures – survives updates
+
+volumes:
+  koch-spool-data:
