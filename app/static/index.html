@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KOCH Spool</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<link rel="manifest" href="/static/manifest.webmanifest">
+<meta name="theme-color" content="#1f2933">
+<link rel="stylesheet" href="/static/app.css?v=__APP_SHA__">
+</head>
+<body>
+<header class="top">
+  <a href="#/" class="brand"><img src="/static/icon.svg" alt=""><span>KOCH <b>Spool</b></span></a>
+  <form id="scan" class="scan" autocomplete="off">
+    <input id="scanIn" placeholder="Scan eller skriv kode (S-0007, EAN, NFC)…" enterkeyhint="go">
+  </form>
+  <nav id="nav">
+    <a href="#/">Oversigt</a>
+    <a href="#/filaments">Filamenter</a>
+    <a href="#/spools">Ruller</a>
+    <a href="#/catalog">Katalog</a>
+    <a href="#/jobs">Print</a>
+    <a href="#/locations">Placeringer</a>
+    <a href="#/settings">Indstillinger</a>
+  </nav>
+</header>
+<main id="app"><p class="muted">Indlæser…</p></main>
+<footer id="foot"></footer>
+<div id="toast"></div>
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<script src="/static/app.js?v=__APP_SHA__"></script>
+</body>
+</html>

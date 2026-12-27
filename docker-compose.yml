@@ -1,0 +1,20 @@
+# KOCH Spool – Portainer stack (Git repository). Image is built by GitHub Actions.
+# The image tag below is updated automatically after every successful build,
+# so Portainer's automatic update (with "Re-pull image") deploys the new version.
+services:
+  koch-spool:
+    image: ghcr.io/koch-engineering/koch-spool:latest
+    container_name: koch-spool
+    restart: unless-stopped
+    ports:
+      - "${SPOOL_PORT:-8095}:8000"
+    environment:
+      ACCESS_CODE: "${ACCESS_CODE:-}"     # adgangskode til appen (sættes i Portainer, aldrig i git)
+      PUBLIC_URL: "${PUBLIC_URL:-}"       # fx https://spool.kocheng.dk – bruges i QR-koderne på labels
+      PARTDB_URL: "${PARTDB_URL:-}"       # fx http://10.0.0.212:8080 – til import fra Part-DB
+      PARTDB_TOKEN: "${PARTDB_TOKEN:-}"   # API-token fra Part-DB (sættes i Portainer, aldrig i git)
+    volumes:
+      - koch-spool-data:/data             # database og billeder overlever opdateringer
+
+volumes:
+  koch-spool-data:

@@ -1,0 +1,1495 @@
+"""Filament inventory server – KOCH Engineering, Henrik J. Koch, Denmark.
+
+FastAPI + SQLite. Keeps filaments (products), spools (physical rolls), storage locations,
+printers and print jobs (multi-filament), with images, product/buy links, compatibility
+checks, label PDFs and an API for the NFC/scale station.
+"""
+import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse
+from contextlib import contextmanager
+from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
+from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+
+APP_NAME = os.environ.get("APP_NAME", "KOCH Spool")
+APP_REPO = os.environ.get("APP_REPO", "KOCH-Engineering/koch-spool")
+ACCESS_CODE = os.environ.get("ACCESS_CODE", "").strip()
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+DATA = os.environ.get("DATA_DIR", "/data")
+DB_PATH = os.path.join(DATA, "filament.db")
+IMG_DIR = os.path.join(DATA, "images")
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(HERE, "static")
+CATALOG_PATH = os.environ.get("CATALOG", os.path.join(HERE, "catalog.json.gz"))
+SHA = os.environ.get("APP_SHA", "dev")
+os.makedirs(IMG_DIR, exist_ok=True)
+
+app = FastAPI(title=APP_NAME)
+_lock = threading.RLock()
+
+# ------------------------------------------------------------------ database
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS filaments(
+  id INTEGER PRIMARY KEY, catalog_slug TEXT, brand TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL DEFAULT '', color TEXT DEFAULT '', colors2 TEXT DEFAULT '[]', tags TEXT DEFAULT '[]',
+  diameter REAL DEFAULT 1.75, density REAL, nozzle_min INTEGER, nozzle_max INTEGER, bed_min INTEGER, bed_max INTEGER,
+  chamber INTEGER, chamber_min INTEGER, chamber_max INTEGER, preheat INTEGER, dry_temp INTEGER, dry_time INTEGER,
+  shore_a INTEGER, shore_d INTEGER, nominal_g REAL, empty_g REAL, gtin TEXT, low_g REAL, notes TEXT DEFAULT '',
+  created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS images(
+  id INTEGER PRIMARY KEY, filament_id INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE,
+  url TEXT, file TEXT, sort INTEGER DEFAULT 0, created REAL);
+CREATE TABLE IF NOT EXISTS links(
+  id INTEGER PRIMARY KEY, filament_id INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'buy', label TEXT DEFAULT '', url TEXT NOT NULL, price REAL, currency TEXT DEFAULT 'DKK',
+  created REAL);
+CREATE TABLE IF NOT EXISTS locations(id INTEGER PRIMARY KEY, name TEXT NOT NULL, notes TEXT DEFAULT '', wled_url TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS printers(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, model TEXT DEFAULT '', tools INTEGER DEFAULT 1, nozzle_d REAL DEFAULT 0.4,
+  hardened INTEGER DEFAULT 0, max_nozzle INTEGER DEFAULT 290, max_bed INTEGER DEFAULT 120, enclosed INTEGER DEFAULT 1,
+  filter INTEGER DEFAULT 0, diameter REAL DEFAULT 1.75, notes TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS spools(
+  id INTEGER PRIMARY KEY, filament_id INTEGER NOT NULL REFERENCES filaments(id), location_id INTEGER REFERENCES locations(id),
+  nfc_uid TEXT UNIQUE, remaining_g REAL, empty_g REAL, gross_g REAL, status TEXT DEFAULT 'active',
+  opened_at TEXT, dried_at TEXT, price REAL, notes TEXT DEFAULT '', slot TEXT DEFAULT '', led INTEGER, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY, spool_id INTEGER NOT NULL REFERENCES spools(id) ON DELETE CASCADE, ts REAL,
+  kind TEXT, delta_g REAL, remaining_g REAL, note TEXT DEFAULT '', job_id INTEGER);
+CREATE TABLE IF NOT EXISTS jobs(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
+  status TEXT DEFAULT 'done', notes TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS job_lines(
+  id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, tool INTEGER,
+  spool_id INTEGER REFERENCES spools(id), grams REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS pairs(
+  id INTEGER PRIMARY KEY, type_a TEXT NOT NULL, type_b TEXT NOT NULL, relation TEXT NOT NULL, note TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+"""
+
+# Starting points for material pairs in multi-material prints (editable in the app)
+SEED_PAIRS = [
+    ("PLA", "PETG", "weak", "Hæfter dårligt til hinanden – godt som slip-lag mellem støtte og emne"),
+    ("PLA", "PVA", "soluble", "PVA som vandopløselig støtte til PLA"),
+    ("PLA", "BVOH", "soluble", "BVOH som vandopløselig støtte til PLA"),
+    ("ABS", "HIPS", "soluble", "HIPS som støtte til ABS (opløses i limonen)"),
+    ("ABS", "ASA", "bonds", "Hæfter godt sammen"),
+    ("PLA", "TPU", "bonds", "Hæfter godt – blødt/hårdt-kombinationer"),
+    ("PETG", "TPU", "bonds", "Hæfter godt – blødt/hårdt-kombinationer"),
+    ("PETG", "PCTG", "bonds", "Beslægtede materialer, hæfter godt"),
+]
+SEED_PRINTERS = [
+    ("Prusa CORE One INDX", "CORE One INDX", 8, 0.4, 0, 290, 120, 1, 0, "Tjek antal værktøjer, dyser og temperaturer"),
+    ("Prusa CORE One+", "CORE One+ Gen2", 1, 0.4, 0, 290, 120, 1, 0, "Tjek dyse og temperaturer"),
+]
+
+
+MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER")]
+
+
+def db():
+    c = sqlite3.connect(DB_PATH, timeout=30)
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys=ON")
+    return c
+
+
+@contextmanager
+def tx():
+    with _lock:
+        c = db()
+        try:
+            yield c
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        finally:
+            c.close()
+
+
+def init_db():
+    with tx() as c:
+        c.executescript(SCHEMA)
+        c.execute("PRAGMA journal_mode=WAL")
+        for t, col, typ in MIGRATE:
+            if col not in [r[1] for r in c.execute(f"PRAGMA table_info({t})")]:
+                c.execute(f"ALTER TABLE {t} ADD COLUMN {col} {typ}")
+        if not c.execute("SELECT v FROM meta WHERE k='seeded'").fetchone():
+            c.executemany("INSERT INTO pairs(type_a,type_b,relation,note) VALUES(?,?,?,?)", SEED_PAIRS)
+            c.executemany("INSERT INTO printers(name,model,tools,nozzle_d,hardened,max_nozzle,max_bed,enclosed,filter,notes)"
+                          " VALUES(?,?,?,?,?,?,?,?,?,?)", SEED_PRINTERS)
+            c.execute("INSERT INTO meta VALUES('seeded','1')")
+
+
+init_db()
+
+
+def rows(cur):
+    return [dict(r) for r in cur.fetchall()]
+
+
+def one(c, sql, *a):
+    r = c.execute(sql, a).fetchone()
+    return dict(r) if r else None
+
+
+def now():
+    return time.time()
+
+
+def spool_code(i):
+    return f"S-{int(i):04d}"
+
+
+# ------------------------------------------------------------------ access
+def code_ok(request: Request):
+    if not ACCESS_CODE:
+        return True
+    c = request.headers.get("x-access-code") or request.cookies.get("ac") or request.query_params.get("ac") or ""
+    return c.strip() == ACCESS_CODE
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    p = request.url.path
+    open_paths = ("/api/version", "/api/login", "/api/health")
+    if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths:
+        if not code_ok(request):
+            return JSONResponse({"detail": "Adgangskode mangler eller er forkert"}, status_code=401)
+    return await call_next(request)
+
+
+@app.post("/api/login")
+def login(body: dict = Body(...)):
+    code = str(body.get("code", "")).strip()
+    if ACCESS_CODE and code != ACCESS_CODE:
+        raise HTTPException(401, "Forkert adgangskode")
+    r = JSONResponse({"ok": True})
+    r.set_cookie("ac", code, max_age=10 * 365 * 86400, httponly=True, samesite="lax")
+    return r
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ version / update check (as OnCue)
+_latest = {"t": 0, "sha": "", "ok": 0}
+
+
+def latest_built():
+    if time.time() - _latest["t"] > (120 if _latest["ok"] else 20):
+        _latest["t"] = time.time()
+        for u in (f"https://api.github.com/repos/{APP_REPO}/contents/docker-compose.yml?ref=main",
+                  f"https://raw.githubusercontent.com/{APP_REPO}/main/docker-compose.yml"):
+            try:
+                req = urllib.request.Request(u, headers={"Accept": "application/vnd.github.raw", "User-Agent": APP_NAME})
+                txt = urllib.request.urlopen(req, timeout=6).read().decode()
+                m = re.search(r"image:\s*\S+:sha-([0-9a-f]{7,40})", txt)
+                if m:
+                    _latest.update(sha=m.group(1), ok=1)
+                    break
+            except Exception as e:  # noqa: BLE001
+                print("update check failed:", u, e, flush=True)
+        else:
+            _latest["ok"] = 0
+    return _latest["sha"]
+
+
+@app.get("/api/version")
+def version():
+    new = latest_built() if SHA != "dev" else ""
+    upd = bool(new) and not new.startswith(SHA[:7])
+    cat = catalog()
+    return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
+            "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "",
+            "checked": bool(new), "repo": APP_REPO, "locked": bool(ACCESS_CODE),
+            "catalog": {"count": cat["count"], "built": cat["built"]}}
+
+
+# ------------------------------------------------------------------ catalog (OpenPrintTag database)
+_cat = None
+
+
+def catalog():
+    global _cat
+    if _cat is None:
+        try:
+            with gzip.open(CATALOG_PATH, "rt", encoding="utf-8") as fh:
+                d = json.load(fh)
+            for m in d["materials"]:
+                m["_s"] = f'{m["brand"]} {m["name"]} {m["type"]} {m["slug"]}'.lower()
+            d["by_slug"] = {m["slug"]: m for m in d["materials"]}
+            d["by_gtin"] = {}
+            for m in d["materials"]:
+                for i, p in enumerate(m["packages"]):
+                    if p.get("gtin"):
+                        d["by_gtin"][p["gtin"]] = (m["slug"], i)
+            _cat = d
+        except FileNotFoundError:
+            _cat = {"count": 0, "built": "", "materials": [], "by_slug": {}, "by_gtin": {}}
+    return _cat
+
+
+def cat_public(m, full=False):
+    r = {k: v for k, v in m.items() if not k.startswith("_")}
+    if not full:
+        r["photos"] = r.get("photos", [])[:1]
+    return r
+
+
+@app.get("/api/catalog")
+def catalog_search(q: str = "", type: str = "", brand: str = "", limit: int = 60):
+    cat = catalog()
+    toks = [t for t in q.lower().split() if t]
+    out, total = [], 0
+    for m in cat["materials"]:
+        if type and m["type"].lower() != type.lower():
+            continue
+        if brand and m["brand"].lower() != brand.lower():
+            continue
+        if toks and not all(t in m["_s"] for t in toks):
+            continue
+        total += 1
+        if len(out) < min(limit, 200):
+            out.append(cat_public(m))
+    return {"total": total, "items": out}
+
+
+@app.get("/api/catalog/facets")
+def catalog_facets():
+    cat = catalog()
+    types, brands = {}, {}
+    for m in cat["materials"]:
+        types[m["type"]] = types.get(m["type"], 0) + 1
+        brands[m["brand"]] = brands.get(m["brand"], 0) + 1
+    return {"types": sorted(types.items(), key=lambda x: -x[1]), "brands": sorted(brands.items(), key=lambda x: x[0].lower())}
+
+
+@app.get("/api/catalog/item/{slug}")
+def catalog_item(slug: str):
+    m = catalog()["by_slug"].get(slug)
+    if not m:
+        raise HTTPException(404, "Ukendt materiale")
+    return cat_public(m, full=True)
+
+
+# ------------------------------------------------------------------ filaments
+F_FIELDS = ["catalog_slug", "brand", "name", "type", "color", "diameter", "density", "nozzle_min", "nozzle_max",
+            "bed_min", "bed_max", "chamber", "chamber_min", "chamber_max", "preheat", "dry_temp", "dry_time",
+            "shore_a", "shore_d", "nominal_g", "empty_g", "gtin", "low_g", "notes"]
+NUM = {"diameter", "density", "nominal_g", "empty_g", "low_g"}
+INT = {"nozzle_min", "nozzle_max", "bed_min", "bed_max", "chamber", "chamber_min", "chamber_max", "preheat",
+       "dry_temp", "dry_time", "shore_a", "shore_d"}
+
+
+def clean_field(k, v):
+    if v in ("", None):
+        return None if (k in NUM or k in INT) else ("" if k != "catalog_slug" and k != "gtin" else None)
+    if k in NUM:
+        return float(str(v).replace(",", "."))
+    if k in INT:
+        return int(round(float(str(v).replace(",", "."))))
+    return str(v).strip()
+
+
+def filament_out(c, f, deep=False):
+    f = dict(f)
+    f["tags"] = json.loads(f.get("tags") or "[]")
+    f["colors2"] = json.loads(f.get("colors2") or "[]")
+    imgs = rows(c.execute("SELECT * FROM images WHERE filament_id=? ORDER BY sort, id", (f["id"],)))
+    for i in imgs:
+        i["src"] = f"/img/{i['file']}" if i.get("file") else i["url"]
+    f["image"] = imgs[0]["src"] if imgs else None
+    st = one(c, "SELECT COUNT(*) n, COALESCE(SUM(remaining_g),0) g FROM spools WHERE filament_id=? AND status='active'", f["id"])
+    f["spools_active"], f["remaining_g"] = st["n"], st["g"]
+    f["low"] = bool(f.get("low_g")) and st["g"] < f["low_g"]
+    if deep:
+        f["images"] = imgs
+        f["links"] = rows(c.execute("SELECT * FROM links WHERE filament_id=? ORDER BY kind, id", (f["id"],)))
+        f["spools"] = [spool_out(c, s) for s in c.execute(
+            "SELECT * FROM spools WHERE filament_id=? ORDER BY status='active' DESC, id", (f["id"],)).fetchall()]
+    return f
+
+
+@app.get("/api/filaments")
+def filaments(q: str = "", type: str = ""):
+    with tx() as c:
+        sql, a = "SELECT * FROM filaments WHERE 1=1", []
+        if type:
+            sql += " AND type=?"; a.append(type)
+        for t in q.lower().split():
+            sql += " AND lower(brand||' '||name||' '||type||' '||COALESCE(gtin,'')) LIKE ?"; a.append(f"%{t}%")
+        sql += " ORDER BY type, brand, name"
+        return [filament_out(c, f) for f in c.execute(sql, a).fetchall()]
+
+
+@app.get("/api/filaments/{fid}")
+def filament(fid: int):
+    with tx() as c:
+        f = c.execute("SELECT * FROM filaments WHERE id=?", (fid,)).fetchone()
+        if not f:
+            raise HTTPException(404, "Filament findes ikke")
+        return filament_out(c, f, deep=True)
+
+
+def _save_filament(c, data, fid=None):
+    vals = {k: clean_field(k, data[k]) for k in F_FIELDS if k in data}
+    if "tags" in data:
+        vals["tags"] = json.dumps([t for t in data["tags"] if t] if isinstance(data["tags"], list)
+                                  else [t.strip() for t in str(data["tags"]).split(",") if t.strip()])
+    if "colors2" in data:
+        vals["colors2"] = json.dumps(data["colors2"] or [])
+    vals["updated"] = now()
+    if fid is None:
+        vals["created"] = now()
+        ks = list(vals)
+        cur = c.execute(f"INSERT INTO filaments({','.join(ks)}) VALUES({','.join('?' * len(ks))})", [vals[k] for k in ks])
+        return cur.lastrowid
+    c.execute(f"UPDATE filaments SET {','.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), fid])
+    return fid
+
+
+@app.post("/api/filaments")
+def filament_create(body: dict = Body(...)):
+    """Create a filament by hand, or from the catalog: {"catalog_slug": "...", "package": 0}."""
+    with tx() as c:
+        slug = body.get("catalog_slug")
+        if slug and body.get("from_catalog"):
+            m = catalog()["by_slug"].get(slug)
+            if not m:
+                raise HTTPException(404, "Ukendt materiale i kataloget")
+            ex = one(c, "SELECT id FROM filaments WHERE catalog_slug=?", slug)
+            if ex and not body.get("allow_duplicate"):
+                return {"id": ex["id"], "existing": True}
+            p = m.get("props", {})
+            pk = m["packages"][int(body.get("package") or 0)] if m["packages"] else {}
+            data = {"catalog_slug": slug, "brand": m["brand"], "name": m["name"], "type": m["type"], "color": m["color"],
+                    "colors2": m.get("colors2", []), "tags": m.get("tags", []), "density": p.get("density"),
+                    "diameter": pk.get("d", 1.75), "nozzle_min": p.get("min_print_temperature"),
+                    "nozzle_max": p.get("max_print_temperature"), "bed_min": p.get("min_bed_temperature"),
+                    "bed_max": p.get("max_bed_temperature"), "chamber": p.get("chamber_temperature"),
+                    "chamber_min": p.get("min_chamber_temperature"), "chamber_max": p.get("max_chamber_temperature"),
+                    "preheat": p.get("preheat_temperature"), "dry_temp": p.get("drying_temperature"),
+                    "dry_time": p.get("drying_time"), "shore_a": p.get("hardness_shore_a"),
+                    "shore_d": p.get("hardness_shore_d"), "nominal_g": pk.get("w"), "empty_g": pk.get("empty"),
+                    "gtin": pk.get("gtin")}
+            fid = _save_filament(c, data)
+            for i, u in enumerate(m.get("photos", [])):
+                c.execute("INSERT INTO images(filament_id,url,sort,created) VALUES(?,?,?,?)", (fid, u, i, now()))
+            if pk.get("url"):
+                c.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)",
+                          (fid, "product", "Producentens produktside", pk["url"], now()))
+            return {"id": fid}
+        if not (body.get("name") or body.get("brand")):
+            raise HTTPException(400, "Navn eller brand mangler")
+        return {"id": _save_filament(c, body)}
+
+
+@app.put("/api/filaments/{fid}")
+def filament_update(fid: int, body: dict = Body(...)):
+    with tx() as c:
+        if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
+            raise HTTPException(404, "Filament findes ikke")
+        _save_filament(c, body, fid)
+        return {"ok": True}
+
+
+@app.delete("/api/filaments/{fid}")
+def filament_delete(fid: int):
+    with tx() as c:
+        if one(c, "SELECT id FROM spools WHERE filament_id=?", fid):
+            raise HTTPException(409, "Filamentet har ruller. Slet eller arkivér rullerne først.")
+        for i in rows(c.execute("SELECT file FROM images WHERE filament_id=? AND file IS NOT NULL", (fid,))):
+            _rm_img(i["file"])
+        c.execute("DELETE FROM filaments WHERE id=?", (fid,))
+        return {"ok": True}
+
+
+# ------------------------------------------------------------------ images
+MAX_IMG = 15 * 1024 * 1024
+
+
+def _store_image(data: bytes) -> str:
+    from PIL import Image, ImageOps
+    try:
+        im = Image.open(io.BytesIO(data))
+        im = ImageOps.exif_transpose(im)
+    except Exception:
+        raise HTTPException(400, "Filen er ikke et billede, jeg kan læse")
+    im.thumbnail((1600, 1600))
+    name = uuid.uuid4().hex + (".png" if im.mode in ("RGBA", "LA", "P") else ".jpg")
+    p = os.path.join(IMG_DIR, name)
+    if name.endswith(".png"):
+        im.save(p, "PNG")
+    else:
+        im.convert("RGB").save(p, "JPEG", quality=88)
+    return name
+
+
+def _rm_img(name):
+    try:
+        os.remove(os.path.join(IMG_DIR, os.path.basename(name)))
+    except OSError:
+        pass
+
+
+def _next_sort(c, fid):
+    return (one(c, "SELECT COALESCE(MAX(sort),-1)+1 s FROM images WHERE filament_id=?", fid) or {"s": 0})["s"]
+
+
+@app.post("/api/filaments/{fid}/images")
+async def image_upload(fid: int, file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > MAX_IMG:
+        raise HTTPException(413, "Billedet er for stort (max 15 MB)")
+    name = _store_image(data)
+    with tx() as c:
+        if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
+            _rm_img(name)
+            raise HTTPException(404, "Filament findes ikke")
+        c.execute("INSERT INTO images(filament_id,file,sort,created) VALUES(?,?,?,?)", (fid, name, _next_sort(c, fid), now()))
+    return {"ok": True}
+
+
+@app.post("/api/filaments/{fid}/images/url")
+def image_url(fid: int, body: dict = Body(...)):
+    """Add an image by URL. With "copy": true the picture is downloaded and kept locally."""
+    url = str(body.get("url", "")).strip()
+    if not re.match(r"^https?://", url):
+        raise HTTPException(400, "Adressen skal starte med http:// eller https://")
+    name = None
+    if body.get("copy"):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 ({APP_NAME})"})
+            with urllib.request.urlopen(req, timeout=15) as r:
+                data = r.read(MAX_IMG + 1)
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(400, f"Kunne ikke hente billedet: {e}")
+        if len(data) > MAX_IMG:
+            raise HTTPException(413, "Billedet er for stort (max 15 MB)")
+        name = _store_image(data)
+    with tx() as c:
+        if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
+            raise HTTPException(404, "Filament findes ikke")
+        c.execute("INSERT INTO images(filament_id,url,file,sort,created) VALUES(?,?,?,?,?)",
+                  (fid, url, name, _next_sort(c, fid), now()))
+    return {"ok": True}
+
+
+@app.post("/api/images/{iid}/main")
+def image_main(iid: int):
+    with tx() as c:
+        i = one(c, "SELECT * FROM images WHERE id=?", iid)
+        if not i:
+            raise HTTPException(404, "Billedet findes ikke")
+        c.execute("UPDATE images SET sort=sort+1 WHERE filament_id=?", (i["filament_id"],))
+        c.execute("UPDATE images SET sort=0 WHERE id=?", (iid,))
+    return {"ok": True}
+
+
+@app.delete("/api/images/{iid}")
+def image_delete(iid: int):
+    with tx() as c:
+        i = one(c, "SELECT * FROM images WHERE id=?", iid)
+        if i:
+            if i.get("file"):
+                _rm_img(i["file"])
+            c.execute("DELETE FROM images WHERE id=?", (iid,))
+    return {"ok": True}
+
+
+@app.get("/img/{name}")
+def img(name: str):
+    p = os.path.join(IMG_DIR, os.path.basename(name))
+    if not os.path.exists(p):
+        raise HTTPException(404)
+    return FileResponse(p, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+# ------------------------------------------------------------------ links (product pages, shops)
+LINK_KINDS = {"product", "buy", "datasheet", "other"}
+
+
+@app.post("/api/filaments/{fid}/links")
+def link_add(fid: int, body: dict = Body(...)):
+    url = str(body.get("url", "")).strip()
+    if not re.match(r"^https?://", url):
+        raise HTTPException(400, "Adressen skal starte med http:// eller https://")
+    kind = body.get("kind") if body.get("kind") in LINK_KINDS else "buy"
+    label = str(body.get("label") or "").strip() or re.sub(r"^https?://(www\.)?([^/]+).*", r"\2", url)
+    price = clean_field("density", body.get("price"))
+    with tx() as c:
+        if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
+            raise HTTPException(404, "Filament findes ikke")
+        cur = c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
+                        (fid, kind, label, url, price, (body.get("currency") or "DKK").upper()[:3], now()))
+        return {"id": cur.lastrowid}
+
+
+@app.put("/api/links/{lid}")
+def link_update(lid: int, body: dict = Body(...)):
+    with tx() as c:
+        l = one(c, "SELECT * FROM links WHERE id=?", lid)
+        if not l:
+            raise HTTPException(404, "Linket findes ikke")
+        for k in ("kind", "label", "url", "currency"):
+            if k in body:
+                l[k] = str(body[k]).strip()
+        if "price" in body:
+            l["price"] = clean_field("density", body["price"])
+        if l["kind"] not in LINK_KINDS:
+            l["kind"] = "buy"
+        c.execute("UPDATE links SET kind=?,label=?,url=?,price=?,currency=? WHERE id=?",
+                  (l["kind"], l["label"], l["url"], l["price"], l["currency"], lid))
+    return {"ok": True}
+
+
+@app.delete("/api/links/{lid}")
+def link_delete(lid: int):
+    with tx() as c:
+        c.execute("DELETE FROM links WHERE id=?", (lid,))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ locations
+@app.get("/api/locations")
+def locations():
+    with tx() as c:
+        return rows(c.execute("""SELECT l.*, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM locations l
+            LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY l.name"""))
+
+
+@app.post("/api/locations")
+def location_add(body: dict = Body(...)):
+    name = str(body.get("name", "")).strip()
+    if not name:
+        raise HTTPException(400, "Navn mangler")
+    with tx() as c:
+        return {"id": c.execute("INSERT INTO locations(name,notes) VALUES(?,?)", (name, body.get("notes", ""))).lastrowid}
+
+
+@app.put("/api/locations/{lid}")
+def location_update(lid: int, body: dict = Body(...)):
+    with tx() as c:
+        c.execute("UPDATE locations SET name=COALESCE(?,name), notes=COALESCE(?,notes), wled_url=COALESCE(?,wled_url) WHERE id=?",
+                  (body.get("name"), body.get("notes"), body.get("wled_url"), lid))
+    return {"ok": True}
+
+
+@app.delete("/api/locations/{lid}")
+def location_delete(lid: int):
+    with tx() as c:
+        c.execute("UPDATE spools SET location_id=NULL WHERE location_id=?", (lid,))
+        c.execute("DELETE FROM locations WHERE id=?", (lid,))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ spools
+def spool_out(c, s):
+    s = dict(s)
+    s["code"] = spool_code(s["id"])
+    f = one(c, "SELECT id,brand,name,type,color,nominal_g,empty_g,low_g FROM filaments WHERE id=?", s["filament_id"])
+    s["filament"] = f
+    loc = one(c, "SELECT name FROM locations WHERE id=?", s["location_id"]) if s.get("location_id") else None
+    s["location"] = loc["name"] if loc else ""
+    s["empty_eff"] = s["empty_g"] if s.get("empty_g") is not None else (f or {}).get("empty_g")
+    nom = (f or {}).get("nominal_g") or 0
+    s["pct"] = round(100 * (s["remaining_g"] or 0) / nom) if nom else None
+    return s
+
+
+@app.get("/api/spools")
+def spools(status: str = "active", location_id: int | None = None, type: str = ""):
+    with tx() as c:
+        sql = "SELECT s.* FROM spools s JOIN filaments f ON f.id=s.filament_id WHERE 1=1"
+        a = []
+        if status != "all":
+            sql += " AND s.status=?"; a.append(status)
+        if location_id:
+            sql += " AND s.location_id=?"; a.append(location_id)
+        if type:
+            sql += " AND f.type=?"; a.append(type)
+        sql += " ORDER BY f.type, f.brand, f.name, s.id"
+        return [spool_out(c, s) for s in c.execute(sql, a).fetchall()]
+
+
+@app.get("/api/spools/{sid}")
+def spool(sid: int):
+    with tx() as c:
+        s = c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone()
+        if not s:
+            raise HTTPException(404, "Rullen findes ikke")
+        out = spool_out(c, s)
+        out["events"] = rows(c.execute("""SELECT e.*, j.name job_name FROM events e LEFT JOIN jobs j ON j.id=e.job_id
+            WHERE spool_id=? ORDER BY ts DESC, e.id DESC LIMIT 200""", (sid,)))
+        return out
+
+
+def _log(c, sid, kind, delta, remaining, note="", job_id=None):
+    c.execute("INSERT INTO events(spool_id,ts,kind,delta_g,remaining_g,note,job_id) VALUES(?,?,?,?,?,?,?)",
+              (sid, now(), kind, delta, remaining, note, job_id))
+
+
+def _set_remaining(c, sid, remaining, kind, note="", job_id=None, gross=None):
+    s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+    if not s:
+        raise HTTPException(404, "Rullen findes ikke")
+    remaining = max(0.0, round(float(remaining), 1))
+    delta = None if s["remaining_g"] is None else round(remaining - s["remaining_g"], 1)
+    status = s["status"]
+    if remaining < 1 and status == "active":
+        status = "empty"
+    elif remaining >= 1 and status == "empty":
+        status = "active"
+    c.execute("UPDATE spools SET remaining_g=?, gross_g=COALESCE(?,gross_g), status=?, updated=? WHERE id=?",
+              (remaining, gross, status, now(), sid))
+    _log(c, sid, kind, delta, remaining, note, job_id)
+
+
+@app.post("/api/spools")
+def spool_add(body: dict = Body(...)):
+    fid = body.get("filament_id")
+    n = max(1, min(50, int(body.get("count") or 1)))
+    with tx() as c:
+        f = one(c, "SELECT * FROM filaments WHERE id=?", fid)
+        if not f:
+            raise HTTPException(404, "Filament findes ikke")
+        rem = clean_field("density", body.get("remaining_g"))
+        if rem is None:
+            rem = f.get("nominal_g") or 1000
+        ids = []
+        for _ in range(n):
+            uid = (body.get("nfc_uid") or "").strip().upper() or None if n == 1 else None
+            if uid and one(c, "SELECT id FROM spools WHERE nfc_uid=?", uid):
+                raise HTTPException(409, "Det NFC-tag er allerede koblet til en anden rulle")
+            cur = c.execute("""INSERT INTO spools(filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,created,updated)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (fid, body.get("location_id") or None, uid, rem,
+                clean_field("density", body.get("empty_g")), "active", body.get("opened_at") or None,
+                clean_field("density", body.get("price")), body.get("notes", ""), now(), now()))
+            ids.append(cur.lastrowid)
+            _log(c, cur.lastrowid, "create", None, rem, "Rulle oprettet")
+        return {"ids": ids, "codes": [spool_code(i) for i in ids]}
+
+
+@app.put("/api/spools/{sid}")
+def spool_update(sid: int, body: dict = Body(...)):
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404, "Rullen findes ikke")
+        if "location_id" in body and (body["location_id"] or None) != s["location_id"]:
+            loc = one(c, "SELECT name FROM locations WHERE id=?", body["location_id"]) if body["location_id"] else None
+            _log(c, sid, "move", None, s["remaining_g"], f"Flyttet til {loc['name'] if loc else '(ingen placering)'}")
+        if "dried_at" in body and body["dried_at"] and body["dried_at"] != s["dried_at"]:
+            _log(c, sid, "dry", None, s["remaining_g"], "Tørret")
+        upd = {}
+        for k in ("location_id", "status", "opened_at", "dried_at", "notes", "filament_id", "slot"):
+            if k in body:
+                upd[k] = body[k] or (None if k != "notes" else "")
+        for k in ("empty_g", "price"):
+            if k in body:
+                upd[k] = clean_field("density", body[k])
+        if "led" in body:
+            upd["led"] = clean_field("dry_temp", body["led"])
+        if "nfc_uid" in body:
+            uid = (body["nfc_uid"] or "").strip().upper() or None
+            if uid and one(c, "SELECT id FROM spools WHERE nfc_uid=? AND id<>?", uid, sid):
+                raise HTTPException(409, "Det NFC-tag er allerede koblet til en anden rulle")
+            upd["nfc_uid"] = uid
+        if upd:
+            upd["updated"] = now()
+            c.execute(f"UPDATE spools SET {','.join(k + '=?' for k in upd)} WHERE id=?", [*upd.values(), sid])
+        if "remaining_g" in body and body["remaining_g"] not in ("", None):
+            _set_remaining(c, sid, clean_field("density", body["remaining_g"]), "adjust", "Rettet i hånden")
+    return {"ok": True}
+
+
+@app.delete("/api/spools/{sid}")
+def spool_delete(sid: int):
+    with tx() as c:
+        c.execute("UPDATE job_lines SET spool_id=NULL WHERE spool_id=?", (sid,))
+        c.execute("DELETE FROM spools WHERE id=?", (sid,))
+    return {"ok": True}
+
+
+def _weigh(c, sid, gross):
+    s = spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+    if s["empty_eff"] is None:
+        raise HTTPException(400, "Tom-vægten for spolen kendes ikke. Angiv den på filamentet eller rullen.")
+    _set_remaining(c, sid, gross - s["empty_eff"], "weigh", f"Vejet: {gross:.0f} g brutto", gross=gross)
+
+
+@app.post("/api/spools/{sid}/weigh")
+def spool_weigh(sid: int, body: dict = Body(...)):
+    gross = clean_field("density", body.get("gross_g"))
+    if gross is None:
+        raise HTTPException(400, "Vægt mangler")
+    with tx() as c:
+        _weigh(c, sid, gross)
+        return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+
+
+@app.post("/api/spools/{sid}/use")
+def spool_use(sid: int, body: dict = Body(...)):
+    g = clean_field("density", body.get("grams"))
+    if not g:
+        raise HTTPException(400, "Antal gram mangler")
+    with tx() as c:
+        s = one(c, "SELECT remaining_g FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404, "Rullen findes ikke")
+        _set_remaining(c, sid, (s["remaining_g"] or 0) - g, "use", body.get("note") or f"Brugt {g:.0f} g")
+    return {"ok": True}
+
+
+@app.post("/api/spools/{sid}/find")
+def spool_find(sid: int, body: dict = Body(default={})):
+    """Light the LED at the spool's place (WLED controller set on the location). Off again with {"off": true}."""
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        loc = one(c, "SELECT * FROM locations WHERE id=?", s["location_id"]) if s and s.get("location_id") else None
+    if not s:
+        raise HTTPException(404, "Rullen findes ikke")
+    if not loc or not loc.get("wled_url") or s.get("led") is None:
+        raise HTTPException(400, "Rullens placering har ingen LED-styring (WLED), eller rullen har intet LED-nummer")
+    i = int(s["led"])
+    state = {"on": True, "bri": 255, "seg": [{"id": 0, "i": [0, 300, "000000", i, "FF6A00"]}]} if not body.get("off") else {"seg": [{"id": 0, "i": [0, 300, "000000"]}]}
+    try:
+        req = urllib.request.Request(loc["wled_url"].rstrip("/") + "/json/state", data=json.dumps(state).encode(),
+                                     headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke nå LED-styringen: {e}")
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ station (NFC reader + scale) and lookup
+@app.post("/api/station/scan")
+def station_scan(body: dict = Body(...)):
+    """For the NFC/scale station: {"nfc_uid": "...", "gross_g": 1234}. Weighs the spool when a weight is sent."""
+    uid = str(body.get("nfc_uid") or "").strip().upper()
+    gross = clean_field("density", body.get("gross_g"))
+    with tx() as c:
+        s = one(c, "SELECT id FROM spools WHERE nfc_uid=?", uid) if uid else None
+        if not s and body.get("spool_id"):
+            s = one(c, "SELECT id FROM spools WHERE id=?", int(body["spool_id"]))
+        if not s:
+            return JSONResponse({"unknown_tag": True, "nfc_uid": uid}, status_code=404)
+        if gross is not None:
+            _weigh(c, s["id"], gross)
+        return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (s["id"],)).fetchone())
+
+
+@app.get("/api/lookup")
+def lookup(code: str):
+    """What does this code point at? Spool code (S-0007), NFC tag id, or GTIN/EAN from the box."""
+    code = code.strip()
+    with tx() as c:
+        m = re.fullmatch(r"(?i)s-?0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
+        if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):
+            return {"kind": "spool", "id": int(m.group(1))}
+        s = one(c, "SELECT id FROM spools WHERE nfc_uid=?", code.upper())
+        if s:
+            return {"kind": "spool", "id": s["id"]}
+        f = one(c, "SELECT id FROM filaments WHERE gtin=?", code)
+        if f:
+            return {"kind": "filament", "id": f["id"]}
+    hit = catalog()["by_gtin"].get(code)
+    if hit:
+        return {"kind": "catalog", "slug": hit[0], "package": hit[1]}
+    raise HTTPException(404, "Koden passer ikke til noget")
+
+
+# ------------------------------------------------------------------ printers
+P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes"]
+
+
+@app.get("/api/printers")
+def printers():
+    with tx() as c:
+        return rows(c.execute("SELECT * FROM printers ORDER BY name"))
+
+
+@app.post("/api/printers")
+def printer_add(body: dict = Body(...)):
+    if not str(body.get("name", "")).strip():
+        raise HTTPException(400, "Navn mangler")
+    vals = {k: body[k] for k in P_FIELDS if k in body}
+    with tx() as c:
+        return {"id": c.execute(f"INSERT INTO printers({','.join(vals)}) VALUES({','.join('?' * len(vals))})",
+                                list(vals.values())).lastrowid}
+
+
+@app.put("/api/printers/{pid}")
+def printer_update(pid: int, body: dict = Body(...)):
+    vals = {k: body[k] for k in P_FIELDS if k in body}
+    if vals:
+        with tx() as c:
+            c.execute(f"UPDATE printers SET {','.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), pid])
+    return {"ok": True}
+
+
+@app.delete("/api/printers/{pid}")
+def printer_delete(pid: int):
+    with tx() as c:
+        c.execute("UPDATE jobs SET printer_id=NULL WHERE printer_id=?", (pid,))
+        c.execute("DELETE FROM printers WHERE id=?", (pid,))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ material pairs and compatibility
+FAMILIES = ["PETG", "PCTG", "PLA", "ABS", "ASA", "TPU", "TPE", "PVA", "BVOH", "HIPS", "PEEK", "PEKK", "PEI", "PPS",
+            "PVB", "CPE", "PC", "PP", "PA", "PET", "PE"]
+ABRASIVE = {"abrasive", "contains_carbon_fiber", "contains_glass_fiber", "contains_carbon", "contains_glass"}
+REL = {"bonds": "Hæfter godt sammen", "weak": "Hæfter dårligt – godt som slip-lag/støtteflade",
+       "soluble": "Opløselig støtte", "avoid": "Bør ikke kombineres"}
+
+
+def family(t):
+    t = re.sub(r"[^A-Z0-9]", "", (t or "").upper())
+    for f in FAMILIES:
+        if t.startswith(f):
+            return f
+    return t
+
+
+@app.get("/api/pairs")
+def pairs():
+    with tx() as c:
+        return rows(c.execute("SELECT * FROM pairs ORDER BY type_a, type_b"))
+
+
+@app.post("/api/pairs")
+def pair_add(body: dict = Body(...)):
+    a, b = str(body.get("type_a", "")).strip().upper(), str(body.get("type_b", "")).strip().upper()
+    rel = body.get("relation")
+    if not a or not b or rel not in REL:
+        raise HTTPException(400, "Udfyld begge materialer og vælg forhold")
+    with tx() as c:
+        return {"id": c.execute("INSERT INTO pairs(type_a,type_b,relation,note) VALUES(?,?,?,?)",
+                                (a, b, rel, body.get("note", ""))).lastrowid}
+
+
+@app.put("/api/pairs/{pid}")
+def pair_update(pid: int, body: dict = Body(...)):
+    with tx() as c:
+        p = one(c, "SELECT * FROM pairs WHERE id=?", pid)
+        if not p:
+            raise HTTPException(404)
+        for k in ("type_a", "type_b", "relation", "note"):
+            if k in body:
+                p[k] = str(body[k]).strip().upper() if k.startswith("type") else body[k]
+        if p["relation"] not in REL:
+            raise HTTPException(400, "Ukendt forhold")
+        c.execute("UPDATE pairs SET type_a=?,type_b=?,relation=?,note=? WHERE id=?",
+                  (p["type_a"], p["type_b"], p["relation"], p["note"], pid))
+    return {"ok": True}
+
+
+@app.delete("/api/pairs/{pid}")
+def pair_delete(pid: int):
+    with tx() as c:
+        c.execute("DELETE FROM pairs WHERE id=?", (pid,))
+    return {"ok": True}
+
+
+def _pair(c, ta, tb):
+    for a, b in ((ta.upper(), tb.upper()), (family(ta), family(tb))):
+        p = one(c, "SELECT * FROM pairs WHERE (type_a=? AND type_b=?) OR (type_a=? AND type_b=?)", a, b, b, a)
+        if p:
+            return p
+    if family(ta) == family(tb):
+        return {"relation": "bonds", "note": "Samme materialetype"}
+    return None
+
+
+def _ptags(f):
+    t = f.get("tags")
+    return set(json.loads(t) if isinstance(t, str) else (t or []))
+
+
+def filament_vs_printer(f, p):
+    """Issues for one filament on one printer: list of (level, text). level: error | warn | info."""
+    out = []
+    if not p:
+        return out
+    if f.get("nozzle_min") and p.get("max_nozzle") and f["nozzle_min"] > p["max_nozzle"]:
+        out.append(("error", f"Kræver mindst {f['nozzle_min']} °C i dysen – printeren kan {p['max_nozzle']} °C"))
+    if f.get("bed_min") and p.get("max_bed") and f["bed_min"] > p["max_bed"]:
+        out.append(("error", f"Kræver mindst {f['bed_min']} °C på pladen – printeren kan {p['max_bed']} °C"))
+    if _ptags(f) & ABRASIVE and not p.get("hardened"):
+        out.append(("error", "Slibende materiale (fiber) – kræver hærdet dyse"))
+    if (f.get("chamber_min") or 0) >= 40 and not p.get("enclosed"):
+        out.append(("warn", f"Kræver kammer på mindst {f['chamber_min']} °C – printeren er åben"))
+    elif (f.get("chamber_min") or 0) >= 40:
+        out.append(("info", f"Kammer bør være mindst {f['chamber_min']} °C"))
+    if "filtration_recommended" in _ptags(f) and not p.get("filter"):
+        out.append(("info", "Filtrering af luften anbefales"))
+    if f.get("diameter") and p.get("diameter") and abs(f["diameter"] - p["diameter"]) > 0.1:
+        out.append(("error", f"Filamentet er {f['diameter']} mm – printeren bruger {p['diameter']} mm"))
+    return out
+
+
+def _range_overlap(fs, lo, hi):
+    vals = [(f[lo], f[hi]) for f in fs if f.get(lo) and f.get(hi)]
+    if len(vals) < 2:
+        return None
+    a, b = max(v[0] for v in vals), min(v[1] for v in vals)
+    return (a, b)
+
+
+@app.post("/api/compat")
+def compat(body: dict = Body(...)):
+    """Check a printer and a set of tools: {"printer_id": 1, "tools": [{"tool":1,"spool_id":3,"grams":40}|{"filament_id":2}]}."""
+    with tx() as c:
+        p = one(c, "SELECT * FROM printers WHERE id=?", body.get("printer_id")) if body.get("printer_id") else None
+        items, fs, issues = [], [], []
+        for t in body.get("tools") or []:
+            s = one(c, "SELECT * FROM spools WHERE id=?", t["spool_id"]) if t.get("spool_id") else None
+            fid = s["filament_id"] if s else t.get("filament_id")
+            f = one(c, "SELECT * FROM filaments WHERE id=?", fid) if fid else None
+            if not f:
+                continue
+            fs.append(f)
+            iss = [{"level": l, "text": x} for l, x in filament_vs_printer(f, p)]
+            g = clean_field("density", t.get("grams"))
+            if s and g and (s["remaining_g"] or 0) < g:
+                iss.append({"level": "error", "text": f"Rullen har {s['remaining_g']:.0f} g – jobbet skal bruge {g:.0f} g"})
+            elif s and g and (s["remaining_g"] or 0) < g * 1.1:
+                iss.append({"level": "warn", "text": f"Kun {s['remaining_g']:.0f} g tilbage – lidt knapt til {g:.0f} g"})
+            items.append({"tool": t.get("tool"), "filament": {k: f[k] for k in ("id", "brand", "name", "type", "color")},
+                          "spool": spool_code(s["id"]) if s else None, "issues": iss})
+        if p and len(items) > (p.get("tools") or 1):
+            issues.append({"level": "error", "text": f"{len(items)} værktøjer valgt – {p['name']} har {p['tools']}"})
+        bed = _range_overlap(fs, "bed_min", "bed_max")
+        if bed:
+            if bed[0] > bed[1]:
+                issues.append({"level": "warn", "text": f"Ingen fælles pladetemperatur (højeste minimum {bed[0]} °C > laveste maksimum {bed[1]} °C)"})
+            else:
+                issues.append({"level": "ok", "text": f"Fælles pladetemperatur: {bed[0]}–{bed[1]} °C"})
+        ch = _range_overlap(fs, "chamber_min", "chamber_max")
+        if ch and ch[0] > ch[1]:
+            issues.append({"level": "warn", "text": f"Ingen fælles kammertemperatur ({ch[0]} °C > {ch[1]} °C)"})
+        seen = set()
+        for i in range(len(fs)):
+            for j in range(i + 1, len(fs)):
+                a, b = fs[i]["type"], fs[j]["type"]
+                key = tuple(sorted((a.upper(), b.upper())))
+                if key in seen or a.upper() == b.upper():
+                    continue
+                seen.add(key)
+                pr = _pair(c, a, b)
+                if pr:
+                    lvl = {"bonds": "ok", "weak": "info", "soluble": "info", "avoid": "warn"}[pr["relation"]]
+                    issues.append({"level": lvl, "text": f"{a} + {b}: {REL[pr['relation']]}" + (f" – {pr['note']}" if pr.get("note") else "")})
+                else:
+                    issues.append({"level": "info", "text": f"{a} + {b}: ukendt kombination – tilføj den under Materialepar"})
+        worst = "ok"
+        for x in issues + [i for it in items for i in it["issues"]]:
+            if x["level"] == "error":
+                worst = "error"
+            elif x["level"] == "warn" and worst != "error":
+                worst = "warn"
+        return {"printer": p, "items": items, "issues": issues, "result": worst}
+
+
+@app.get("/api/filaments/{fid}/printers")
+def filament_printers(fid: int):
+    with tx() as c:
+        f = one(c, "SELECT * FROM filaments WHERE id=?", fid)
+        if not f:
+            raise HTTPException(404)
+        out = []
+        for p in rows(c.execute("SELECT * FROM printers ORDER BY name")):
+            iss = filament_vs_printer(f, p)
+            out.append({"printer": p["name"], "id": p["id"], "ok": not any(l == "error" for l, _ in iss),
+                        "issues": [{"level": l, "text": t} for l, t in iss]})
+        return out
+
+
+# ------------------------------------------------------------------ print jobs (multi-filament)
+@app.get("/api/jobs")
+def jobs():
+    with tx() as c:
+        out = []
+        for j in rows(c.execute("SELECT j.*, p.name printer FROM jobs j LEFT JOIN printers p ON p.id=j.printer_id ORDER BY ts DESC LIMIT 300")):
+            j["lines"] = rows(c.execute("""SELECT l.*, f.brand, f.name, f.type, f.color FROM job_lines l
+                LEFT JOIN spools s ON s.id=l.spool_id LEFT JOIN filaments f ON f.id=s.filament_id WHERE job_id=? ORDER BY tool""", (j["id"],)))
+            for l in j["lines"]:
+                l["code"] = spool_code(l["spool_id"]) if l.get("spool_id") else ""
+            j["grams"] = sum(l["grams"] or 0 for l in j["lines"])
+            out.append(j)
+        return out
+
+
+@app.post("/api/jobs")
+def job_add(body: dict = Body(...)):
+    """{"name","printer_id","status":"done"|"planned","lines":[{"tool":1,"spool_id":3,"grams":12.5}]}. 'done' deducts."""
+    name = str(body.get("name", "")).strip() or "Print"
+    status = "planned" if body.get("status") == "planned" else "done"
+    with tx() as c:
+        jid = c.execute("INSERT INTO jobs(name,printer_id,ts,status,notes) VALUES(?,?,?,?,?)",
+                        (name, body.get("printer_id") or None, now(), status, body.get("notes", ""))).lastrowid
+        for l in body.get("lines") or []:
+            g = clean_field("density", l.get("grams")) or 0
+            sid = l.get("spool_id") or None
+            c.execute("INSERT INTO job_lines(job_id,tool,spool_id,grams) VALUES(?,?,?,?)", (jid, l.get("tool"), sid, g))
+            if status == "done" and sid and g:
+                s = one(c, "SELECT remaining_g FROM spools WHERE id=?", sid)
+                if s:
+                    _set_remaining(c, sid, (s["remaining_g"] or 0) - g, "print", f"{name} (værktøj {l.get('tool') or '-'})", jid)
+        return {"id": jid}
+
+
+@app.post("/api/jobs/{jid}/complete")
+def job_complete(jid: int):
+    with tx() as c:
+        j = one(c, "SELECT * FROM jobs WHERE id=?", jid)
+        if not j or j["status"] == "done":
+            raise HTTPException(400, "Jobbet findes ikke eller er allerede registreret")
+        for l in rows(c.execute("SELECT * FROM job_lines WHERE job_id=?", (jid,))):
+            if l["spool_id"] and l["grams"]:
+                s = one(c, "SELECT remaining_g FROM spools WHERE id=?", l["spool_id"])
+                if s:
+                    _set_remaining(c, l["spool_id"], (s["remaining_g"] or 0) - l["grams"], "print",
+                                   f"{j['name']} (værktøj {l['tool'] or '-'})", jid)
+        c.execute("UPDATE jobs SET status='done', ts=? WHERE id=?", (now(), jid))
+    return {"ok": True}
+
+
+@app.delete("/api/jobs/{jid}")
+def job_delete(jid: int, restore: bool = True):
+    """Delete a job. With restore (default) the grams it used are put back on the spools."""
+    with tx() as c:
+        j = one(c, "SELECT * FROM jobs WHERE id=?", jid)
+        if not j:
+            return {"ok": True}
+        if restore and j["status"] == "done":
+            for l in rows(c.execute("SELECT * FROM job_lines WHERE job_id=?", (jid,))):
+                if l["spool_id"] and l["grams"]:
+                    s = one(c, "SELECT remaining_g FROM spools WHERE id=?", l["spool_id"])
+                    if s:
+                        _set_remaining(c, l["spool_id"], (s["remaining_g"] or 0) + l["grams"], "adjust",
+                                       f"Job slettet: {j['name']} – {l['grams']:.0f} g lagt tilbage")
+        c.execute("UPDATE events SET job_id=NULL WHERE job_id=?", (jid,))
+        c.execute("DELETE FROM jobs WHERE id=?", (jid,))
+    return {"ok": True}
+
+
+# ------------------------------------------------------------------ overview
+@app.get("/api/overview")
+def overview():
+    with tx() as c:
+        types = rows(c.execute("""SELECT f.type, COUNT(DISTINCT f.id) filaments, COUNT(s.id) spools,
+            COALESCE(SUM(s.remaining_g),0) grams FROM filaments f LEFT JOIN spools s ON s.filament_id=f.id AND s.status='active'
+            GROUP BY f.type ORDER BY grams DESC"""))
+        tot = one(c, "SELECT COUNT(*) spools, COALESCE(SUM(remaining_g),0) grams FROM spools WHERE status='active'")
+        low = [filament_out(c, f) for f in c.execute("SELECT * FROM filaments WHERE low_g IS NOT NULL").fetchall()]
+        low = [f for f in low if f["low"]]
+        nearly = [spool_out(c, s) for s in c.execute(
+            "SELECT * FROM spools WHERE status='active' AND remaining_g < 150 ORDER BY remaining_g LIMIT 20").fetchall()]
+        recent = rows(c.execute("""SELECT e.*, f.brand, f.name, f.color FROM events e JOIN spools s ON s.id=e.spool_id
+            JOIN filaments f ON f.id=s.filament_id ORDER BY e.ts DESC LIMIT 12"""))
+        for r in recent:
+            r["code"] = spool_code(r["spool_id"])
+        return {"types": types, "total": tot, "low": low, "nearly_empty": nearly, "recent": recent,
+                "filaments": one(c, "SELECT COUNT(*) n FROM filaments")["n"]}
+
+
+# ------------------------------------------------------------------ labels
+def base_url(request: Request):
+    return PUBLIC_URL or str(request.base_url).rstrip("/")
+
+
+def _qr(data):
+    import qrcode
+    from reportlab.lib.utils import ImageReader
+    q = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(data)
+    q.make(fit=True)
+    b = io.BytesIO()
+    q.make_image(fill_color="black", back_color="white").save(b, "PNG")
+    b.seek(0)
+    return ImageReader(b)
+
+
+def _hex(c):
+    from reportlab.lib import colors
+    try:
+        return colors.HexColor(c if c and c.startswith("#") else "#cccccc")
+    except Exception:  # noqa: BLE001
+        return colors.HexColor("#cccccc")
+
+
+def _fit(cv, text, font, size, maxw, minsize=4.5):
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    while size > minsize and stringWidth(text, font, size) > maxw:
+        size -= 0.25
+    while stringWidth(text, font, size) > maxw and len(text) > 3:
+        text = text[:-2] + "…"
+    cv.setFont(font, size)
+    return text
+
+
+def _temps(f):
+    parts = []
+    if f.get("nozzle_min") or f.get("nozzle_max"):
+        parts.append(f"Dyse {f.get('nozzle_min') or ''}–{f.get('nozzle_max') or ''} °C".replace("– ", " ").replace(" – ", ""))
+    if f.get("bed_min") or f.get("bed_max"):
+        parts.append(f"Plade {f.get('bed_min') or ''}–{f.get('bed_max') or ''} °C")
+    if f.get("chamber"):
+        parts.append(f"Kammer {f['chamber']} °C")
+    return "  ·  ".join(parts)
+
+
+def _dry(f):
+    if not f.get("dry_temp"):
+        return ""
+    t = f.get("dry_time")
+    return f"Tørres {f['dry_temp']} °C" + (f" i {t/60:.0f} t" if t and t >= 60 else (f" i {t} min" if t else ""))
+
+
+@app.get("/label/spool/{sid}.pdf")
+def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
+    """Label for one spool, sized for Brother P-touch TZe tape (tape = width in mm: 12, 18, 24 or 36)."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404)
+        f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
+    tape = tape if tape in (12, 18, 24, 36) else 24
+    H, W = tape * mm, max(40, min(150, length)) * mm
+    m = 1.2 * mm
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(W, H))
+    cv.setTitle(f"{spool_code(sid)} {f['brand']} {f['name']}")
+    q = H - 2 * m
+    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - m - q, m, q, q)
+    cv.setFillColor(_hex(f.get("color")))
+    cv.setStrokeColorRGB(0, 0, 0)
+    sw = 4 * mm if tape >= 18 else 2.5 * mm
+    cv.rect(m, m, sw, H - 2 * m, stroke=1, fill=1)
+    cv.setFillColorRGB(0, 0, 0)
+    x, maxw = m + sw + 1.6 * mm, W - 2 * m - q - sw - 3 * mm
+    lines = [("Helvetica-Bold", f"{f['brand']} {f['name']}".strip()),
+             ("Helvetica-Bold", f"{f['type']}   {spool_code(sid)}"),
+             ("Helvetica", _temps(f)), ("Helvetica", _dry(f))]
+    lines = [l for l in lines if l[1]]
+    if tape <= 12:
+        lines = lines[:2]
+    n = len(lines)
+    lh = (H - 2 * m) / n
+    size = min(lh * 0.78 / (mm / 2.835), 11 if tape >= 24 else 8)
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    sizes = []
+    for i, (font, text) in enumerate(lines):
+        sz = size * (1.08 if i == 0 else 0.9)
+        while sz > 4.5 and stringWidth(text, font, sz) > maxw:
+            sz -= 0.25
+        sizes.append(sz)
+    small = min(sizes[2:]) if len(sizes) > 2 else None   # temperature lines share one size
+    for i, (font, text) in enumerate(lines):
+        y = H - m - lh * (i + 1) + lh * 0.25
+        t = _fit(cv, text, font, small if (small and i >= 2) else sizes[i], maxw)
+        cv.drawString(x, y, t)
+    cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="{spool_code(sid)}.pdf"'})
+
+
+@app.get("/label/location/{lid}.pdf")
+def label_location(lid: int, request: Request):
+    """Shelf/box label for a Zebra 4x6\" shipping label (101.6 x 152.4 mm), listing what is stored there."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    with tx() as c:
+        loc = one(c, "SELECT * FROM locations WHERE id=?", lid)
+        if not loc:
+            raise HTTPException(404)
+        sp = [spool_out(c, s) for s in c.execute("""SELECT s.* FROM spools s JOIN filaments f ON f.id=s.filament_id
+            WHERE s.location_id=? AND s.status='active' ORDER BY f.type, f.brand, f.name""", (lid,)).fetchall()]
+    W, H = 101.6 * mm, 152.4 * mm
+    m = 5 * mm
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(W, H))
+    cv.setTitle(loc["name"])
+    q = 30 * mm
+    cv.drawImage(_qr(f"{base_url(request)}/#/location/{lid}"), W - m - q, H - m - q, q, q)
+    t = _fit(cv, loc["name"], "Helvetica-Bold", 26, W - 3 * m - q)
+    cv.drawString(m, H - m - 11 * mm, t)
+    cv.setFont("Helvetica", 10)
+    cv.drawString(m, H - m - 18 * mm, f"{len(sp)} ruller · {sum(s['remaining_g'] or 0 for s in sp)/1000:.1f} kg")
+    if loc.get("notes"):
+        cv.drawString(m, H - m - 24 * mm, _fit(cv, loc["notes"], "Helvetica", 10, W - 3 * m - q))
+    y = H - m - q - 8 * mm
+    cv.setLineWidth(0.5)
+    cv.line(m, y + 5 * mm, W - m, y + 5 * mm)
+    for s in sp:
+        if y < m + 4 * mm:
+            cv.setFont("Helvetica-Oblique", 9)
+            cv.drawString(m, y, "… flere ruller – se appen")
+            break
+        f = s["filament"]
+        cv.setFillColor(_hex(f.get("color")))
+        cv.rect(m, y - 0.5 * mm, 4 * mm, 4 * mm, stroke=1, fill=1)
+        cv.setFillColorRGB(0, 0, 0)
+        cv.setFont("Helvetica-Bold", 9)
+        cv.drawString(m + 6 * mm, y, s["code"])
+        txt = _fit(cv, f"{f['type']} · {f['brand']} {f['name']}", "Helvetica", 9, W - 2 * m - 40 * mm)
+        cv.drawString(m + 20 * mm, y, txt)
+        cv.setFont("Helvetica", 9)
+        cv.drawRightString(W - m, y, f"{(s['remaining_g'] or 0):.0f} g")
+        y -= 6.2 * mm
+    cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
+
+
+
+# ------------------------------------------------------------------ Part-DB import (read filaments already kept in Part-DB)
+PARTDB_URL = os.environ.get("PARTDB_URL", "").rstrip("/")
+PARTDB_TOKEN = os.environ.get("PARTDB_TOKEN", "").strip()
+
+
+def _pdb(path, raw=False):
+    url = path if path.startswith("http") else PARTDB_URL + path
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {PARTDB_TOKEN}", "Accept": "application/json",
+                                               "User-Agent": APP_NAME})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        data = r.read()
+    return data if raw else json.loads(data)
+
+
+def _pdb_items(d):
+    if isinstance(d, list):
+        return d
+    return d.get("hydra:member") or d.get("member") or []
+
+
+class _Res:
+    """Resolve Part-DB IRIs like /api/categories/5 (cached)."""
+    def __init__(self):
+        self.cache = {}
+
+    def get(self, v):
+        if isinstance(v, dict):
+            return v
+        if isinstance(v, str) and v.startswith("/api/"):
+            if v not in self.cache:
+                try:
+                    self.cache[v] = _pdb(v)
+                except Exception:  # noqa: BLE001
+                    self.cache[v] = {}
+            return self.cache[v]
+        return {}
+
+    def name(self, v):
+        return (self.get(v) or {}).get("name") or ""
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", ".")) if v not in (None, "") else None
+    except ValueError:
+        return None
+
+
+def _param_map(params, res):
+    out = {}
+    for p in params or []:
+        p = res.get(p) if not isinstance(p, dict) else p
+        n = (p.get("name") or "").lower()
+        lo, hi, typ = _num(p.get("value_min")), _num(p.get("value_max")), _num(p.get("value_typical"))
+        txt = p.get("value_text") or ""
+        val = typ if typ is not None else (lo if lo is not None else _num(txt))
+        def rng(a, b):
+            if lo is not None or hi is not None:
+                out[a], out[b] = int(lo or hi), int(hi or lo)
+            elif val is not None:
+                out[a] = out[b] = int(val)
+        if any(k in n for k in ("dyse", "nozzle", "print temp", "printtemp", "hotend", "ekstruder")):
+            rng("nozzle_min", "nozzle_max")
+        elif any(k in n for k in ("bed", "plade", "seng", "plate")):
+            rng("bed_min", "bed_max")
+        elif any(k in n for k in ("kammer", "chamber")):
+            out["chamber"] = int(val) if val is not None else None
+        elif any(k in n for k in ("tør", "dry")) and "tid" not in n and "time" not in n:
+            out["dry_temp"] = int(val) if val is not None else None
+        elif "diameter" in n or n in ("ø", "dia"):
+            out["diameter"] = val
+        elif "densit" in n:
+            out["density"] = val
+        elif any(k in n for k in ("farve", "color", "colour")):
+            m = re.search(r"#[0-9a-fA-F]{6}", txt)
+            if m:
+                out["color"] = m.group(0)
+            elif txt:
+                out["color_name"] = txt
+        elif any(k in n for k in ("vægt", "weight", "netto")) and val:
+            out["nominal_g"] = val
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _guess_type(*texts):
+    t = " ".join(texts).upper()
+    for f in sorted(FAMILIES, key=len, reverse=True) + ["PA11", "PA12", "PA6"]:
+        if re.search(rf"(?<![A-Z]){f}(?![A-Z])", t):
+            return f
+    return ""
+
+
+def _catalog_match(brand, name):
+    toks = [x for x in re.split(r"\W+", f"{brand} {name}".lower()) if len(x) > 1]
+    if not toks:
+        return None
+    best, score = None, 0
+    for m in catalog()["materials"]:
+        if brand and brand.lower() not in m["brand"].lower() and m["brand"].lower() not in brand.lower():
+            continue
+        sc = sum(1 for t in toks if t in m["_s"])
+        if sc > score:
+            best, score = m, sc
+    return best if best and score >= max(2, len(toks) - 1) else None
+
+
+@app.get("/api/import/partdb")
+def partdb_preview(category: str = "", q: str = ""):
+    """List parts from Part-DB mapped to filaments (nothing is saved). Needs PARTDB_URL and PARTDB_TOKEN."""
+    if not PARTDB_URL or not PARTDB_TOKEN:
+        raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
+    res = _Res()
+    parts, page = [], 1
+    try:
+        while page <= 20:
+            qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "")
+            batch = _pdb_items(_pdb("/api/parts" + qs))
+            parts += batch
+            if len(batch) < 100:
+                break
+            page += 1
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
+    out = []
+    with tx() as c:
+        for p in parts:
+            cat = res.name(p.get("category"))
+            if category and category.lower() not in cat.lower():
+                continue
+            brand = res.name(p.get("manufacturer"))
+            name = p.get("name") or ""
+            pm = _param_map(p.get("parameters"), res)
+            typ = _guess_type(name, cat, p.get("description") or "")
+            m = _catalog_match(brand, name)
+            lots = []
+            for l in p.get("partLots") or p.get("part_lots") or []:
+                l = res.get(l) if not isinstance(l, dict) else l
+                lots.append({"amount": l.get("amount"), "location": res.name(l.get("storage_location")),
+                             "barcode": l.get("user_barcode") or l.get("vendor_barcode") or ""})
+            unit = res.name(p.get("partUnit") or p.get("partunit"))
+            links = []
+            if p.get("manufacturer_product_url"):
+                links.append({"kind": "product", "url": p["manufacturer_product_url"], "label": "Producentens produktside"})
+            for od in p.get("orderdetails") or []:
+                od = res.get(od) if not isinstance(od, dict) else od
+                if od.get("supplier_product_url"):
+                    pr = None
+                    for pd in od.get("pricedetails") or []:
+                        pd = res.get(pd) if not isinstance(pd, dict) else pd
+                        pr = _num(pd.get("price"))
+                        break
+                    links.append({"kind": "buy", "url": od["supplier_product_url"], "label": res.name(od.get("supplier")) or "", "price": pr})
+            imgs = []
+            for a in p.get("attachments") or []:
+                a = res.get(a) if not isinstance(a, dict) else a
+                if a.get("picture") or re.search(r"\.(png|jpe?g|webp|gif)$", (a.get("external_url") or a.get("media_url") or ""), re.I):
+                    if a.get("external_url"):
+                        imgs.append({"url": a["external_url"]})
+                    elif a.get("media_url"):
+                        imgs.append({"partdb": a["media_url"]})
+            pid = p.get("id") or (p.get("@id") or "").rsplit("/", 1)[-1]
+            done = one(c, "SELECT id FROM filaments WHERE notes LIKE ?", f"%[Part-DB #{pid}]%")
+            out.append({"partdb_id": pid, "name": name, "brand": brand, "category": cat, "type": typ or (m or {}).get("type", ""),
+                        "description": p.get("description") or "", "params": pm, "lots": lots, "unit": unit,
+                        "links": links, "images": imgs, "catalog": cat_public(m) if m else None,
+                        "imported": done["id"] if done else None})
+    return {"count": len(out), "items": out}
+
+
+@app.post("/api/import/partdb")
+def partdb_import(body: dict = Body(...)):
+    """Import the chosen Part-DB parts: {"items": [<preview items>], "use_catalog": true, "spools": true}."""
+    made = []
+    for it in body.get("items") or []:
+        m = it.get("catalog") if body.get("use_catalog", True) else None
+        with tx() as c:
+            if m:
+                r = filament_create({"catalog_slug": m["slug"], "from_catalog": True, "allow_duplicate": True})
+                fid = r["id"]
+            else:
+                fid = _save_filament(c, {"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", "")})
+        with tx() as c:
+            data = {k: v for k, v in (it.get("params") or {}).items() if k in F_FIELDS}
+            note = (it.get("description") or "").strip()
+            data["notes"] = (note + "\n" if note else "") + f"[Part-DB #{it.get('partdb_id')}]"
+            if not m:
+                data.update({"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", "")})
+            _save_filament(c, data, fid)
+            for l in it.get("links") or []:
+                if l.get("url") and not one(c, "SELECT id FROM links WHERE filament_id=? AND url=?", fid, l["url"]):
+                    c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
+                              (fid, l.get("kind", "buy"), l.get("label") or "", l["url"], l.get("price"), "DKK", now()))
+        for im in it.get("images") or []:
+            try:
+                if im.get("url"):
+                    image_url(fid, {"url": im["url"]})
+                elif im.get("partdb"):
+                    name = _store_image(_pdb(im["partdb"], raw=True))
+                    with tx() as c:
+                        c.execute("INSERT INTO images(filament_id,file,sort,created) VALUES(?,?,?,?)", (fid, name, _next_sort(c, fid), now()))
+            except Exception as e:  # noqa: BLE001
+                print("image import failed:", e, flush=True)
+        if body.get("spools", True):
+            with tx() as c:
+                f = one(c, "SELECT * FROM filaments WHERE id=?", fid)
+                for l in it.get("lots") or []:
+                    loc_id = None
+                    if l.get("location"):
+                        loc = one(c, "SELECT id FROM locations WHERE name=?", l["location"])
+                        loc_id = loc["id"] if loc else c.execute("INSERT INTO locations(name) VALUES(?)", (l["location"],)).lastrowid
+                    amt = _num(l.get("amount")) or 0
+                    grams_unit = (it.get("unit") or "").lower() in ("g", "gram", "grams", "kg")
+                    if grams_unit:
+                        n, rem = 1, amt * (1000 if (it.get("unit") or "").lower() == "kg" else 1)
+                    else:
+                        n, rem = max(0, int(round(amt))), f.get("nominal_g") or 1000
+                    for _ in range(n):
+                        sid = c.execute("""INSERT INTO spools(filament_id,location_id,remaining_g,status,notes,created,updated)
+                            VALUES(?,?,?,?,?,?,?)""", (fid, loc_id, rem, "active", "Importeret fra Part-DB", now(), now())).lastrowid
+                        _log(c, sid, "create", None, rem, "Importeret fra Part-DB")
+        made.append(fid)
+    return {"ids": made}
+
+
+# ------------------------------------------------------------------ backup
+@app.get("/api/export")
+def export():
+    with tx() as c:
+        out = {"app": APP_NAME, "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "version": SHA}
+        for t in ("filaments", "images", "links", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs"):
+            out[t] = rows(c.execute(f"SELECT * FROM {t}"))
+    return Response(json.dumps(out, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{APP_NAME.lower().replace(" ", "-")}-backup-{time.strftime("%Y%m%d")}.json"'})
+
+
+# ------------------------------------------------------------------ static app
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-cache"})
+
+
+app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Draw the KOCH Spool logo as pure SVG paths (no fonts needed in the browser).
+
+KOCH in Archivo Black where the O is a filament spool, and SPOOL spread across an orange bar below.
+Usage: make_logo.py <out-dir>
+"""
+import math, os, sys
+from fontTools.ttLib import TTFont
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
+from fontTools.pens.boundsPen import BoundsPen
+
+DARK, ORANGE, ORANGE2, WHITE = "#1f2933", "#e8590c", "#a8430a", "#ffffff"
+ARCHIVO = "/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf"
+INTER = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
+
+
+class Font:
+    def __init__(self, path):
+        self.f = TTFont(path)
+        self.gs = self.f.getGlyphSet()
+        self.cmap = self.f.getBestCmap()
+        self.upm = self.f["head"].unitsPerEm
+
+    def glyph(self, ch):
+        return self.gs[self.cmap[ord(ch)]]
+
+    def path(self, ch, x, y, size):
+        """SVG path for ch with its baseline at (x, y) and the given font size."""
+        s = size / self.upm
+        pen = SVGPathPen(self.gs)
+        self.glyph(ch).draw(TransformPen(pen, (s, 0, 0, -s, x, y)))
+        return pen.getCommands()
+
+    def adv(self, ch, size):
+        return self.glyph(ch).width * size / self.upm
+
+    def bounds(self, ch, size):
+        bp = BoundsPen(self.gs)
+        self.glyph(ch).draw(bp)
+        s = size / self.upm
+        return [v * s for v in bp.bounds]
+
+
+def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=6):
+    k = R / 38
+    def win(a0, a1, r1, r2):
+        p = lambda r, a: (cx + r * k * math.cos(math.radians(a)), cy + r * k * math.sin(math.radians(a)))
+        x1, y1 = p(r2, a0); x2, y2 = p(r2, a1); x3, y3 = p(r1, a1); x4, y4 = p(r1, a0)
+        return (f'<path d="M{x1:.2f} {y1:.2f}A{r2*k:.2f} {r2*k:.2f} 0 0 1 {x2:.2f} {y2:.2f}'
+                f'L{x3:.2f} {y3:.2f}A{r1*k:.2f} {r1*k:.2f} 0 0 0 {x4:.2f} {y4:.2f}Z" fill="{hole}"/>')
+    g = f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{R:.2f}" fill="{dark}"/>'
+    g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{34.5*k:.2f}" fill="{fil}"/>'
+    # filament layers: thin winding lines between the hub and the rim
+    r_in, r_out = 22.0, 33.6
+    for i in range(1, layers + 1):
+        r = r_in + (r_out - r_in) * i / (layers + 1)
+        g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r*k:.2f}" fill="none" stroke="{ring}" stroke-width="{1.05*k:.2f}"/>'
+    g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{21*k:.2f}" fill="{dark}"/>'
+    g += "".join(win(a + 18, a + 102, 10.5, 17) for a in (-90, 30, 150))
+    g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{7*k:.2f}" fill="{hole}"/>'
+    return g
+
+
+def logo(colors=None, bg=None):
+    c = {"ink": DARK, "bar": ORANGE, "bartext": WHITE, **(colors or {})}
+    A, I = Font(ARCHIVO), Font(INTER)
+    size = 100
+    track = 2.0
+    x, base = 0.0, 100.0
+    parts, xmin, xmax = [], None, None
+    for ch in "KOCH":
+        b = A.bounds(ch, size)
+        if ch == "O":
+            h = b[3] - b[1]
+            R = h * 0.53
+            cx = x + (b[0] + b[2]) / 2
+            cy = base - (b[1] + b[3]) / 2
+            parts.append(spool(cx, cy, R, dark=c.get("flange", DARK)))
+            lo, hi = cx - R, cx + R
+        else:
+            parts.append(f'<path d="{A.path(ch, x, base, size)}" fill="{c["ink"]}"/>')
+            lo, hi = x + b[0], x + b[2]
+        xmin = lo if xmin is None else min(xmin, lo)
+        xmax = hi if xmax is None else max(xmax, hi)
+        x += A.adv(ch, size) + track
+    cap_top = base - A.bounds("K", size)[3]
+    # orange bar with SPOOL spread over the whole width of KOCH
+    bar_y, bar_h = base + 16, 34
+    parts.append(f'<rect x="{xmin:.2f}" y="{bar_y:.2f}" width="{xmax-xmin:.2f}" height="{bar_h}" rx="5" fill="{c["bar"]}"/>')
+    ts = 25
+    word = "SPOOL"
+    ws = [I.bounds(ch, ts) for ch in word]
+    pad = 18
+    inner = (xmax - xmin) - 2 * pad
+    gaps = inner - sum(w[2] - w[0] for w in ws)
+    step = gaps / (len(word) - 1)
+    tx = xmin + pad
+    tb = bar_y + bar_h / 2 + (I.bounds("S", ts)[3] - I.bounds("S", ts)[1]) / 2 - 0.4
+    for ch, w in zip(word, ws):
+        parts.append(f'<path d="{I.path(ch, tx - w[0], tb, ts)}" fill="{c["bartext"]}"/>')
+        tx += (w[2] - w[0]) + step
+    top = min(cap_top, base - A.bounds("O", size)[3] - (R - (A.bounds("O", size)[3] - A.bounds("O", size)[1]) / 2))
+    m = 8
+    vb = (xmin - m, top - m, (xmax - xmin) + 2 * m, (bar_y + bar_h) - top + 2 * m)
+    bgr = f'<rect x="{vb[0]:.2f}" y="{vb[1]:.2f}" width="{vb[2]:.2f}" height="{vb[3]:.2f}" fill="{bg}"/>' if bg else ""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb[0]:.2f} {vb[1]:.2f} {vb[2]:.2f} {vb[3]:.2f}" '
+            f'role="img" aria-label="KOCH Spool"><title>KOCH Spool</title>{bgr}{"".join(parts)}</svg>\n')
+
+
+def icon():
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="-40 -40 80 80"><rect x="-40" y="-40" width="80" height="80" rx="16" fill="#fff"/>'
+            f'{spool(0, 0, 36)}</svg>\n')
+
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else "."
+    os.makedirs(out, exist_ok=True)
+    open(os.path.join(out, "logo.svg"), "w").write(logo())
+    open(os.path.join(out, "logo-dark.svg"), "w").write(logo({"ink": WHITE, "flange": "#3a4754"}, bg=DARK))
+    open(os.path.join(out, "icon.svg"), "w").write(icon())
+    print("ok")
