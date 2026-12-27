@@ -99,7 +99,7 @@ $("#scan").onsubmit = async (e) => {
 let LOCS = null, PRINTERS = null;
 async function locs(force) { if (!LOCS || force) LOCS = await api("/api/locations"); return LOCS; }
 async function printers(force) { if (!PRINTERS || force) PRINTERS = await api("/api/printers"); return PRINTERS; }
-const locOptions = (sel) => `<option value="">(ingen placering)</option>` + LOCS.map((l) => `<option value="${l.id}" ${+sel === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("");
+const locOptions = (sel) => `<option value="">(ingen placering)</option>` + LOCS.map((l) => `<option value="${l.id}" ${+sel === l.id ? "selected" : ""}>${esc(l.label || l.name)}</option>`).join("");
 
 function thumb(f) {
   return f.image ? `<img class="thumb" src="${esc(f.image)}" loading="lazy" alt="">` : `<span class="thumb">${sw(f.color, "lg")}</span>`;
@@ -426,25 +426,48 @@ async function newJob(q = {}) {
 }
 
 // ------------------------------------------------------------------ locations
+let ROOMS = null;
+async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms"); return ROOMS; }
 route("locations", async () => {
-  const ls = await locs(true);
-  app.innerHTML = `<div class="row sp"><h1>Placeringer</h1><button class="pri" id="addLoc">+ Ny placering</button></div>
-  <div class="grid">${ls.map((l) => `<a class="card" href="#/location/${l.id}" style="color:inherit;text-decoration:none"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>`).join("") || `<div class="card muted">Ingen placeringer endnu – fx "Reol A, hylde 2" eller "Tørreboks 1".</div>`}</div>`;
+  const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
+  const card = (l) => `<a class="card" href="#/location/${l.id}" style="color:inherit;text-decoration:none"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>`;
+  const groups = rs.map((r) => ({ r, ls: ls.filter((l) => l.room_id === r.id) }));
+  const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
+  app.innerHTML = `<div class="row sp"><h1>Placeringer</h1><div class="row"><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  ${groups.map(({ r, ls }) => `<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}</span></h2>
+      <div class="row"><button class="sm" data-addloc="${r.id}">+ Placering her</button><button class="sm" data-er="${r.id}">Ret rum</button></div></div>
+    <div class="grid" style="margin-top:.6rem">${ls.map(card).join("") || `<div class="card muted small">Ingen placeringer i ${esc(r.name)} endnu.</div>`}</div>`).join("")}
+  ${loose.length ? `<h2>${rs.length ? "Uden rum" : "Alle placeringer"}</h2><div class="grid">${loose.map(card).join("")}</div>` : ""}
+  ${!ls.length && !rs.length ? `<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), og læg placeringer i det (fx "Reol A, hylde 2" eller "Tørreboks 1").</div>` : ""}`;
   $("#addLoc").onclick = () => editLoc(null);
+  $("#addRoom").onclick = () => editRoom(null);
+  $$("[data-addloc]").forEach((b) => (b.onclick = () => editLoc({ room_id: +b.dataset.addloc })));
+  $$("[data-er]").forEach((b) => (b.onclick = () => editRoom(rs.find((r) => r.id === +b.dataset.er))));
 });
-function editLoc(l) {
+function editRoom(r) {
+  r = r || {};
+  dialog(`<h2>${r.id ? "Ret rum" : "Nyt rum"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager"></label>
+    <label class="f full">Noter<input name="notes" value="${esc(r.notes || "")}"></label></div>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${r.id ? `<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value }; await run(() => (r.id ? put(`/api/rooms/${r.id}`, b) : post("/api/rooms", b)), "Gemt"); await rooms(true); render(); });
+  if (r.id) $("#delR").onclick = async () => { $("#dlg").close(); if (await confirmDlg(`Slet rummet ${esc(r.name)}? Placeringerne beholdes, men mister rummet.`)) { await run(() => del(`/api/rooms/${r.id}`), "Slettet"); await rooms(true); await locs(true); render(); } };
+}
+async function editLoc(l) {
   l = l || {};
-  dialog(`<h2>${l.id ? "Ret placering" : "Ny placering"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(l.name || "")}"></label>
+  const rs = await rooms();
+  dialog(`<h2>${l.id ? "Ret placering" : "Ny placering"}</h2><div class="form">
+    <label class="f full">Rum<select name="room_id"><option value="">(intet rum)</option>${rs.map((r) => `<option value="${r.id}" ${l.room_id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+    <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2"></label>
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
     <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="http://10.0.0.50"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
-  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), "Gemt"); await locs(true); render(); });
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), "Gemt"); await locs(true); render(); });
 }
 route("location", async ([id]) => {
   const ls = await locs(true), l = ls.find((x) => x.id === +id);
   if (!l) throw new Error("Placeringen findes ikke");
   const sp = await api(`/api/spools?location_id=${id}`);
-  app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${esc(l.name)}</h1><div class="row">
+  app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
     <a class="btn pri" target="_blank" href="/label/location/${l.id}.pdf">🏷️ Hyldelabel (Zebra 4×6")</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
   $("#edL").onclick = () => editLoc(l);

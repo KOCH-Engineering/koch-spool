@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS job_lines(
 CREATE TABLE IF NOT EXISTS pairs(
   id INTEGER PRIMARY KEY, type_a TEXT NOT NULL, type_b TEXT NOT NULL, relation TEXT NOT NULL, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS rooms(id INTEGER PRIMARY KEY, name TEXT NOT NULL, notes TEXT DEFAULT '');
 """
 
 # Starting points for material pairs in multi-material prints (editable in the app)
@@ -86,7 +87,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
-           ("printers", "max_chamber", "INTEGER")]
+           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER")]
 
 
 def db():
@@ -562,12 +563,55 @@ def link_delete(lid: int):
     return {"ok": True}
 
 
-# ------------------------------------------------------------------ locations
+# ------------------------------------------------------------------ rooms and locations (Kontor > Reol A, hylde 2)
+def loc_label(c, lid):
+    if not lid:
+        return ""
+    l = one(c, "SELECT l.name, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
+    return (f"{l['room']} · {l['name']}" if l and l.get("room") else (l or {}).get("name", "")) if l else ""
+
+
+@app.get("/api/rooms")
+def rooms():
+    with tx() as c:
+        return rows(c.execute("""SELECT r.*, COUNT(DISTINCT l.id) locations, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams
+            FROM rooms r LEFT JOIN locations l ON l.room_id=r.id LEFT JOIN spools s ON s.location_id=l.id AND s.status='active'
+            GROUP BY r.id ORDER BY r.name"""))
+
+
+@app.post("/api/rooms")
+def room_add(body: dict = Body(...)):
+    name = str(body.get("name", "")).strip()
+    if not name:
+        raise HTTPException(400, "Navn mangler")
+    with tx() as c:
+        return {"id": c.execute("INSERT INTO rooms(name,notes) VALUES(?,?)", (name, body.get("notes", ""))).lastrowid}
+
+
+@app.put("/api/rooms/{rid}")
+def room_update(rid: int, body: dict = Body(...)):
+    with tx() as c:
+        c.execute("UPDATE rooms SET name=COALESCE(?,name), notes=COALESCE(?,notes) WHERE id=?", (body.get("name"), body.get("notes"), rid))
+    return {"ok": True}
+
+
+@app.delete("/api/rooms/{rid}")
+def room_delete(rid: int):
+    with tx() as c:
+        c.execute("UPDATE locations SET room_id=NULL WHERE room_id=?", (rid,))
+        c.execute("DELETE FROM rooms WHERE id=?", (rid,))
+    return {"ok": True}
+
+
 @app.get("/api/locations")
 def locations():
     with tx() as c:
-        return rows(c.execute("""SELECT l.*, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM locations l
-            LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY l.name"""))
+        out = rows(c.execute("""SELECT l.*, r.name room, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM locations l
+            LEFT JOIN rooms r ON r.id=l.room_id
+            LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY r.name IS NULL, r.name, l.name"""))
+        for l in out:
+            l["label"] = f"{l['room']} · {l['name']}" if l.get("room") else l["name"]
+        return out
 
 
 @app.post("/api/locations")
@@ -576,7 +620,8 @@ def location_add(body: dict = Body(...)):
     if not name:
         raise HTTPException(400, "Navn mangler")
     with tx() as c:
-        return {"id": c.execute("INSERT INTO locations(name,notes) VALUES(?,?)", (name, body.get("notes", ""))).lastrowid}
+        return {"id": c.execute("INSERT INTO locations(name,notes,room_id) VALUES(?,?,?)",
+                                (name, body.get("notes", ""), body.get("room_id") or None)).lastrowid}
 
 
 @app.put("/api/locations/{lid}")
@@ -584,6 +629,8 @@ def location_update(lid: int, body: dict = Body(...)):
     with tx() as c:
         c.execute("UPDATE locations SET name=COALESCE(?,name), notes=COALESCE(?,notes), wled_url=COALESCE(?,wled_url) WHERE id=?",
                   (body.get("name"), body.get("notes"), body.get("wled_url"), lid))
+        if "room_id" in body:
+            c.execute("UPDATE locations SET room_id=? WHERE id=?", (body.get("room_id") or None, lid))
     return {"ok": True}
 
 
@@ -601,8 +648,7 @@ def spool_out(c, s):
     s["code"] = spool_code(s["id"])
     f = one(c, "SELECT id,brand,name,type,color,nominal_g,empty_g,low_g FROM filaments WHERE id=?", s["filament_id"])
     s["filament"] = f
-    loc = one(c, "SELECT name FROM locations WHERE id=?", s["location_id"]) if s.get("location_id") else None
-    s["location"] = loc["name"] if loc else ""
+    s["location"] = loc_label(c, s.get("location_id"))
     s["empty_eff"] = s["empty_g"] if s.get("empty_g") is not None else (f or {}).get("empty_g")
     nom = (f or {}).get("nominal_g") or 0
     s["pct"] = round(100 * (s["remaining_g"] or 0) / nom) if nom else None
@@ -689,8 +735,7 @@ def spool_update(sid: int, body: dict = Body(...)):
         if not s:
             raise HTTPException(404, "Rullen findes ikke")
         if "location_id" in body and (body["location_id"] or None) != s["location_id"]:
-            loc = one(c, "SELECT name FROM locations WHERE id=?", body["location_id"]) if body["location_id"] else None
-            _log(c, sid, "move", None, s["remaining_g"], f"Flyttet til {loc['name'] if loc else '(ingen placering)'}")
+            _log(c, sid, "move", None, s["remaining_g"], f"Flyttet til {loc_label(c, body['location_id']) or '(ingen placering)'}")
         if "dried_at" in body and body["dried_at"] and body["dried_at"] != s["dried_at"]:
             _log(c, sid, "dry", None, s["remaining_g"], "Tørret")
         upd = {}
@@ -1475,7 +1520,7 @@ def label_location(lid: int, request: Request):
     from reportlab.lib.units import mm
     from reportlab.pdfgen import canvas
     with tx() as c:
-        loc = one(c, "SELECT * FROM locations WHERE id=?", lid)
+        loc = one(c, "SELECT l.*, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
         if not loc:
             raise HTTPException(404)
         sp = [spool_out(c, s) for s in c.execute("""SELECT s.* FROM spools s JOIN filaments f ON f.id=s.filament_id
@@ -1490,7 +1535,7 @@ def label_location(lid: int, request: Request):
     t = _fit(cv, loc["name"], "Helvetica-Bold", 26, W - 3 * m - q)
     cv.drawString(m, H - m - 11 * mm, t)
     cv.setFont("Helvetica", 10)
-    cv.drawString(m, H - m - 18 * mm, f"{len(sp)} ruller · {sum(s['remaining_g'] or 0 for s in sp)/1000:.1f} kg")
+    cv.drawString(m, H - m - 18 * mm, (f"{loc['room']} · " if loc.get("room") else "") + f"{len(sp)} ruller · {sum(s['remaining_g'] or 0 for s in sp)/1000:.1f} kg")
     if loc.get("notes"):
         cv.drawString(m, H - m - 24 * mm, _fit(cv, loc["notes"], "Helvetica", 10, W - 3 * m - q))
     y = H - m - q - 8 * mm
@@ -1748,7 +1793,7 @@ def partdb_import(body: dict = Body(...)):
 def export():
     with tx() as c:
         out = {"app": APP_NAME, "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "version": SHA}
-        for t in ("filaments", "images", "links", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs"):
+        for t in ("filaments", "images", "links", "rooms", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs"):
             out[t] = rows(c.execute(f"SELECT * FROM {t}"))
         for p in out["printers"]:
             p.pop("link_secret", None)      # never put printer passwords/keys in a backup file
