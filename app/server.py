@@ -2073,7 +2073,7 @@ def _spool_label_plan(s, f, tape):
             sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
         def wid(fnt, t, sz):
             if fnt == "CODE":
-                return stringWidth(t[0], "Helvetica-Bold", sz) + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
+                return stringWidth(t[0], "Helvetica-Bold", sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
             return stringWidth(t, fnt, sz)
         width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
@@ -2110,12 +2110,17 @@ def _draw_spool_label(cv, s, f, request, tape, length):
         if font != "CODE":
             cv.setFont(font, sz)
         if font == "CODE":
+            # K-number in a frame, so it stands out as the spool's id; the material after it, small and plain
             code, typ = text
+            pad, base = sz * 0.22, y + unit * w * 0.22
+            cw = stringWidth(code, "Helvetica-Bold", sz)
+            cv.setLineWidth(max(0.5, sz * 0.06))
+            cv.roundRect(x, base - sz * 0.2, cw + 2 * pad, sz * 0.95, sz * 0.12, stroke=1, fill=0)
             cv.setFont("Helvetica-Bold", sz)
-            cv.drawString(x, y + unit * w * 0.22, code)
+            cv.drawString(x + pad, base, code)
             if typ:
                 cv.setFont("Helvetica", sz * 0.6)
-                cv.drawString(x + stringWidth(code, "Helvetica-Bold", sz), y + unit * w * 0.22, _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - stringWidth(code, "Helvetica-Bold", sz)))
+                cv.drawString(x + cw + 2 * pad, base, _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - cw - 2 * pad))
             continue
         cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
 
