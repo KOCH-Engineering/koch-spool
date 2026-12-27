@@ -35,9 +35,9 @@
   .hero { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4mm; }
   .hero img.logo { height: 26mm; }
   .tag { display: inline-block; background: var(--soft); color: var(--acc2); border: 1px solid #ffd8a8; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; margin: 0 4px 4px 0; }
-  .spec { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  .spec td { padding: 2.2mm 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  .spec td:first-child { width: 44mm; color: var(--muted); }
+  .spec { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .spec td { padding: 1.5mm 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .spec td:first-child { width: 34mm; color: var(--muted); }
   .muted { color: var(--muted); }
   .small { font-size: 12.5px; }
   a { color: var(--acc2); }
@@ -150,7 +150,7 @@
       <ul class="ticks">
         <li><b>Print results</b>: each finished print is kept with its slicer settings – nozzle, bed, layer height, speed. Rate it 👍/👎, note what went wrong, add a photo.</li>
         <li><b>What worked</b>: for each filament the app shows the settings of your good prints.</li>
-        <li><b>Share with everyone</b> (only when you press 🌍 Share): results go to an open GitHub list, and you see what worked for others with the same filament and printer – medians from at least three people, outliers left out.</li>
+        <li><b>Share with everyone</b> (only when you press 🌍 Share): results go to an open list on GitHub (koch-spool-profiles), and you see what worked for others with the same filament and printer – medians from at least three people, outliers left out.</li>
       </ul>
     </div>
     <div>
@@ -185,10 +185,10 @@
   <div class="kicker">Under the hood</div>
   <h2>Your data stays in your workshop.</h2>
   <div class="bar"></div>
-  <p class="lead" style="margin-bottom:6mm">KOCH Spool Tracker runs on your own little server – a Raspberry Pi 5 is plenty – and updates itself from GitHub. No cloud account, no subscription.</p>
+  <p class="lead" style="margin-bottom:3mm">KOCH Spool Tracker runs on your own little server – a Raspberry Pi 5 is plenty – and updates itself from GitHub. No cloud account, no subscription.</p>
   <table class="spec">
     <tr><td>Runs on</td><td>Docker on a Raspberry Pi, a NAS (Synology, QNAP, Unraid) or a PC – arm64 and amd64. Step-by-step guide: <a href="https://koch-engineering.github.io/koch-spool/docs/install/">koch-engineering.github.io/koch-spool/docs/install</a></td></tr>
-    <tr><td>Updates</td><td>GitHub Actions builds every change; Portainer pulls it automatically. The app shows a banner while a new version is being built and when it is ready.</td></tr>
+    <tr><td>Updates</td><td>Keeps an eye on GitHub by itself: Actions builds every change, Portainer pulls it within minutes. Every page shows a one-line banner – with what changed – while a new version is being built and when it is ready; a reload checks GitHub at once.</td></tr>
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click.</td></tr>
     <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
     <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
@@ -196,12 +196,14 @@
     <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix read anywhere in the picture, a sharp photo of the code, the digits under the bars, and OCR for hand-written K-numbers (runs on the device). A spool can take over another K-number.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
     <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings. Station API for an NFC reader and a scale at the bench; "Find" lights on the shelf through WLED.</td></tr>
-    <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow. Read-only MCP server for AI assistants.</td></tr>
+    <tr><td>Shared results</td><td>Open list on GitHub: <a href="https://github.com/KOCH-Engineering/koch-spool-profiles">github.com/KOCH-Engineering/koch-spool-profiles</a> (CC0). Each shared print is checked by a GitHub Action – limits per day, new accounts reviewed, outliers dropped – and the app reads the medians back.</td></tr>
+    <tr><td>AI (MCP)</td><td>Read-only MCP server with its own key: stock, spools, "is there enough for this print?", what worked, printers, support &amp; partners, trusted people's stock. Works with Claude and other assistants.</td></tr>
+    <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow.</td></tr>
   </table>
-  <div class="callout" style="margin-top:8mm">
+  <div class="callout" style="margin-top:4mm">
     <b>Coming:</b> reading OpenPrintTag NFC tags straight from the printer, and a weighing station with NFC reader.
   </div>
-  <div style="margin-top:12mm;display:flex;gap:8mm;align-items:center">
+  <div style="margin-top:5mm;display:flex;gap:8mm;align-items:center">
     <img src="img/logo.svg" alt="" style="height:16mm">
     <div class="small">
       <b>KOCH Engineering</b> · Henrik J. Koch · Denmark<br>
