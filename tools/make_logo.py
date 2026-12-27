@@ -13,6 +13,9 @@ from fontTools.pens.boundsPen import BoundsPen
 DARK, ORANGE, ORANGE2, WHITE = "#1f2933", "#e8590c", "#a8430a", "#ffffff"
 ARCHIVO = "/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf"
 INTER = "/usr/share/fonts/opentype/inter/Inter-ExtraBold.otf"
+MAIN = os.environ.get("LOGO_FONT", ARCHIVO)
+SPOOL_GAP = float(os.environ.get("LOGO_SPOOL_GAP", "9"))
+SUB = os.environ.get("LOGO_SUBFONT", INTER)
 
 
 class Font:
@@ -62,33 +65,75 @@ def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=2):
     return g
 
 
-def logo(colors=None, bg=None, round_px=0.0):
+def logo(colors=None, bg=None, round_px=0.0, tail=False, printed=False):
     c = {"ink": DARK, "bar": ORANGE, "bartext": WHITE, **(colors or {})}
-    A, I = Font(ARCHIVO), Font(INTER)
+    A, I = Font(MAIN), Font(SUB)
     size = 100
     track = 2.0
     x, base = 0.0, 100.0
     parts, xmin, xmax = [], None, None
+    prev_right, force_left = None, None
     for ch in "KOCH":
         b = A.bounds(ch, size)
+        if force_left is not None:          # letter right after the spool: same gap as before it
+            x = force_left - b[0] + round_px / 2
+            force_left = None
         if ch == "O":
             h = b[3] - b[1]
             R = h * 0.53
-            cx = x + (b[0] + b[2]) / 2
+            cx = prev_right + SPOOL_GAP + R
             cy = base - (b[1] + b[3]) / 2
             parts.append(spool(cx, cy, R, dark=c.get("flange", DARK)))
+            scx, scy = cx, cy
+            if tail:  # the loose end of the filament: leaves the spool at the top and arcs up and out to the right
+                k = R / 38
+                r0 = 32.5 * k
+                sx, sy = cx, cy - r0
+                ex, ey = cx + R * 2.15, cy - R * 1.42
+                tail_top = ey - 3
+                tail_svg = (f'<path d="M{sx:.2f} {sy:.2f} C{cx + R*0.9:.2f} {sy - 1:.2f} {cx + R*1.55:.2f} {cy - R*1.05:.2f} {ex:.2f} {ey:.2f}" '
+                            f'fill="none" stroke="{ORANGE}" stroke-width="{3.2*k:.2f}" stroke-linecap="round"/>')
             lo, hi = cx - R, cx + R
+            force_left = hi + SPOOL_GAP
         else:
             rs = (f' stroke="{c["ink"]}" stroke-width="{round_px:.2f}" stroke-linejoin="round"') if round_px else ""
             parts.append(f'<path d="{A.path(ch, x, base, size)}" fill="{c["ink"]}"{rs}/>')
             lo, hi = x + b[0] - round_px / 2, x + b[2] + round_px / 2
+            x += A.adv(ch, size) + track + round_px / 2
+        prev_right = hi
         xmin = lo if xmin is None else min(xmin, lo)
         xmax = hi if xmax is None else max(xmax, hi)
-        x += A.adv(ch, size) + track + round_px
     cap_top = base - A.bounds("K", size)[3] - round_px / 2
+    if tail:
+        parts.append(tail_svg)
+        cap_top = min(cap_top, tail_top)
     # orange bar with SPOOL spread over the whole width of KOCH
     bar_y, bar_h = base + 16, 34
-    parts.append(f'<rect x="{xmin:.2f}" y="{bar_y:.2f}" width="{xmax-xmin:.2f}" height="{bar_h}" rx="5" fill="{c["bar"]}"/>')
+    extra_r = 0.0
+    if printed:
+        # the bar is 3D printed: stacked layers, the top one still being laid down by the filament from the spool
+        n = 5
+        lh = bar_h / n
+        top_end = xmax - (xmax - xmin) * 0.12
+        line = ORANGE2
+        parts.append(f'<rect x="{xmin:.2f}" y="{bar_y + lh:.2f}" width="{xmax - xmin:.2f}" height="{bar_h - lh:.2f}" rx="{lh/2:.2f}" fill="{c["bar"]}"/>')
+        parts.append(f'<rect x="{xmin:.2f}" y="{bar_y:.2f}" width="{top_end - xmin:.2f}" height="{lh + 1:.2f}" rx="{lh/2:.2f}" fill="{c["bar"]}"/>')
+        for i in range(1, n):
+            y = bar_y + i * lh
+            x1 = top_end - lh / 2 if i == 1 else xmax - lh / 2
+            parts.append(f'<line x1="{xmin + lh/2:.2f}" y1="{y:.2f}" x2="{x1:.2f}" y2="{y:.2f}" stroke="{line}" stroke-width="0.9" opacity="0.55"/>')
+        k = R / 38
+        sx, sy = scx, scy - 32.5 * k
+        ey = bar_y + lh / 2
+        rx = xmax + 15
+        w = lh * 0.8
+        extra_r = 15 + w
+        parts.append(f'<path d="M{sx:.2f} {sy:.2f} C{scx + R*1.2:.2f} {sy - R*0.95:.2f} {rx:.2f} {sy - R*1.0:.2f} {rx:.2f} {scy:.2f} '
+                     f'L{rx:.2f} {ey - 9:.2f} Q{rx:.2f} {ey:.2f} {rx - 9:.2f} {ey:.2f} L{top_end - lh/2:.2f} {ey:.2f}" '
+                     f'fill="none" stroke="{ORANGE}" stroke-width="{w:.2f}" stroke-linecap="round" stroke-linejoin="round"/>')
+        tail_top_p = sy - R * 0.85
+    else:
+        parts.append(f'<rect x="{xmin:.2f}" y="{bar_y:.2f}" width="{xmax-xmin:.2f}" height="{bar_h}" rx="5" fill="{c["bar"]}"/>')
     ts = 25
     word = "SPOOL"
     ws = [I.bounds(ch, ts) for ch in word]
@@ -103,7 +148,9 @@ def logo(colors=None, bg=None, round_px=0.0):
         tx += (w[2] - w[0]) + step
     top = min(cap_top, base - A.bounds("O", size)[3] - (R - (A.bounds("O", size)[3] - A.bounds("O", size)[1]) / 2))
     m = 8
-    vb = (xmin - m, top - m, (xmax - xmin) + 2 * m, (bar_y + bar_h) - top + 2 * m)
+    if printed:
+        top = min(top, tail_top_p)
+    vb = (xmin - m, top - m, (xmax - xmin) + 2 * m + extra_r, (bar_y + bar_h) - top + 2 * m)
     bgr = f'<rect x="{vb[0]:.2f}" y="{vb[1]:.2f}" width="{vb[2]:.2f}" height="{vb[3]:.2f}" fill="{bg}"/>' if bg else ""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb[0]:.2f} {vb[1]:.2f} {vb[2]:.2f} {vb[3]:.2f}" '
             f'role="img" aria-label="KOCH Spool"><title>KOCH Spool</title>{bgr}{"".join(parts)}</svg>\n')
@@ -120,6 +167,10 @@ if __name__ == "__main__":
     open(os.path.join(out, "logo.svg"), "w").write(logo())
     open(os.path.join(out, "logo-dark.svg"), "w").write(logo({"ink": WHITE, "flange": "#3a4754"}, bg=DARK))
     open(os.path.join(out, "icon.svg"), "w").write(icon())
+    if os.environ.get("LOGO_PRINTED"):
+        open(os.path.join(out, "logo.svg"), "w").write(logo(printed=True))
+    if os.environ.get("LOGO_TAIL"):
+        open(os.path.join(out, "logo.svg"), "w").write(logo(tail=True, round_px=float(os.environ.get("LOGO_BOLD", "0"))))
     if len(sys.argv) > 2:
         open(os.path.join(out, "logo-round.svg"), "w").write(logo(round_px=float(sys.argv[2])))
     print("ok")
