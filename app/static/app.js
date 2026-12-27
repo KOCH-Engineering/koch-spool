@@ -763,9 +763,22 @@ route("settings", async () => {
 });
 
 // ------------------------------------------------------------------ start
+function footer() {
+  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar – kommer inden for 5 min</b>` : VERSION.building ? " · ⏳ ny version bygges" : VERSION.checked ? " · ✓ nyeste" : ""}`;
+}
 async function boot() {
   try { VERSION = await api("/api/version"); } catch { VERSION = {}; }
-  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar</b>` : VERSION.checked ? " · ✓ nyeste" : ""}`;
+  footer();
   render();
+  // keep an eye on new versions while the page is open; reload by itself once the new version is running
+  setInterval(async () => {
+    try {
+      const v = await api("/api/version");
+      if (VERSION.sha && v.sha && v.sha !== VERSION.sha && !document.querySelector("dialog[open]") && !location.hash.startsWith("#/scan")) { location.reload(); return; }
+      const changed = v.update !== VERSION.update || v.building !== VERSION.building;
+      VERSION = v; footer();
+      if (changed && !location.hash.startsWith("#/scan")) render();
+    } catch {}
+  }, 60000);
 }
 boot();

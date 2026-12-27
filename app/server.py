@@ -185,12 +185,19 @@ def health():
 
 
 # ------------------------------------------------------------------ version / update check (as OnCue)
-_latest = {"t": 0, "sha": "", "ok": 0}
+_latest = {"t": 0, "sha": "", "ok": 0, "building": False}
 
 
 def latest_built():
-    if time.time() - _latest["t"] > (120 if _latest["ok"] else 20):
+    if time.time() - _latest["t"] > (90 if _latest["ok"] else 20):
         _latest["t"] = time.time()
+        try:  # is GitHub Actions building a new version right now?
+            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/actions/runs?per_page=5",
+                                         headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME})
+            runs = json.loads(urllib.request.urlopen(req, timeout=6).read()).get("workflow_runs", [])
+            _latest["building"] = any(r.get("status") in ("queued", "in_progress", "waiting", "pending") for r in runs)
+        except Exception:  # noqa: BLE001
+            pass
         for u in (f"https://api.github.com/repos/{APP_REPO}/contents/docker-compose.yml?ref=main",
                   f"https://raw.githubusercontent.com/{APP_REPO}/main/docker-compose.yml"):
             try:
@@ -213,7 +220,7 @@ def version():
     upd = bool(new) and not new.startswith(SHA[:7])
     cat = catalog()
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
-            "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "",
+            "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest.get("building")) and SHA != "dev",
             "checked": bool(new), "repo": APP_REPO, "locked": bool(ACCESS_CODE),
             "catalog": {"count": cat["count"], "built": cat["built"]}}
 
