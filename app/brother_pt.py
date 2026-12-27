@@ -65,7 +65,7 @@ def status(host):
 def web_status(host):
     """Read tape width and state from the printer's web page (Status: Device Status / Media Type)."""
     import re, html, urllib.request
-    for path in ("/general/status.html", "/"):
+    for path in ("/home/status.html", "/general/status.html", "/"):
         try:
             with urllib.request.urlopen(f"http://{host}{path}", timeout=5) as r:
                 page = r.read(300000).decode("utf-8", "replace")
