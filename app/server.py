@@ -942,7 +942,13 @@ def poll_printer(p):
             except Exception:  # noqa: BLE001
                 pass
     except Exception as e:  # noqa: BLE001
-        st["error"] = str(e)[:200]
+        msg = str(e)
+        if "401" in msg or "403" in msg:
+            st["error"] = "Forkert API-nøgle eller adgangskode"
+        elif "refused" in msg or "timed out" in msg or "No route" in msg or "unreachable" in msg:
+            st["error"] = "Printeren svarer ikke – er den slukket, eller er adressen forkert?"
+        else:
+            st["error"] = msg[:200]
     prev = _status.get(p["id"]) or {}
     if prev.get("state") == "PRINTING" and st.get("state") in ("FINISHED", "IDLE", "READY", "STOPPED"):
         _finished[p["id"]] = {"name": prev.get("file") or "Print", "ts": now(), "grams": prev.get("grams"),
