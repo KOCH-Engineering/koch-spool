@@ -110,3 +110,37 @@ def test_pages_load(srv):
     s, c = srv
     for u in ("/", "/api/version", "/api/stock", "/api/log", "/api/shops", "/api/catalog?q=prusament"):
         assert c.get(u).status_code == 200, u
+
+
+def test_get_waits_on_429(srv, monkeypatch):
+    s, _ = srv
+    import io, urllib.error
+    calls = {"n": 0}
+    class R(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    def fake_open(req, timeout=20):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"}, None)
+        return R(b'{"ok": 1}')
+    slept = []
+    monkeypatch.setattr(s.urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr(s.time, "sleep", lambda x: slept.append(x))
+    assert s._get("https://shop.test/x") == '{"ok": 1}' and slept == [7, 7]
+    calls["n"] = -10
+    with pytest.raises(s.TooBusy):
+        s._get("https://shop.test/x")
+
+
+def test_shop_busy_keeps_list(srv, monkeypatch):
+    s, c = srv
+    def fake_get(u, accept="application/json", timeout=20):
+        if "products.json" in u:
+            return json.dumps({"products": [PBT, SUP] if "page=1" in u else []})
+        raise s.TooBusy("busy")
+    monkeypatch.setattr(s, "_get", fake_get)
+    monkeypatch.setattr(s.time, "sleep", lambda x: None)
+    r = s.shops_refresh()
+    assert r["count"] == 2                                                   # the list is kept even when the product pages are refused
+    assert c.get("/api/catalog?q=3dsupreme").json()["total"] == 1

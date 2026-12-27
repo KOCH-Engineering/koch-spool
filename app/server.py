@@ -4,7 +4,7 @@ FastAPI + SQLite. Keeps filaments (products), spools (physical rolls), storage l
 printers and print jobs (multi-filament), with images, product/buy links, compatibility
 checks, label PDFs and an API for the NFC/scale station.
 """
-import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse
+import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
@@ -657,10 +657,25 @@ def _shops_save(d):
     _cat = None
 
 
+class TooBusy(Exception):
+    """The shop keeps answering 429 – stop for now and carry on next time."""
+
+
 def _get(u, accept="application/json", timeout=20):
+    """Fetch a page politely: on 429/503 wait as long as the shop asks (Retry-After), up to 4 tries."""
     req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 KOCH-Spool-Tracker", "Accept": accept})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(4_000_000).decode("utf-8", "replace")
+    for n in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read(4_000_000).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 503):
+                raise
+            ra = e.headers.get("Retry-After") if e.headers else None
+            wait = min(120, max(5, int(ra) if ra and ra.isdigit() else 10 * (n + 1) ** 2))
+            applog("shops", f"{urllib.parse.urlparse(u).netloc} beder om en pause (HTTP {e.code}) – venter {wait} s", "debug")
+            time.sleep(wait)
+    raise TooBusy(f"{urllib.parse.urlparse(u).netloc} svarer stadig HTTP 429 (for mange forespørgsler) – prøver igen ved næste læsning")
 
 
 def _ld_products(html):
@@ -727,7 +742,9 @@ def shop_crawl(base, max_pages=300):
             if not ps:
                 break
             found += [m for m in (shop_product(p, base) for p in ps) if m]
-            time.sleep(0.5)
+            time.sleep(1.5)
+    except TooBusy as e:
+        return found, str(e)
     except Exception as e:  # noqa: BLE001 – not Shopify: crawl the pages instead
         applog("shops", f"{base}: ikke en Shopify-produktliste ({e.__class__.__name__}) – læser produktsiderne i stedet", "debug")
         found = []
@@ -775,7 +792,7 @@ def _shops_refresh(only=None):
         urls = [u for u in urls if u == only.rstrip("/")]
     for base in urls:
         found, err = shop_crawl(base)
-        new, tries = 0, 0
+        new, tries, busy = 0, 0, False
         for m in found:
             old = d["materials"].get(m["slug"])
             if not old:
@@ -785,8 +802,14 @@ def _shops_refresh(only=None):
                 if old["packages"] and old["packages"][0].get("gtin") and not m["packages"][0].get("gtin"):
                     m["packages"][0]["gtin"] = old["packages"][0]["gtin"]
             # learn the EAN once per product from its page (schema.org gtin), a few hundred per read
-            if not m.get("gtin_tried") and not m["packages"][0].get("gtin") and tries < 400:
-                tries += 1; m["gtin_tried"] = True
+            m["seen"] = time.strftime("%Y-%m-%d")
+            d["materials"][m["slug"]] = m
+        _shops_save(d)                               # the list is in the catalogue at once; the EANs follow below
+        for m in found:
+            if busy:
+                break
+            if not m.get("gtin_tried") and not m["packages"][0].get("gtin") and tries < 150:
+                tries += 1
                 try:
                     for x in _ld_products(_get(m["packages"][0]["url"], "text/html", 12)):
                         g = next((str(x.get(k)) for k in ("gtin13", "gtin", "gtin12", "ean") if x.get(k)), "")
@@ -796,11 +819,15 @@ def _shops_refresh(only=None):
                         if re.fullmatch(r"\d{8,14}", g):
                             m["packages"][0]["gtin"] = g.zfill(13) if len(g) == 12 else g
                             break
+                    m["gtin_tried"] = True
+                except TooBusy as e:
+                    busy = True; err = err or str(e)
                 except Exception:  # noqa: BLE001
-                    pass
-                time.sleep(0.4)
-            m["seen"] = time.strftime("%Y-%m-%d")
-            d["materials"][m["slug"]] = m
+                    m["gtin_tried"] = True
+                if tries % 25 == 0:
+                    _shops_save(d)
+                time.sleep(1.2)
+        for m in found:
             b = (m.get("brand") or "").strip().lower()
             if b:                                     # remember where each brand was found – the place to look next time
                 d.setdefault("brands", {}).setdefault(b, [])
