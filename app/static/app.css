@@ -113,3 +113,4 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .labelcard{grid-column:span 2}.labelcard .lprev{max-width:420px}@media(max-width:700px){.labelcard{grid-column:auto}}
 .sysline{display:inline-flex;align-items:center;gap:.4rem;flex-wrap:wrap;margin:.9rem 0 0;font-size:.85rem;color:var(--muted);text-decoration:none}.sysline:hover{color:var(--ink);text-decoration:none}.sysline .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.sysline .dot.bad{background:var(--err)}.sysline b{color:var(--err)}
 .updbar{max-width:1180px;margin:.6rem auto 0;padding:.45rem .8rem;border-radius:10px;font-size:.88rem;border:1px solid}.updbar.building{background:#e7f5ff;border-color:#a5d8ff;color:#1864ab}.updbar.ready{background:#fff3e0;border-color:#ffc078;color:#a84300}@media(max-width:1212px){.updbar{margin:.6rem 1rem 0}}
+.card.hl{border-color:var(--acc);box-shadow:0 0 0 2px #ffd8a8}

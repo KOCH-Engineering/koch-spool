@@ -261,7 +261,8 @@ route("filament", async ([id]) => {
   app.innerHTML = `<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
-    <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${esc(f.type || "?")}</span>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type || "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    ${matLine(f.type, f.name)}
     <div class="grid">
       <div class="card"><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? ` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
       <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(f.nozzle_min, f.nozzle_max)}</dd><dt>Plade</dt><dd>${range(f.bed_min, f.bed_max)}</dd>
@@ -355,7 +356,7 @@ route("spool", async ([id]) => {
   const [s] = await Promise.all([api(`/api/spools/${id}`), locs()]);
   const f = s.filament;
   app.innerHTML = `<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
-  <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><span class="pill acc">${esc(f.type)}</span></div>
+  <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type)}</a></div>
   <div class="grid">
     <div class="card"><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + " % af " + gr(f.nominal_g) : ""}${s.gross_g ? ` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div>
       <div class="row" style="margin-top:.6rem"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret</button></div></div>
@@ -1090,6 +1091,29 @@ route("ocr", async () => {
   };
 });
 
+// ------------------------------------------------------------------ materials and abbreviations explained
+function bestMaterial(type, name) {
+  // the name can be more precise than the type ("PC" + name "PC Blend Light Grey" -> PC Blend)
+  const a = window.materialInfo && materialInfo(type), b = name && window.materialInfo && materialInfo(name);
+  if (b && b.main && (!a || !a.main || (b.main.k.length > a.main.k.length && b.main.k.toUpperCase().startsWith(a.main.k.toUpperCase().split(" ")[0])))) return { main: b.main, fibre: (a && a.fibre) || b.fibre };
+  return a;
+}
+function matLine(type, name) {
+  const i = bestMaterial(type, name);
+  if (!i) return "";
+  const m = i.main;
+  return `<div class="card small" style="margin:-.3rem 0 .9rem;padding:.6rem .8rem;background:#fafbfc">${m ? `<b>${esc(m.k)}</b> – ${esc(m.n)}: ${esc(m.t)}` : ""}${i.fibre ? `${m ? "<br>" : ""}<b>${esc(i.fibre.k)}</b>: ${esc(i.fibre.t)}` : ""} <a href="#/glossary">Ordliste →</a></div>`;
+}
+route("glossary", async (_, q) => {
+  const want = (q.m || "").toUpperCase();
+  const i = want && window.materialInfo ? materialInfo(want) : null;
+  const mark = (m) => i && (i.main === m || i.fibre === m);
+  app.innerHTML = `<h1>Ordliste</h1><p class="muted small">Materialer og forkortelser, kort forklaret. Temperaturer er typiske – det, der står på din rulle, gælder.</p>
+    <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:.25rem">${esc(m.t)}</div>${m.x ? `<div class="small muted" style="margin-top:.25rem">${esc(m.x)}</div>` : ""}</div>`).join("")}</div>
+    <h2>Forkortelser og ord</h2><div class="card"><dl class="kv">${ABBREVIATIONS.map((a) => `<dt><b>${esc(a.k)}</b></dt><dd>${esc(a.t)}</dd>`).join("")}</dl></div>`;
+  const h = $(".card.hl"); if (h) h.scrollIntoView({ block: "center" });
+});
+
 // ------------------------------------------------------------------ start
 // banner at the top of every page while a new version is on its way
 function updBanner() {
@@ -1107,7 +1131,7 @@ function updBanner() {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? "Denne version: " + VERSION.msg : "") + ((VERSION.coming || []).length ? "\n\nPå vej:\n" + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
+  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · <a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? "Denne version: " + VERSION.msg : "") + ((VERSION.coming || []).length ? "\n\nPå vej:\n" + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
