@@ -964,25 +964,28 @@ async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms
 route("locations", async () => {
   const [ls, rs, as] = await Promise.all([locs(true), rooms(true), api("/api/areas")]);
   const tp = () => lsGet("tape") || 24;
-  const card = (l) => L`<div class="card loccard"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
-    <a class="btn sm lbtn" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="Print label til kassen/hylden (${tp()} mm tape)">🏷️</a></div>`;
-  const lbls = (list) => list.length ? L`<a class="btn sm" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="Labels til alle ${list.length}">🏷️ ${list.length}</a>` : "";
-  // room → areas (Gulv, Reol 1 …) → places
-  const roomBlock = (r) => {
+  const n = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
+  const lbl = (list, title) => list.length ? `<a class="ib" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="${esc(title)}">🏷️<small>${list.length}</small></a>` : "";
+  // one place = one compact row
+  const row = (l) => `<div class="lrow"><a href="#/location/${l.id}" class="grow"><b>${esc(l.name)}</b>${l.notes ? ` <span class="muted small">· ${esc(l.notes)}</span>` : ""}</a>
+    <span class="muted small nowrap">${l.spools ? `${n(l.spools)} · ${gr(l.grams)}` : L("tom")}</span>
+    <a class="ib" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="${esc(L`Print label (${tp()} mm tape)`)}">🏷️</a></div>`;
+  const roomCard = (r) => {
     const rl = ls.filter((l) => l.room_id === r.id), ra = as.filter((a) => a.room_id === r.id);
     const free = rl.filter((l) => !l.area_id || !ra.some((a) => a.id === l.area_id));
-    return L`<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}${r.notes ? " · " + esc(r.notes) : ""}</span></h2>
-      <div class="row">${lbls(rl)}<button class="sm" data-addarea="${r.id}">+ Område</button><button class="sm" data-addloc="${r.id}">+ Placering</button><button class="sm" data-er="${r.id}">Ret rum</button></div></div>
+    return `<div class="card room"><div class="rhead"><div class="grow"><h2>${esc(r.name)}</h2><span class="muted small">${r.spools ? `${n(r.spools)} · ${gr(r.grams)}` : L("tom")}${r.notes ? " · " + esc(r.notes) : ""}</span></div>
+      <div class="ibs">${lbl(rl, L`Labels til alle ${rl.length} i ${r.name}`)}<button class="ib" data-addarea="${r.id}" title="${esc(L("Nyt område i rummet, fx Gulv eller Reol 2"))}">${L("+ Område")}</button><button class="ib" data-addloc="${r.id}" title="${esc(L("Ny placering i rummet"))}">${L("+ Placering")}</button><button class="ib" data-er="${r.id}" title="${esc(L("Ret rum"))}">✎</button></div></div>
+      ${free.map(row).join("")}
       ${ra.map((a) => { const al = rl.filter((l) => l.area_id === a.id);
-        return L`<div class="area"><div class="row sp"><h3 style="margin:0">${esc(a.name)} <span class="muted small" style="font-weight:400">${a.spools} ruller · ${gr(a.grams)}${a.notes ? " · " + esc(a.notes) : ""}</span></h3>
-          <div class="row">${lbls(al)}<button class="sm" data-addloc="${r.id}" data-area="${a.id}">+ Placering</button><button class="sm" data-ea="${a.id}">Ret</button></div></div>
-          <div class="grid" style="margin-top:.4rem">${al.map(card).join("") || L`<div class="small muted">Ingen placeringer i ${esc(a.name)} endnu.</div>`}</div></div>`; }).join("")}
-      ${free.length ? `<div class="grid" style="margin-top:.6rem">${free.map(card).join("")}</div>` : !ra.length ? L`<div class="small muted" style="margin-top:.4rem">Ingen placeringer i ${esc(r.name)} endnu.</div>` : ""}`;
+        return `<div class="ahead"><span class="grow"><b>${esc(a.name)}</b> <span class="muted small">${a.spools ? n(a.spools) + " · " + gr(a.grams) : ""}${a.notes ? (a.spools ? " · " : "") + esc(a.notes) : ""}</span></span>
+          <span class="ibs">${lbl(al, L`Labels til alle ${al.length} i ${a.name}`)}<button class="ib" data-addloc="${r.id}" data-area="${a.id}" title="${esc(L`Ny placering i ${a.name}`)}">＋</button><button class="ib" data-ea="${a.id}" title="${esc(L("Ret område"))}">✎</button></span></div>
+          <div class="aplaces">${al.map(row).join("") || `<div class="muted small lrow">${L("Ingen placeringer endnu.")}</div>`}</div>`; }).join("")}
+      ${!rl.length && !ra.length ? `<div class="muted small lrow">${L("Ingen placeringer endnu.")}</div>` : ""}</div>`;
   };
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
-  app.innerHTML = L`<div class="row sp"><h1>Placeringer</h1><div class="row"><select id="locTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select><span class="small muted">mm</span><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
-  ${rs.map(roomBlock).join("")}
-  ${loose.length ? `<h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2><div class="grid">${loose.map(card).join("")}</div>` : ""}
+  app.innerHTML = L`<div class="row sp"><h1>Placeringer</h1><div class="row"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="locTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  <div class="rooms">${rs.map(roomCard).join("")}
+  ${loose.length ? `<div class="card room"><div class="rhead"><div class="grow"><h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2></div></div>${loose.map(row).join("")}</div>` : ""}</div>
   ${!ls.length && !rs.length ? L`<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), giv det områder (fx Gulv, Reol 1, Reol 2), og læg placeringer i dem (fx "Hylde 2" eller "Under skrivebordet").</div>` : ""}`;
   $("#addLoc").onclick = () => editLoc(null);
   $("#locTape").onchange = (e) => { lsSet("tape", e.target.value); render(); };
@@ -993,23 +996,6 @@ route("locations", async () => {
   $$("[data-addarea]").forEach((b) => (b.onclick = () => editArea({ room_id: +b.dataset.addarea })));
   $$("[data-ea]").forEach((b) => (b.onclick = () => editArea(as.find((a) => a.id === +b.dataset.ea))));
   $$("[data-er]").forEach((b) => (b.onclick = () => editRoom(rs.find((r) => r.id === +b.dataset.er))));
-});
-const LOG_AREA = { partdb: "Part-DB", shops: L("Butikker"), barcode: L("Stregkoder"), printer: L("Printere"), labels: "Labels", community: L("Fællesskabet"), update: L("Opdateringer") };
-route("log", async (_, q) => {
-  const area = q.area || "", lvl = q.level || "info", qq = q.q || "";
-  const r = await api(`/api/log?area=${encodeURIComponent(area)}&level=${lvl}&q=${encodeURIComponent(qq)}`);
-  const ic = { debug: "·", info: "ℹ️", warn: "⚠️", error: "❌" };
-  const go2 = (o) => go(`#/log?${new URLSearchParams({ area, level: lvl, q: qq, ...o })}`);
-  app.innerHTML = L`<div class="row sp"><h1>Log</h1><div class="row"><a class="btn sm" href="/api/log.txt">⬇️ Hent som tekst</a><button class="sm del" id="logClr">Ryd</button></div></div>
-    <div class="row" style="margin-bottom:.5rem;gap:.35rem"><a class="chip ${!area ? "on" : ""}" href="#" data-la="">Alle</a>${r.areas.map((a) => `<a class="chip ${a === area ? "on" : ""}" href="#" data-la="${esc(a)}">${esc(LOG_AREA[a] || a)}</a>`).join("")}
-      <select id="logLv" style="width:auto"><option value="debug" ${lvl === "debug" ? "selected" : ""}>${L("Alt (også detaljer)")}</option><option value="info" ${lvl === "info" ? "selected" : ""}>${L("Normal")}</option><option value="warn" ${lvl === "warn" ? "selected" : ""}>${L("Kun advarsler og fejl")}</option></select>
-      <input id="logQ" placeholder="${L("Søg i loggen")}" value="${esc(qq)}" style="flex:1;min-width:10rem"></div>
-    <div class="card" style="padding:.3rem .6rem">${r.items.map((e) => `<div class="logl ${e.level}"><span class="muted">${esc(new Date(e.t * 1000).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }))}</span> <span class="pill">${esc(LOG_AREA[e.area] || e.area)}</span> ${ic[e.level] || ""} ${esc(LS(e.msg))}${e.data ? `<div class="small muted">${Object.entries(e.data).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(" · ")}</div>` : ""}</div>`).join("") || L`<div class="muted small" style="padding:.4rem 0">Intet i loggen endnu.</div>`}</div>
-    <p class="small muted">${L`Viser ${r.items.length} af ${r.total} linjer. Gemmes i /data/app.log.`}</p>`;
-  $$("[data-la]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); go2({ area: a.dataset.la }); }));
-  $("#logLv").onchange = (e) => go2({ level: e.target.value });
-  let h; $("#logQ").oninput = (e) => { clearTimeout(h); h = setTimeout(() => go2({ q: e.target.value }), 400); };
-  $("#logClr").onclick = async () => { if (await confirmDlg(L("Ryd hele loggen?"))) { await run(() => del("/api/log")); render(); } };
 });
 function editArea(a) {
   a = a || {};

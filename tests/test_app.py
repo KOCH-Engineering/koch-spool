@@ -166,3 +166,14 @@ def test_shop_busy_keeps_list(srv, monkeypatch):
     r = s.shops_refresh()
     assert r["count"] == 2                                                   # the list is kept even when the product pages are refused
     assert c.get("/api/catalog?q=3dsupreme").json()["total"] == 1
+
+
+def test_mcp_browser_page(srv):
+    s, c = srv
+    key = c.put("/api/mcp", json={"on": True}).json()["url"].rsplit("/", 1)[-1]
+    r = c.get(f"/mcp/{key}", headers={"accept": "text/html"})
+    assert r.status_code == 200 and "MCP" in r.text                          # a browser gets a page that says what it is
+    assert c.get(f"/mcp/{key}", headers={"accept": "text/event-stream"}).status_code == 405
+    assert c.get("/mcp/wrong", headers={"accept": "text/html"}).status_code == 401
+    r = c.post(f"/mcp/{key}", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).json()
+    assert any(t["name"] == "enough_filament" for t in r["result"]["tools"])

@@ -1089,4 +1089,12 @@ window.I18N_EN = {
   "~{} beder om en pause (HTTP {}) – venter {} s": "{} asks for a pause (HTTP {}) – waiting {} s",
   "~{} svarer stadig HTTP 429 (for mange forespørgsler) – prøver igen ved næste læsning": "{} still answers HTTP 429 (too many requests) – will try again at the next read",
   "~Spurgte Part-DB ({}): {} → {} parter{}": "Asked Part-DB ({}): {} → {} parts{}",
+  "Print label ({} mm tape)": "Print label ({} mm tape)",
+  "Labels til alle {} i {}": "Labels for all {} in {}",
+  "Nyt område i rummet, fx Gulv eller Reol 2": "New area in the room, e.g. Floor or Rack 2",
+  "Ny placering i rummet": "New location in the room",
+  "Ny placering i {}": "New location in {}",
+  "Ingen placeringer endnu.": "No locations yet.",
+  "Tapen i labelprinteren": "The tape in the label printer",
+  "Tape": "Tape",
 };

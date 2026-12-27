@@ -4371,6 +4371,17 @@ async def _mcp(request: Request, key: str):
         time.sleep(0.5)
         return JSONResponse({"error": "MCP is off or the key is wrong"}, status_code=401)
     if request.method == "GET":                      # no server-to-client stream
+        if "text/html" in (request.headers.get("accept") or ""):     # opened in a browser: say what the address is for
+            da = ui_lang() == "da"
+            html = f"""<!DOCTYPE html><html lang="{'da' if da else 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOCH Spool – MCP</title><body style="font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 1rem;color:#1f2933">
+<h1 style="font-size:1.4rem">✅ {'MCP-adressen virker' if da else 'The MCP address works'}</h1>
+<p>{'Den er lavet til din AI – ikke til browseren. Sådan bruger du den:' if da else 'It is made for your AI – not the browser. How to use it:'}</p>
+<ol><li>{'I Claude: <b>Indstillinger → Connectors → Tilføj custom connector</b>.' if da else 'In Claude: <b>Settings → Connectors → Add custom connector</b>.'}</li>
+<li>{'Navn: <b>KOCH Spool</b>. URL: denne adresse (kopiér den fra adresselinjen eller fra appen under Indstillinger → AI (MCP)).' if da else 'Name: <b>KOCH Spool</b>. URL: this address (copy it from the address bar or from the app under Settings → AI (MCP)).'}</li>
+<li>{'Spørg fx: <i>"Har jeg nok sort PETG til et print på 300 g?"</i>' if da else 'Ask e.g.: <i>"Do I have enough black PETG for a 300 g print?"</i>'}</li></ol>
+<p style="color:#5d6874;font-size:.9rem">{'Adressen er en nøgle – del den ikke. Er den blevet vist for andre, så tryk <b>Ny adresse</b> i appen; så holder den gamle op med at virke med det samme. Kun læsning – AI’en kan ikke ændre noget.' if da else 'The address is a key – don’t share it. If others have seen it, press <b>New address</b> in the app; the old one stops working at once. Read only – the AI can’t change anything.'}</p></body></html>"""
+            return Response(html, media_type="text/html; charset=utf-8")
         return Response(status_code=405, headers={"Allow": "POST"})
     if request.method == "DELETE":
         return Response(status_code=204)
