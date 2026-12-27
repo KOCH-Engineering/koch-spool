@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS job_lines(
 CREATE TABLE IF NOT EXISTS pairs(
   id INTEGER PRIMARY KEY, type_a TEXT NOT NULL, type_b TEXT NOT NULL, relation TEXT NOT NULL, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS mounted(printer_id INTEGER NOT NULL, tool INTEGER NOT NULL DEFAULT 1, spool_id INTEGER NOT NULL, since TEXT,
+  PRIMARY KEY(printer_id, tool));
 CREATE TABLE IF NOT EXISTS ocr_samples(id INTEGER PRIMARY KEY, ch TEXT NOT NULL, vec TEXT NOT NULL, created TEXT);
 CREATE TABLE IF NOT EXISTS ocr_reads(id INTEGER PRIMARY KEY, read TEXT, answer TEXT, ok INTEGER, created TEXT);
 CREATE TABLE IF NOT EXISTS rooms(id INTEGER PRIMARY KEY, name TEXT NOT NULL, notes TEXT DEFAULT '');
@@ -345,6 +347,31 @@ def system_status():
 def next_code():
     with tx() as c:
         return {"code": spool_code(next_spool_id(c))}
+
+
+@app.get("/api/printers/{pid}/mounted")
+def mounted_get(pid: int):
+    with tx() as c:
+        return [dict(tool=r["tool"], since=r["since"], spool=spool_out(c, one(c, "SELECT * FROM spools WHERE id=?", r["spool_id"])))
+                for r in c.execute("SELECT * FROM mounted WHERE printer_id=? ORDER BY tool", (pid,)) if one(c, "SELECT id FROM spools WHERE id=?", r["spool_id"])]
+
+
+@app.put("/api/printers/{pid}/mounted")
+def mounted_set(pid: int, body: dict = Body(...)):
+    """{"tool": 1, "spool_id": 7} puts a spool in the printer (tool 1–8); spool_id null takes it out."""
+    tool = int(body.get("tool") or 1)
+    with tx() as c:
+        if not one(c, "SELECT id FROM printers WHERE id=?", pid):
+            raise HTTPException(404, "Printeren findes ikke")
+        c.execute("DELETE FROM mounted WHERE printer_id=? AND tool=?", (pid, tool))
+        sid = body.get("spool_id")
+        if sid:
+            sid = int(sid)
+            c.execute("DELETE FROM mounted WHERE spool_id=?", (sid,))        # a spool can only sit one place
+            c.execute("INSERT INTO mounted(printer_id,tool,spool_id,since) VALUES(?,?,?,?)", (pid, tool, sid, now()))
+            pn = one(c, "SELECT name FROM printers WHERE id=?", pid)["name"]
+            _log(c, sid, "move", None, None, f"Sat i {pn}" + (f", værktøj {tool}" if tool > 1 else ""))
+    return mounted_get(pid)
 
 
 @app.get("/api/system")
@@ -1472,6 +1499,42 @@ def _grams_from_meta(meta):
     return None
 
 
+def _find_tag(obj, path=""):
+    """Anything in a PrusaLink reply that looks like spool/NFC data (keys with nfc, tag, spool, uid, remaining)."""
+    out = {}
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            kp = f"{path}.{k}" if path else k
+            if isinstance(v, (dict, list)):
+                out.update(_find_tag(v, kp))
+            elif re.search(r"nfc|tag|spool|uid|remaining|openprint|weight", k, re.I) and v not in (None, ""):
+                out[kp] = v
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj[:16]):
+            out.update(_find_tag(v, f"{path}[{i}]"))
+    return out
+
+
+def _auto_deduct(p, fin, prev):
+    """A print ended: take the filament it used off the spools mounted in the printer – no button to press.
+    A stopped print only used part of it: scale by how far it got."""
+    grams = fin.get("grams") or []
+    if not grams:
+        return None
+    share = 1.0
+    if fin.get("stopped"):
+        share = max(0.0, min(1.0, float(prev.get("progress") or 0) / 100))
+    with tx() as c:
+        m = {r["tool"]: r["spool_id"] for r in c.execute("SELECT tool, spool_id FROM mounted WHERE printer_id=?", (p["id"],))}
+    lines = [{"tool": i + 1, "spool_id": m.get(i + 1), "grams": round(g * share, 1)} for i, g in enumerate(grams) if g]
+    lines = [l for l in lines if l["spool_id"] and l["grams"]]
+    if not lines:
+        return None
+    r = job_add({"name": fin.get("name") or "Print", "printer_id": p["id"], "status": "done", "lines": lines,
+                 "notes": "Trukket automatisk, da printet sluttede" + (f" (stoppet ved {prev.get('progress')} %)" if fin.get("stopped") else "")})
+    return r["id"]
+
+
 def poll_printer(p):
     st = {"id": p["id"], "name": p["name"], "ts": now(), "ok": False}
     try:
@@ -1483,6 +1546,10 @@ def poll_printer(p):
                   temp_bed=pr.get("temp_bed"), target_bed=pr.get("target_bed"),
                   temp_chamber=pr.get("temp_chamber", _find(pr, "chamber")),
                   progress=jb.get("progress"), time_remaining=jb.get("time_remaining"), time_printing=jb.get("time_printing"))
+        # spool data the printer reports (OpenPrintTag reader): look for a tag id / remaining amount anywhere in the status
+        tag = _find_tag(s)
+        if tag:
+            st["tag"] = tag
         if jb.get("id"):
             try:
                 j = _link_get(p, "/api/v1/job")
@@ -1503,6 +1570,12 @@ def poll_printer(p):
     if prev.get("state") == "PRINTING" and st.get("state") in ("FINISHED", "IDLE", "READY", "STOPPED"):
         _finished[p["id"]] = {"name": prev.get("file") or "Print", "ts": now(), "grams": prev.get("grams"),
                               "stopped": st.get("state") == "STOPPED"}
+        try:
+            jid = _auto_deduct(p, _finished[p["id"]], prev)
+            if jid:
+                _finished[p["id"]]["job_id"] = jid      # already taken off the mounted spools
+        except Exception as e:  # noqa: BLE001
+            print("auto deduct failed:", p["name"], e, flush=True)
         _save_finished()
     if st.get("state") == "PRINTING" and _finished.pop(p["id"], None):
         _save_finished()
@@ -1545,6 +1618,11 @@ def printers_status():
         st.update(model=p["model"], tools=p["tools"], linked=bool(p["link_url"]))
         if p["id"] in _finished:
             st["finished"] = _finished[p["id"]]
+        with tx() as c:
+            st["mounted"] = [{"tool": r["tool"], "id": r["spool_id"], "code": spool_code(r["spool_id"]), "name": f"{r['brand']} {r['name']}".strip(),
+                              "color": r["color"], "remaining_g": r["remaining_g"]}
+                             for r in c.execute("""SELECT m.tool, m.spool_id, f.brand, f.name, f.color, s.remaining_g FROM mounted m
+                                 JOIN spools s ON s.id=m.spool_id JOIN filaments f ON f.id=s.filament_id WHERE m.printer_id=? ORDER BY m.tool""", (p["id"],))]
         out.append(st)
     return out
 
