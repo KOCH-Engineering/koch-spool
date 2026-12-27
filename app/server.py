@@ -633,7 +633,7 @@ def _shops_save(d):
 
 
 def _get(u, accept="application/json", timeout=20):
-    req = urllib.request.Request(u, headers={"User-Agent": "KOCH-Spool-Tracker (+https://github.com/KOCH-Engineering/koch-spool)", "Accept": accept})
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 KOCH-Spool-Tracker", "Accept": accept})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read(4_000_000).decode("utf-8", "replace")
 
@@ -911,7 +911,8 @@ def shops_refresh_api(body: dict = Body(default={})):
     return shops_refresh((body or {}).get("url"))
 
 
-threading.Thread(target=_shops_auto, daemon=True).start()
+if os.environ.get("SHOPS_AUTO", "1") != "0":
+    threading.Thread(target=_shops_auto, daemon=True).start()
 
 
 def cat_public(m, full=False):
@@ -1658,7 +1659,8 @@ def spool_renumber(sid: int, body: dict = Body(...)):
         if other:
             _move_spool_id(c, tmp, sid)
         # the old number is never handed out again (it may be written on the spool); a jump to a high number doesn't move the counter
-        _set_meta(c, "spool_hw", str(max(int(_meta(c, "spool_hw") or c.execute("SELECT COALESCE(MAX(id),0) FROM spools WHERE id<>?", (to,)).fetchone()[0]), sid)))
+        # the counter stays where it is: numbers it handed out are never reused, and a hand-picked high number doesn't move it
+        _set_meta(c, "spool_hw", str(int(_meta(c, "spool_hw") or c.execute("SELECT COALESCE(MAX(id),0) FROM spools WHERE id NOT IN (?,?)", (to, sid)).fetchone()[0])))
         now_ = now()
         c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (to, now_, "renumber", f"Nummer ændret fra {spool_code(sid)} til {spool_code(to)}"))
         if other:

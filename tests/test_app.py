@@ -1,0 +1,112 @@
+"""Tests for KOCH Spool Tracker – run before every build (GitHub Actions) and locally: python -m pytest tests"""
+import json, os, sys, tempfile, importlib
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "app"))
+
+
+@pytest.fixture()
+def srv(monkeypatch):
+    d = tempfile.mkdtemp()
+    monkeypatch.setenv("DATA_DIR", d)
+    monkeypatch.setenv("ACCESS_CODE", "")
+    monkeypatch.setenv("PARTDB_URL", "http://partdb.test")
+    monkeypatch.setenv("PARTDB_TOKEN", "x")
+    monkeypatch.setenv("SHOPS_AUTO", "0")
+    sys.modules.pop("server", None)
+    s = importlib.import_module("server")
+    monkeypatch.setattr(s, "shops_refresh", s.shops_refresh)   # keep real
+    from fastapi.testclient import TestClient
+    return s, TestClient(s.app)
+
+
+# ---------------- shop crawler: the real shape of a 3D Eksperten (Shopify) product
+TBL = lambda rows: "<table><tbody>" + "".join(f"<tr><td><p><span>{a}</span></p></td><td><p><span>{b}</span></p></td></tr>" for a, b in rows) + "</tbody></table>"
+PBT = {"title": "3DE Premium - PBT+ - Pirate Black - 1.75mm - 1kg", "handle": "pbt-pirate-black", "vendor": "3DE Premium", "product_type": "Filament",
+       "tags": ["Filament"], "body_html": TBL([("Mærke", "3DE Premium"), ("Materiale", "PBT+"), ("Farve", "Pirate Black"), ("Diameter", "1.75mm"),
+                                                ("Vægt", "1 kg"), ("Dyse temperatur", "235 °C"), ("Byggeplade temperatur", "65 °C")]),
+       "variants": [{"sku": "201601", "price": "299.95", "available": True}], "images": [{"src": "https://cdn.shopify.com/a.jpg"}]}
+SUP = {"title": "3DSUPREME - PETG - Bright White - 1.75mm - 1kg", "handle": "3dsupreme-petg-bright-white", "vendor": "3DSUPREME", "product_type": "Filament",
+       "tags": [], "body_html": "", "variants": [{"price": "149.95"}], "images": []}
+GLUE = {"title": "3DSUPREME Lim - Buildplate Adhesive Glue - 50ml", "handle": "glue", "vendor": "3DSUPREME", "product_type": "Tilbehør", "tags": ["Lim"], "body_html": "", "variants": [{}], "images": []}
+
+
+def test_shop_product_parse(srv):
+    s, _ = srv
+    m = s.shop_product(PBT, "https://3deksperten.dk/collections/filament")
+    assert (m["brand"], m["name"], m["type"], m["color"]) == ("3DE Premium", "PBT+ Pirate Black", "PBT", "#1a1a1a")
+    assert m["props"]["min_print_temperature"] == 235 and m["props"]["max_bed_temperature"] == 65
+    assert m["packages"][0]["w"] == 1000 and m["packages"][0]["price"] == 299.95
+    assert s.shop_product(GLUE, "https://3deksperten.dk") is None          # accessories are not filament
+
+
+def test_shop_crawl_and_barcode(srv, monkeypatch):
+    s, c = srv
+    page = {"n": 0}
+    def fake_get(u, accept="application/json", timeout=20):
+        if "products.json" in u:
+            return json.dumps({"products": [PBT, SUP] if "page=1" in u else []})
+        if "3dsupreme-petg-bright-white" in u:
+            return '<script type="application/ld+json">{"@type":"Product","offers":{"gtin13":"7426934816617"}}</script>'
+        return "<html></html>"
+    monkeypatch.setattr(s, "_get", fake_get)
+    monkeypatch.setattr(s.time, "sleep", lambda x: None)
+    r = s.shops_refresh()
+    assert r["count"] == 2 and not r["errors"]
+    assert c.get("/api/catalog?q=3dsupreme").json()["total"] == 1
+    hit = c.post("/api/scan/resolve", json={"code": "7426934816617"}).json()
+    assert hit["kind"] == "catalog", hit                                     # the EAN was learnt from the product page
+    assert any("filamenter fundet" in e["msg"] for e in c.get("/api/log?area=shops").json()["items"])
+
+
+# ---------------- Part-DB: categories given only by @id, and sub-categories
+CATS = [{"@id": "/api/categories/1", "name": "3D-print", "parent": None}, {"@id": "/api/categories/64", "name": "Filament", "parent": "/api/categories/1"},
+        {"@id": "/api/categories/70", "name": "PLA", "parent": {"@id": "/api/categories/64"}}, {"@id": "/api/categories/63", "name": "Reservedele", "parent": "/api/categories/1"}]
+PARTS = [{"@id": "/api/parts/1", "name": "Prusament PETG Jet Black 1kg", "category": {"@id": "/api/categories/64", "name": "Filament"}, "manufacturer": {"name": "Prusament"}, "partLots": []},
+         {"@id": "/api/parts/2", "name": "Nozzle 0.6", "category": {"@id": "/api/categories/63", "name": "Reservedele"}, "manufacturer": {"name": "Prusa"}, "partLots": []},
+         {"@id": "/api/parts/4", "name": "Prusament PLA Galaxy Black", "category": {"@id": "/api/categories/70", "name": "PLA"}, "manufacturer": {"name": "Prusament"}, "partLots": []},
+         {"@id": "/api/parts/5", "name": "Bowden coupler", "category": "/api/categories/64", "manufacturer": {"name": "X"}, "partLots": []}]
+
+
+def test_partdb(srv, monkeypatch):
+    s, c = srv
+    monkeypatch.setattr(s, "_pdb", lambda path, raw=False: {"hydra:member": CATS if path.startswith("/api/categories") else PARTS})
+    cats = c.get("/api/import/partdb/categories").json()["items"]
+    assert {"id": "70", "path": "3D-print → Filament → PLA"} in cats
+    r = c.get("/api/import/partdb?category=64").json()
+    names = {i["name"]: i["filament_like"] for i in r["items"]}
+    assert names == {"Prusament PETG Jet Black 1kg": True, "Prusament PLA Galaxy Black": True, "Bowden coupler": False}
+    assert c.get("/api/import/partdb").status_code == 400                    # a category must be chosen
+
+
+# ---------------- spools: K-number change and swap
+def test_renumber(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Test", "name": "PLA Red", "type": "PLA"}).json()["id"]
+    a = c.post("/api/spools", json={"filament_id": fid, "count": 1}).json()["ids"][0]
+    b = c.post("/api/spools", json={"filament_id": fid, "count": 1}).json()["ids"][0]
+    assert c.post(f"/api/spools/{a}/renumber", json={"to": "K050"}).json()["code"] == "K050"
+    assert c.post(f"/api/spools/50/renumber", json={"to": f"K{b:03d}"}).status_code == 409
+    r = c.post(f"/api/spools/50/renumber", json={"to": f"K{b:03d}", "swap": True}).json()
+    assert r["swapped"] == "K050"
+    assert c.get("/api/next-code").json()["code"] == f"K{b + 1:03d}"         # a jump to K050 doesn't move the counter
+
+
+# ---------------- locations: room → area → place
+def test_areas(srv):
+    s, c = srv
+    rid = c.post("/api/rooms", json={"name": "Kontor"}).json()["id"]
+    aid = c.post("/api/areas", json={"room_id": rid, "name": "Gulv"}).json()["id"]
+    lid = c.post("/api/locations", json={"name": "Under skrivebordet", "room_id": rid, "area_id": aid}).json()["id"]
+    l = next(x for x in c.get("/api/locations").json() if x["id"] == lid)
+    assert l["label"] == "Kontor · Gulv · Under skrivebordet"
+    c.delete(f"/api/areas/{aid}")
+    l = next(x for x in c.get("/api/locations").json() if x["id"] == lid)
+    assert l["area_id"] is None and l["label"] == "Kontor · Under skrivebordet"
+
+
+def test_pages_load(srv):
+    s, c = srv
+    for u in ("/", "/api/version", "/api/stock", "/api/log", "/api/shops", "/api/catalog?q=prusament"):
+        assert c.get(u).status_code == 200, u
