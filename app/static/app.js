@@ -1698,6 +1698,8 @@ route("labels", async () => {
     $("#qAll").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, true])) });
     $("#qNone").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, false])) });
     $("#qTape").onchange = (e) => { lsSet("tape", e.target.value); draw(); };
+    // the tape loaded in the Brother decides – like on the other label pages
+    const before = tape; tapeFromPrinter($("#qTape"), () => { if (String(lsGet("tape")) !== String(before)) draw(); });
     $("#qPrint").addEventListener("click", (e) => { if (!sel.length) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     $("#qDone").onclick = () => save({ remove: sel.map((x) => x.id) });
   };
@@ -1731,6 +1733,7 @@ async function tapeFromPrinter(sel, after) {
     // the printer says which tape is loaded: show it as a fact instead of a locked dropdown
     sel.value = String(w); sel.disabled = true; sel.hidden = true; note.textContent = ""; note.hidden = true;
     const lab = sel.closest("label"); if (lab) [...lab.childNodes].forEach((n) => { if (n.nodeType === 3) n.textContent = ""; });
+    [...sel.parentElement.childNodes].forEach((n) => { if (/^\s*mm\s*$/.test(n.textContent || "") && n !== sel) { if (n.nodeType === 3) n.textContent = ""; else n.hidden = true; } });
     let chip = sel.parentElement.querySelector(".tapechip");
     if (!chip) { chip = Object.assign(document.createElement("span"), { className: "tapechip" }); sel.after(chip); }
     chip.textContent = L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
