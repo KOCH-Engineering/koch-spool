@@ -2261,7 +2261,10 @@ def _label_pages(request, src, dpi=360):
 
 # ------------------------------------------------------------------ Brother P-touch on the network: print straight from the server
 def _brother(c):
-    return {"host": (_meta(c, "brother_host") or os.environ.get("BROTHER_HOST", "")).strip(), "flip": _meta(c, "brother_flip") == "1"}
+    sh = _meta(c, "brother_shift")
+    return {"host": (_meta(c, "brother_host") or os.environ.get("BROTHER_HOST", "")).strip(), "flip": _meta(c, "brother_flip") == "1",
+            # the first test print on Henrik's PT-P900W (12 mm) sat ~1.8 mm too high on the tape
+            "shift": float(sh) if sh not in (None, "") else 1.8}
 
 
 @app.get("/api/brother")
@@ -2269,7 +2272,7 @@ def brother_get():
     import brother_pt
     with tx() as c:
         cfg = _brother(c)
-    out = {"host": cfg["host"], "flip": cfg["flip"], "configured": bool(cfg["host"])}
+    out = {"host": cfg["host"], "flip": cfg["flip"], "shift": cfg["shift"], "configured": bool(cfg["host"])}
     if cfg["host"]:
         try:
             out["status"] = brother_pt.status(cfg["host"])
@@ -2288,6 +2291,9 @@ def brother_put(body: dict = Body(...)):
             _set_meta(c, "brother_host", str(body["host"] or "").strip())
         if "flip" in body:
             _set_meta(c, "brother_flip", "1" if body["flip"] else "0")
+        if "shift" in body:
+            v = clean_field("density", body["shift"])
+            _set_meta(c, "brother_shift", str(max(-5.0, min(5.0, v))) if v is not None else "")
     return brother_get()
 
 
@@ -2325,7 +2331,7 @@ def brother_print(request: Request, body: dict = Body(...)):
         top = max(0, (im.height - pins) // 2)            # keep the middle: the printable part of the tape
         pics.append(im.crop((0, top, im.width, top + pins)) if im.height > pins else im)
     try:
-        n = brother_pt.print_pages(cfg["host"], pics, w, st["media"] if st["media"] in (0x01, 0x03, 0x04) else 0x01, cfg["flip"])
+        n = brother_pt.print_pages(cfg["host"], pics, w, st["media"] if st["media"] in (0x01, 0x03, 0x04) else 0x01, cfg["flip"], cfg["shift"])
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Kunne ikke sende til Brother: {e}")
     return {"ok": True, "labels": len(pics), "tape_mm": w, "media": st["media_name"], "bytes": n}
@@ -2334,8 +2340,28 @@ def brother_print(request: Request, body: dict = Body(...)):
 @app.get("/label/preview.png")
 def label_preview(request: Request, src: str, n: int = 0):
     """Preview of a label as it will be printed (black and white, real proportions)."""
+    import brother_pt
+    from PIL import Image, ImageDraw
     pages = _label_pages(request, src, dpi=300)
-    return Response(pages[min(max(n, 0), len(pages) - 1)][2], media_type="image/png", headers={"Cache-Control": "no-store"})
+    w_mm, h_mm, png = pages[min(max(n, 0), len(pages) - 1)]
+    tape = int(round(h_mm))
+    if tape not in brother_pt.PINS:
+        return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+    # mark what the tape printer can't print (top and bottom strips): anything there is lost on the label
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    printable_mm = brother_pt.PINS[tape][1] * 25.4 / brother_pt.DPI
+    edge = round((h_mm - printable_mm) / 2 / h_mm * im.height)
+    ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(ov)
+    for y0, y1 in ((0, edge), (im.height - edge, im.height)):
+        d.rectangle([0, y0, im.width, y1], fill=(232, 89, 12, 45))
+    for y in (edge, im.height - edge - 1):
+        for x in range(0, im.width, 14):
+            d.line([x, y, x + 7, y], fill=(232, 89, 12, 200), width=1)
+    im = Image.alpha_composite(im.convert("RGBA"), ov).convert("RGB")
+    b = io.BytesIO()
+    im.save(b, "PNG")
+    return Response(b.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/label/print")

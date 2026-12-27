@@ -105,7 +105,7 @@ def _packbits(row):
     return bytes(out)
 
 
-def raster_lines(img, width_mm, flip=False):
+def raster_lines(img, width_mm, flip=False, shift_mm=0.0):
     """A label picture (PIL, any mode; height = across the tape, width = along it) -> raster lines.
     The picture is scaled to the print area of the tape and turned black/white."""
     from PIL import Image
@@ -117,22 +117,25 @@ def raster_lines(img, width_mm, flip=False):
         g = g.transpose(Image.FLIP_TOP_BOTTOM)
     bw = g.point(lambda v: 255 if v < 128 else 0, "1")        # 1 = ink
     px = bw.load()
+    shift = round(shift_mm * DPI / 25.4)          # calibration: + moves the print down on the tape
     lines = []
     for x in range(bw.width):                     # one raster line per column along the tape
         bits = bytearray(LINE_BYTES)
         for y in range(pins):
             if px[x, y]:
-                p = left + y
+                p = left + y + shift
+                if p < 0 or p >= HEAD_PINS:
+                    continue
                 bits[p >> 3] |= 0x80 >> (p & 7)
         lines.append(bytes(bits))
     return lines
 
 
-def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False):
+def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, shift_mm=0.0):
     """Bytes for a print job: one label per picture, cut after each, feed and cut after the last."""
     out = bytearray(b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01")
     for i, img in enumerate(pages):
-        lines = raster_lines(img, width_mm, flip)
+        lines = raster_lines(img, width_mm, flip, shift_mm)
         n = len(lines)
         page_flag = 0 if (i == 0 and len(pages) > 1) else (2 if i == len(pages) - 1 else 1)
         out += b"\x1biz" + bytes([0x02 | 0x04 | 0x80, media, width_mm, 0]) + n.to_bytes(4, "little") + bytes([page_flag, 0])
@@ -151,7 +154,7 @@ def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False):
     return bytes(out)
 
 
-def print_pages(host, pages, width_mm, media=0x01, flip=False):
-    data = job(pages, width_mm, media, flip=flip)
+def print_pages(host, pages, width_mm, media=0x01, flip=False, shift_mm=0.0):
+    data = job(pages, width_mm, media, flip=flip, shift_mm=shift_mm)
     _talk(host, data, want=0, timeout=30)
     return len(data)

@@ -830,14 +830,14 @@ route("stock", async (_, q) => {
 async function brotherSettings() {
   const f = $("#bForm"); if (!f) return;
   const show = (b) => {
-    f.host.value = b.host || ""; f.flip.checked = !!b.flip;
+    f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? "";
     $("#bStat").innerHTML = !b.configured ? `<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? `<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
       : `<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : "Klar"}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
   };
   show(await brotherInfo(true));
-  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked })); show(BROTHER); };
+  f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = "Tester…"; BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value })); show(BROTHER); };
 }
 route("settings", async () => {
   const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
@@ -863,6 +863,7 @@ route("settings", async () => {
 
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
+      <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Flyt ned (mm)<input name="shift" inputmode="decimal"></label>
       <label class="row small" style="gap:.35rem;align-self:flex-end"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri" style="align-self:flex-end">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
