@@ -4,17 +4,22 @@
 
 Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
-- **Filamenter** (produkter) med temperaturer, tørring, densitet, egenskaber, billeder (upload eller URL), produkt- og købslinks med pris
-- **Ruller** (fysiske spoler) med restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt
+- **Filamenter** (produkter) med temperaturer, tørring, densitet, egenskaber, billeder (upload, URL eller hentet automatisk fra producentens side), produkt- og købslinks med pris
+- **Ruller** (fysiske spoler) med restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt. Forkert filament på en rulle rettes med **Skift filament**
+- **Rum og placeringer** (fx Kontor · Reol A · hylde 2) – tidligere navne foreslås, mens man skriver
+- **📷 Scan med mobilen** (PWA): QR-koden på Prusament-ruller, EAN på æsken eller en KOCH-label – rullen lægges på det valgte rum/placering. En Prusament-QR slås op på prusament.com og giver præcis det rigtige filament og billede; samme rulle to gange bliver flyttet, ikke dubleret
+- **Lagerstatus** med samlet værdi ud fra købspris eller listepris: fuld liste over alle ruller på tværs af rum med farveikon, filter pr. rum, sortering og CSV til Excel
 - **Katalog** med 16.000+ filamenter fra [OpenPrintTag-databasen](https://github.com/OpenPrintTag/openprinttag-database) – opret et filament med et klik, eller scan EAN-koden fra æsken. Kataloget opdateres automatisk hver mandag
-- **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
+- **Printere via PrusaLink**: live status, aktuelle temperaturer og job på forsiden; printerens model, dyse og værktøjer læses automatisk. Når et print er færdigt, foreslås forbruget trukket fra rullerne
+- **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fx INDX: fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
 - **Print-log**: forbruget pr. værktøj trækkes fra de rigtige ruller
 - **Labels**: rullelabel til Brother P-touch (TZe 12/18/24/36 mm) og hyldelabel til Zebra 4×6" – med QR-kode til rullen/hylden
-- **Import fra Part-DB**, **station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON
+- **Import fra Part-DB**: indsæt kategoriens link eller nummer, se listen med katalog-match og vælg hvad der skal med
+- **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)
 
 ## Installation i Portainer
 
-Stakken hentes direkte fra dette repo (Stacks → Add stack → Repository), med automatisk opdatering slået til.
+Stakken hentes direkte fra dette repo (Stacks → Add stack → Repository), med automatisk opdatering (polling) slået til. Miljøvariabler ændres under Stacks → koch-spool → **Edit stack settings** – ikke ved at rette containeren.
 GitHub Actions bygger imaget og skriver den nye tag ind i `docker-compose.yml`, så Portainer selv henter nye versioner.
 
 Miljøvariabler (sættes i Portainer – aldrig i git):
@@ -24,7 +29,8 @@ Miljøvariabler (sættes i Portainer – aldrig i git):
 | `ACCESS_CODE` | Adgangskode til appen |
 | `PUBLIC_URL` | Fx `https://spool.kocheng.dk` – bruges i QR-koderne |
 | `SPOOL_PORT` | Port på værten (standard 8095) |
-| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB |
+| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB (fx `https://partdb.kocheng.dk` og et read-only API-token) |
+| `PRINTER_POLL` | Sekunder mellem status fra printerne (standard 10) |
 
 Data (database og billeder) ligger i volumen `koch-spool-data`.
 
