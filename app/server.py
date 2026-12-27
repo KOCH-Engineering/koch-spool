@@ -964,6 +964,21 @@ def _prusament_lookup(pid):
     if re.search(r"not found|ikke fundet|spool detail page", name or "", re.I):
         out["error"] = "prusament.com kender ikke rullen – vælg filamentet i kataloget"
         name = ""
+    # other names on the page: the <h1> and the spool picture's file name (…/26357_Prusament_PC_Blend_Light_Grey_900g.png)
+    import html as _html
+    names = []
+    for h in re.findall(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I):
+        t = _html.unescape(re.sub(r"<[^>]+>|\s+", " ", h)).strip()
+        if t and "prusament" in t.lower() and not re.search(r"not found|detail page", t, re.I):
+            names.append(t)
+    fm = re.search(r"/\d+_(Prusament_[A-Za-z0-9_+-]+?)(?:_\d+g)?\.(?:png|jpe?g|webp)", html)
+    if fm:
+        names.append(fm.group(1).replace("_", " "))
+    if name:
+        names.append(name)
+    out["names"] = list(dict.fromkeys(names))
+    if out["names"] and not (name and "prusament" in name.lower()):
+        name = out["names"][0]
     out["name"] = name
     img = re.search(r'<img[^>]+src=["\'](https?://[^"\']*factorify[^"\']+\.(?:png|jpe?g|webp))', html, re.I)
     if img and name:
@@ -981,6 +996,22 @@ def _prusament_lookup(pid):
     if d:
         out["made"] = str(d)
     return out
+
+
+def _prusament_exact(names):
+    """The one catalog material a Prusament spool page names, trying each name found on the page."""
+    def toks(x):
+        return {t for t in re.split(r"[\W_]+", x.lower()) if t and not re.fullmatch(r"\d+(g|kg)?|nfc", t)}
+    first = []
+    for n in names:
+        full = n if "prusament" in n.lower() else "Prusament " + n
+        cands = _catalog_by_name(full)
+        first = first or cands
+        want = toks(full)
+        same = [m for m in cands if toks(f"{m['brand']} {m['name']}") == want]
+        if len(same) == 1:
+            return same[0], first
+    return None, first
 
 
 def _catalog_by_name(name):
@@ -1018,13 +1049,12 @@ def scan_resolve(body: dict = Body(...)):
             slug, pk = catalog()["by_gtin"][pr["gtin"]]
             cands = [dict(cat_public(catalog()["by_slug"][slug]), _package=pk)]
         exact = bool(cands)
-        if not cands and pr.get("name"):
-            full = pr["name"] if "prusament" in pr["name"].lower() else "Prusament " + pr["name"]
-            norm = lambda x: " ".join(re.split(r"\W+", x.lower())).strip()
-            cands = _catalog_by_name(full)
-            hit = [m for m in cands if norm(f"{m['brand']} {m['name']}") == norm(full)]
+        if not cands:
+            hit, first = _prusament_exact(pr.get("names") or ([pr["name"]] if pr.get("name") else []))
             if hit:  # the QR code names exactly one catalog material – don't offer a list
-                cands, exact = hit[:1], True
+                cands, exact = [hit], True
+            elif first:
+                cands = first
         return {"kind": "prusament", "prusament": {k: v for k, v in pr.items() if k != "raw"}, "candidates": cands, "exact": exact}
     digits = re.sub(r"\D", "", code)
     with tx() as c:

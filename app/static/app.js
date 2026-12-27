@@ -576,7 +576,7 @@ route("scan", async () => {
       $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
-      const head = r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}` : "";
+      const head = r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? `<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
       const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
       const grams = `<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
       const show = (cs, exact, q0) => {
