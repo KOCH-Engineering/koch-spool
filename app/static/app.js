@@ -120,6 +120,24 @@ function issues(list) { return (list || []).map((i) => `<div class="issue ${i.le
 function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? `${h} t ${m} min` : `${m} min`; }
 const GB = (b) => (b / 1073741824).toLocaleString("da-DK", { maximumFractionDigits: 1 }) + " GB";
 const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} d ${h} t` : h ? `${h} t ${m} min` : `${m} min`; };
+// one short line on the front page; the details are on the system page
+function serverLine(x) {
+  const pct = (u, t) => (t ? Math.round((u / t) * 100) + " %" : "–");
+  const warn = x.warnings.length;
+  return `<span class="dot ${warn ? "bad" : ""}"></span>🖥 ${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
+    · ${x.temp_c != null ? x.temp_c.toLocaleString("da-DK") + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""} <span class="muted">›</span>`;
+}
+route("system", async () => {
+  const [x, b] = await Promise.all([api("/api/system").catch(() => null), brotherInfo(true)]);
+  app.innerHTML = `<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
+    <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? "Svarer ikke" : "Klar") : "Ikke sat op"}</span></div>
+      <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : "Browserens print"}</dd>
+      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(b.status.media_name)}</dd>` : ""}${b.error ? `<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
+      <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
+    <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
+      <dt>Status</dt><dd>${VERSION.update ? `ny version ${esc(VERSION.latest)} klar` : VERSION.building ? `ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? "nyeste" : "–"}</dd>
+      ${VERSION.catalog ? `<dt>Katalog</dt><dd>${(VERSION.catalog.count || 0).toLocaleString("da-DK")} filamenter · ${esc(VERSION.catalog.built || "")}</dd>` : ""}</dl></div></div>`;
+});
 function serverCard(x) {
   if (!x) return "";
   const pct = (u, t) => (t ? Math.round((u / t) * 100) : null);
@@ -152,7 +170,7 @@ route("overview", async () => {
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
   ${nx.code ? `<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
   ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
-  ${sys ? `<h2>Server</h2><div class="grid wide"><div id="scard">${serverCard(sys)}</div></div>` : ""}<h2>Lager</h2>
+  ${sys ? `<a href="#/system" id="sline" class="sysline">${serverLine(sys)}</a>` : ""}<h2>Lager</h2>
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
@@ -162,7 +180,7 @@ route("overview", async () => {
   ${o.nearly_empty.length ? `<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
   <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table>${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : `<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
   const hook = () => $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
-  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const [p2, s2] = await Promise.all([api("/api/printers/status"), api("/api/system").catch(() => null)]); el.innerHTML = p2.map(printerCard).join(""); if ($("#scard") && s2) $("#scard").innerHTML = serverCard(s2); hook(); } catch {} };
+  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const [p2, s2] = await Promise.all([api("/api/printers/status"), api("/api/system").catch(() => null)]); el.innerHTML = p2.map(printerCard).join(""); if ($("#sline") && s2) $("#sline").innerHTML = serverLine(s2); hook(); } catch {} };
   hook();
   clearInterval(statusTimer);
   if (ps.some((p) => p.linked)) statusTimer = setInterval(() => (location.hash.replace(/^#\/?/, "") === "" ? refresh() : clearInterval(statusTimer)), 10000);

@@ -10,7 +10,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **📷 Scan med mobilen eller PC'ens webcam** (PWA): QR-koden på Prusament-ruller, EAN på æsken eller en KOCH-label – rullen lægges på det valgte rum/placering. En Prusament-QR slås op på prusament.com og giver præcis det rigtige filament og billede; samme rulle to gange bliver flyttet, ikke dubleret
 - **Lagerstatus** med samlet værdi ud fra købspris eller listepris: fuld liste over alle ruller på tværs af rum med farveikon, filter pr. rum, sortering og CSV til Excel
 - **Katalog** med 16.000+ filamenter fra [OpenPrintTag-databasen](https://github.com/OpenPrintTag/openprinttag-database) – opret et filament med et klik, eller scan EAN-koden fra æsken. Kataloget opdateres automatisk hver mandag
-- **Server-status** på forsiden: Raspberry Pi'ens CPU-temperatur, blæser, CPU-belastning, RAM, disk og oppetid – med advarsel ved varme, lav spænding eller fuld disk
+- **Server-status**: én kort linje på forsiden (temperatur, CPU, RAM, disk); klik for siden **System** med detaljer om Raspberry Pi'en (blæser, belastning, oppetid, advarsler ved varme, lav spænding eller fuld disk), labelprinteren og versionen
 - **Printere via PrusaLink**: live status, aktuelle temperaturer og job på forsiden; printerens model, dyse og værktøjer læses automatisk. Når et print er færdigt, foreslås forbruget trukket fra rullerne
 - **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fx INDX: fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
 - **Print-log**: forbruget pr. værktøj trækkes fra de rigtige ruller
