@@ -124,8 +124,8 @@ function serverCard(x) {
   if (!x) return "";
   const pct = (u, t) => (t ? Math.round((u / t) * 100) : null);
   const hot = x.temp_c != null && x.temp_c >= 70;
-  return `<div class="card"><div class="row sp"><b>Server</b><span class="pill ${x.warnings.length ? "err" : "ok"}">${x.warnings.length ? "Se her" : "OK"}</span></div>
-    <div class="small muted" style="margin:.15rem 0 .5rem">${esc((x.model || "Server").replace(/ Rev [\d.]+$/, ""))}</div>
+  return `<div class="card"><div class="row sp"><b>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}</b><span class="pill ${x.warnings.length ? "err" : "ok"}">${x.warnings.length ? "Se her" : "OK"}</span></div>
+    <div class="small muted" style="margin:.15rem 0 .5rem">Serveren, der kører KOCH Spool</div>
     <dl class="kv"><dt>CPU-temp.</dt><dd ${hot ? 'style="color:var(--err);font-weight:600"' : ""}>${x.temp_c != null ? x.temp_c.toLocaleString("da-DK") + " °C" : "–"}${x.fan_rpm != null ? ` · blæser ${x.fan_rpm} o/min` : ""}</dd>
       <dt>CPU</dt><dd>${x.cpu_pct != null ? x.cpu_pct + " %" : "–"}${x.load ? ` <span class="muted">(belastning ${x.load[0].toLocaleString("da-DK")})</span>` : ""}</dd>
       <dt>RAM</dt><dd>${x.mem_total ? `${GB(x.mem_used)} af ${GB(x.mem_total)} (${pct(x.mem_used, x.mem_total)} %)` : "–"}</dd>
@@ -566,7 +566,8 @@ route("scan", async () => {
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
-  <p class="small muted" style="margin-top:1rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
+  <p class="small muted" style="margin-top:1rem"><a href="#/ocr">✍️ Øveark til håndskrevne K-numre</a> – lær appen din håndskrift på én gang.</p>
+  <p class="small muted" style="margin-top:.4rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
   const showNext = async () => { try { $("#sNext").textContent = (await api("/api/next-code")).code; } catch {} };
   showNext();
   const fillLocs = () => {
@@ -874,6 +875,48 @@ route("labels", async () => {
     $("#qDone").onclick = () => save({ remove: sel.map((x) => x.id) });
   };
   draw();
+});
+
+// ------------------------------------------------------------------ practice sheet for hand-written K-numbers
+const loadOCR = () => window.KochOCR ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "/static/ocr.js?v=" + (VERSION.short || ""); sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+function printPdf(url) {
+  // print through the browser's own print dialog (default printer pre-selected, any other can be chosen)
+  const f = document.createElement("iframe");
+  f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
+  f.src = url;
+  f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { window.open(url, "_blank"); } setTimeout(() => f.remove(), 60000); }, 400); };
+  document.body.append(f);
+}
+route("ocr", async () => {
+  const st = await api("/api/ocr/samples").catch(() => ({ items: [] }));
+  const per = {}; (st.items || []).forEach((x) => (per[x.ch] = (per[x.ch] || 0) + 1));
+  app.innerHTML = `<p class="small"><a href="#/scan">← Scan</a></p><h1>✍️ Øveark til håndskrift</h1>
+  <div class="card"><b>1. Print arket</b><p class="small muted">A4 med små felter – skriv hvert tegn i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.</p>
+    <div class="row"><button class="pri" id="oPrint">🖨️ Print øveark</button><a class="btn" href="/ocr/sheet.pdf" target="_blank">Åbn som PDF</a></div></div>
+  <div class="card" style="margin-top:.8rem"><b>2. Tag et billede af det udfyldte ark</b><p class="small muted">Lige oppefra, i godt lys, med alle fire sorte hjørner i billedet.</p>
+    <div class="row"><label class="btn pri">📷 Tag billede / vælg fil<input type="file" id="oFile" accept="image/*" capture="environment" hidden></label></div>
+    <div id="oRes" style="margin-top:.8rem"></div></div>
+  <div class="card" style="margin-top:.8rem"><b>Lært indtil nu</b><div class="row" style="margin-top:.4rem;gap:.35rem">${"K0123456789".split("").map((c) => `<span class="pill ${per[c] ? "ok" : ""}" style="font-size:.9rem">${c}: ${per[c] || 0}</span>`).join("")}</div>
+    <p class="small muted" style="margin:.5rem 0 0">${st.items.length} eksempler i alt${st.recent ? ` · rigtig læst ${st.recent_ok} af de sidste ${st.recent} gange på Scan-siden` : ""}.</p></div>`;
+  $("#oPrint").onclick = () => printPdf("/ocr/sheet.pdf");
+  $("#oFile").onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const res = $("#oRes"); res.innerHTML = `<div class="muted">Læser arket…</div>`;
+    try {
+      await loadOCR();
+      const g = await api("/api/ocr/sheet");
+      const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+      const items = await KochOCR.readSheet(img, g);
+      if (!items.length) { res.innerHTML = `<div class="issue warn">Fandt ingen skrevne tegn i felterne.</div>`; return; }
+      res.innerHTML = `<p class="small">Fandt <b>${items.length}</b> tegn. Klik på et tegn, der er forkert eller grimt, for at springe det over.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:4px">${items.map((x, i) => `<button type="button" class="ocrcell" data-oi="${i}" title="${x.ch}"><img src="${x.url}" alt=""><span>${x.ch}</span></button>`).join("")}</div>
+        <div class="row" style="margin-top:.8rem"><button class="pri" id="oSave">✓ Gem ${items.length} eksempler</button></div>`;
+      const skip = new Set();
+      $$("[data-oi]").forEach((b) => (b.onclick = () => { const i = +b.dataset.oi; skip.has(i) ? skip.delete(i) : skip.add(i); b.classList.toggle("off", skip.has(i)); $("#oSave").textContent = `✓ Gem ${items.length - skip.size} eksempler`; }));
+      $("#oSave").onclick = async () => { const n = await run(() => KochOCR.saveSamples(items.filter((_, i) => !skip.has(i)))); toast(`${n} eksempler gemt – læseren kender nu din håndskrift bedre`); render(); };
+    } catch (err) { res.innerHTML = `<div class="issue error">${esc(err.message || err)}</div>`; }
+    e.target.value = "";
+  };
 });
 
 // ------------------------------------------------------------------ start

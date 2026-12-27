@@ -109,5 +109,98 @@
     return items.length;
   }
 
-  window.KochOCR = { read, learn, count: async () => (await getSamples()).length };
+  // ---------------------------------------------------------------- practice sheet: photo -> one example per box
+  // 4 black corner squares give the sheet's position; a homography maps sheet mm to photo pixels.
+  function homography(src, dst) {          // src/dst: 4 points [x,y]; returns h such that dst ~ H*src
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    for (let c = 0; c < 8; c++) {           // Gaussian elimination
+      let p = c; for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+      for (let r = 0; r < 8; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= f * A[c][k]; b[r] -= f * b[c]; }
+    }
+    const h = b.map((v, i) => v / A[i][i]); h.push(1); return h;
+  }
+  const apply = (h, x, y) => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+
+  function binarize(img, maxW) {
+    const sc = Math.min(1, maxW / img.width), W = Math.round(img.width * sc), H = Math.round(img.height * sc);
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, grey = new Uint8Array(W * H);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) grey[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+    // local threshold (paper brightness varies across a photo): compare with the mean of a large window, via an integral image
+    const I = new Float64Array((W + 1) * (H + 1));
+    for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { row += grey[y * W + x]; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + row; } }
+    const r = Math.max(8, Math.round(W / 16)), ink = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - r), x1 = Math.min(W, x + r), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r);
+      const m = (I[y1 * (W + 1) + x1] - I[y0 * (W + 1) + x1] - I[y1 * (W + 1) + x0] + I[y0 * (W + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+      ink[y * W + x] = grey[y * W + x] < m * 0.72 ? 1 : 0;
+    }
+    return { W, H, ink, grey, scale: sc };
+  }
+
+  function findMarkers(B) {
+    const { W, H, ink } = B, lab = new Int32Array(W * H), blobs = [];
+    const minA = (W * 0.025) ** 2 * 0.5, maxA = (W * 0.09) ** 2;
+    for (let i = 0; i < W * H; i++) {
+      if (!ink[i] || lab[i]) continue;
+      const id = blobs.length + 1, st = [i]; lab[i] = id;
+      let n = 0, sx = 0, sy = 0, x0 = W, x1 = 0, y0 = H, y1 = 0;
+      while (st.length) {
+        const k = st.pop(), x = k % W, y = (k / W) | 0; n++; sx += x; sy += y;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (const q of [k - 1, k + 1, k - W, k + W]) if (q >= 0 && q < W * H && ink[q] && !lab[q] && Math.abs((q % W) - x) <= 1) { lab[q] = id; st.push(q); }
+      }
+      const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+      blobs.push({ n, cx: sx / n, cy: sy / n, bw, bh, fill: n / (bw * bh) });
+    }
+    const sq = blobs.filter((b) => b.n > minA && b.n < maxA && b.fill > 0.7 && b.bw / b.bh > 0.6 && b.bw / b.bh < 1.6);
+    const pick = (cx, cy) => sq.slice().sort((a, b) => Math.hypot(a.cx - cx, a.cy - cy) - Math.hypot(b.cx - cx, b.cy - cy))[0];
+    const m = [pick(0, 0), pick(W, 0), pick(0, H), pick(W, H)];
+    if (m.some((x) => !x) || new Set(m).size < 4) throw new Error("Kunne ikke finde de fire sorte hjørner – tag billedet lige oppefra med hele arket i billedet");
+    return m.map((b) => [b.cx, b.cy]);
+  }
+
+  // photo of the sheet -> [{ ch, v (16x16 vector), url (preview) }]
+  async function readSheet(img, g) {
+    const B = binarize(img, 1800);
+    const h = homography(g.markers, findMarkers(B));
+    const out = [], S = 48;
+    const cell = document.createElement("canvas"); cell.width = cell.height = S;
+    const cg = cell.getContext("2d", { willReadFrequently: true });
+    for (let r = 0; r < g.rows.length; r++) for (let col = 0; col < g.cols; col++) {
+      const ins = g.inset || 2, x0 = g.x0 + col * g.cw + ins, y0 = g.y0 + r * g.ch + ins, w = g.cw - 2 * ins, hh = g.ch - 2 * ins;   // inside the printed box
+      const im = cg.createImageData(S, S); let n = 0, bx0 = S, bx1 = -1, by0 = S, by1 = -1;
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const [u, v] = apply(h, x0 + ((x + 0.5) / S) * w, y0 + ((y + 0.5) / S) * hh);
+        const px = Math.round(u), py = Math.round(v), on = px >= 0 && py >= 0 && px < B.W && py < B.H && B.ink[py * B.W + px];
+        const o = (y * S + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = on ? 0 : 255; im.data[o + 3] = 255;
+        if (on) { n++; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
+      }
+      if (n < S * S * 0.012) continue;             // empty box
+      cg.putImageData(im, 0, 0);
+      const v = glyph(cell, { x0: bx0, y0: by0, x1: bx1 + 1, y1: by1 + 1 });
+      if (v) out.push({ ch: g.rows[r], v, url: cell.toDataURL("image/png") });
+    }
+    return out;
+  }
+  async function saveSamples(items) {
+    let saved = 0;
+    for (let i = 0; i < items.length; i += 150) {
+      const r = await fetch("/api/ocr/samples", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items: items.slice(i, i + 150).map(({ ch, v }) => ({ ch, v })) }) });
+      if (!r.ok) throw new Error("Kunne ikke gemme");
+      saved += (await r.json()).saved;
+    }
+    samples = null;
+    return saved;
+  }
+
+  window.KochOCR = { read, learn, readSheet, saveSamples, count: async () => (await getSamples()).length };
 })();

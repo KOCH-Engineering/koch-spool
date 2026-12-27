@@ -108,3 +108,4 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .ocrbox{position:absolute;left:15%;right:15%;top:30%;bottom:30%;border:2px dashed rgba(255,255,255,.85);border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.18);pointer-events:none}
 #foot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nextk{display:flex;align-items:center;gap:1.2rem;flex-wrap:wrap;border:2px solid var(--acc);background:#fff7f0;color:inherit;margin:0 0 1rem;text-decoration:none}.nextk:hover{text-decoration:none;background:#fff0e6}.nextk .k{font-size:2.6rem;font-weight:800;letter-spacing:.06em;line-height:1.1;color:var(--ink)}
+.ocrcell{position:relative;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff}.ocrcell img{width:34px;height:34px;display:block}.ocrcell span{position:absolute;right:2px;bottom:0;font-size:.65rem;color:var(--acc2);font-weight:700}.ocrcell.off{opacity:.25;outline:2px solid var(--err)}

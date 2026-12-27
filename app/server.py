@@ -283,7 +283,11 @@ def system_status():
     """Health of the host as seen from the container: model, CPU temperature, fan, load, memory, disk, uptime,
     and the Pi's under-voltage alarm. /proc and /sys show the host's values, so no extra rights are needed."""
     import glob, shutil
-    out = {"model": _read("/sys/firmware/devicetree/base/model") or _read("/proc/device-tree/model") or ""}
+    model = _read("/sys/firmware/devicetree/base/model") or _read("/proc/device-tree/model") or ""
+    if not model:   # inside a container the device tree is often hidden; the Pi kernel also names the board here
+        m = re.search(r"^Model\s*:\s*(.+)$", _read("/proc/cpuinfo") or "", re.M)
+        model = m.group(1).strip() if m else ""
+    out = {"model": model}
     temps = []
     for z in glob.glob("/sys/class/thermal/thermal_zone*"):
         t, kind = _read(z + "/temp"), (_read(z + "/type") or "")
@@ -1086,7 +1090,7 @@ def ocr_learn(body: dict = Body(...)):
     """{"items": [{"ch": "K", "v": [256 numbers]}], "read": what OCR said, "answer": what it really says}"""
     with tx() as c:
         n = 0
-        for it in (body.get("items") or [])[:12]:
+        for it in (body.get("items") or [])[:200]:
             ch, v = str(it.get("ch", ""))[:1].upper(), it.get("v")
             if re.fullmatch(r"[K0-9]", ch) and isinstance(v, list) and len(v) == 256:
                 c.execute("INSERT INTO ocr_samples(ch,vec,created) VALUES(?,?,?)", (ch, json.dumps([round(float(x), 2) for x in v]), now()))
@@ -1095,6 +1099,60 @@ def ocr_learn(body: dict = Body(...)):
             c.execute("INSERT INTO ocr_reads(read,answer,ok,created) VALUES(?,?,?,?)",
                       (str(body.get("read", ""))[:20], str(body["answer"])[:20], int(str(body.get("read", "")).upper() == str(body["answer"]).upper()), now()))
         return {"saved": n}
+
+
+# The practice sheet: A4 with four black corner squares (so a photo can be straightened) and a grid of boxes,
+# one row per character. The geometry below is shared with the browser code in app.js (OCR_SHEET) – keep them equal.
+OCR_SHEET = {"w": 210, "h": 297, "marker": 10, "markers": [[15, 15], [195, 15], [15, 282], [195, 282]],
+             "x0": 36, "y0": 60, "cw": 7, "ch": 8, "cols": 20, "rows": "K0123456789K0123456789", "inset": 1.1}
+
+
+@app.get("/ocr/sheet.pdf")
+def ocr_sheet():
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    g = OCR_SHEET
+    H = g["h"] * mm
+    Y = lambda y: H - y * mm            # sheet coordinates are from the top-left corner, in mm
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(g["w"] * mm, H))
+    cv.setTitle("KOCH Spool – øveark til håndskrevne K-numre")
+    cv.setFillColorRGB(0, 0, 0)
+    for x, y in g["markers"]:
+        h = g["marker"] / 2
+        cv.rect((x - h) * mm, Y(y + h), g["marker"] * mm, g["marker"] * mm, stroke=0, fill=1)
+    cv.setFont("Helvetica-Bold", 15)
+    cv.drawString(26 * mm, Y(22), "KOCH Spool – øveark til håndskrift")
+    cv.setFont("Helvetica", 9)
+    for i, t in enumerate(["Skriv tegnet til venstre i hvert felt – i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.",
+                           "Øverste halvdel fx med tynd tusch, nederste med tyk. Felter kan godt stå tomme. Skriv ikke uden for felterne.",
+                           "Tag derefter et billede af hele arket, lige oppefra og med alle fire sorte hjørner med:",
+                           "KOCH Spool → Scan → Øveark → Tag billede af arket."]):
+        cv.drawString(26 * mm, Y(30 + i * 5), t)
+    for r, chname in enumerate(g["rows"]):
+        y = g["y0"] + r * g["ch"]
+        cv.setFillColorRGB(0.55, 0.55, 0.55)
+        cv.setFont("Helvetica-Bold", 9)
+        cv.drawCentredString(31 * mm, Y(y + g["ch"] / 2 + 1.5), chname)
+        if r in (0, 11):
+            cv.setFont("Helvetica", 7)
+            cv.drawString(190 * mm - 0, Y(y + g["ch"] / 2 + 1), "")
+        cv.setStrokeColorRGB(0.72, 0.72, 0.72)
+        cv.setLineWidth(0.6)
+        for col in range(g["cols"]):
+            x = g["x0"] + col * g["cw"]
+            cv.roundRect((x + 0.4) * mm, Y(y + g["ch"] - 0.4), (g["cw"] - 0.8) * mm, (g["ch"] - 0.8) * mm, 0.6 * mm, stroke=1, fill=0)
+    cv.setFillColorRGB(0.5, 0.5, 0.5)
+    cv.setFont("Helvetica", 7)
+    cv.drawString(26 * mm, Y(276), "KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · øveark v1")
+    cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="koch-spool-oevelsesark.pdf"'})
+
+
+@app.get("/api/ocr/sheet")
+def ocr_sheet_geometry():
+    return OCR_SHEET
 
 
 # ------------------------------------------------------------------ scanning with the phone camera (EAN, QR)
