@@ -458,7 +458,8 @@ def version(fresh: int = 0):
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
             "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
-            "catalog": {"count": cat["count"], "built": cat["built"], "brands": len({m.get("brand") for m in cat["materials"]})}}
+            "catalog": {"count": cat["count"], "built": cat["built"], "brands": len({m.get("brand") for m in cat["materials"]}),
+                        "opt": cat.get("opt_count", cat["count"]), "shops": cat["count"] - cat.get("opt_count", cat["count"])}}
 
 
 # ------------------------------------------------------------------ catalog (OpenPrintTag database)
@@ -471,8 +472,19 @@ def catalog():
         try:
             with gzip.open(CATALOG_PATH, "rt", encoding="utf-8") as fh:
                 d = json.load(fh)
+            d["opt_count"] = len(d["materials"])
+            if os.path.exists(SHOPS_PATH):          # filaments from shops (e.g. 3D Eksperten's own brands) that OpenPrintTag doesn't have
+                try:
+                    with open(SHOPS_PATH, encoding="utf-8") as fh:
+                        sh = json.load(fh)
+                    sm = sh.get("materials", [])
+                    d["materials"] += list(sm.values()) if isinstance(sm, dict) else sm
+                    d["shops_built"] = sh.get("built", "")
+                except ValueError:
+                    pass
+            d["count"] = len(d["materials"])
             for m in d["materials"]:
-                m["_s"] = f'{m["brand"]} {m["name"]} {m["type"]} {m["slug"]}'.lower()
+                m["_s"] = f'{m["brand"]} {m["name"]} {m["type"]} {m["slug"]} {m.get("source") or ""}'.lower()
             d["by_slug"] = {m["slug"]: m for m in d["materials"]}
             d["by_gtin"] = {}
             for m in d["materials"]:
@@ -483,6 +495,288 @@ def catalog():
         except FileNotFoundError:
             _cat = {"count": 0, "built": "", "materials": [], "by_slug": {}, "by_gtin": {}}
     return _cat
+
+
+# ------------------------------------------------------------------ shop catalogues (Shopify shops' public product lists)
+SHOPS_PATH = os.path.join(DATA, "shops.json")
+SHOPS_DEFAULT = "https://3deksperten.dk/collections/filament"
+_COLOR_WORDS = [("black", "#1a1a1a"), ("sort", "#1a1a1a"), ("white", "#f4f4f4"), ("hvid", "#f4f4f4"), ("natural", "#efe8d8"), ("transparent", "#e8eef0"),
+    ("clear", "#e8eef0"), ("silver", "#c0c0c0"), ("sølv", "#c0c0c0"), ("light grey", "#c8c8c8"), ("light gray", "#c8c8c8"), ("grey", "#808080"), ("gray", "#808080"), ("grå", "#808080"),
+    ("gold", "#d4af37"), ("guld", "#d4af37"), ("yellow", "#f2d21b"), ("gul", "#f2d21b"), ("orange", "#f28c1b"), ("red", "#d22b2b"), ("rød", "#d22b2b"),
+    ("pink", "#f28cb8"), ("magenta", "#d0208a"), ("purple", "#7b3fa0"), ("lilla", "#7b3fa0"), ("violet", "#7b3fa0"), ("army green", "#4b5320"), ("olive", "#708238"),
+    ("mint", "#98e0c0"), ("lime", "#9ad11b"), ("green", "#2e9b45"), ("grøn", "#2e9b45"), ("turquoise", "#30c0c0"), ("cyan", "#20b8d8"), ("sky", "#7cc4f0"),
+    ("navy", "#1f2a5a"), ("blue", "#2a5fd2"), ("blå", "#2a5fd2"), ("brown", "#7a4a26"), ("brun", "#7a4a26"), ("wood", "#a07040"), ("beige", "#d8c8a0"), ("skin", "#e8c0a0")]
+_TYPES = ["PETG-CF", "PLA-CF", "PA-CF", "PET-CF", "PCTG", "PETG", "PLA", "ABS", "ASA", "TPU", "TPE", "PC", "PA12", "PA6", "PA", "PBT", "PP", "PVA", "BVOH", "HIPS", "PEEK", "PEI", "PVB", "PET", "NYLON", "FLEX"]
+
+
+def _clean_txt(h):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h or "")).replace("&amp;", "&").replace("&nbsp;", " ").strip()
+
+
+def _num_range(t):
+    n = [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", t or "")]
+    return (n[0], n[-1]) if n else (None, None)
+
+
+def shop_product(p, base):
+    """One Shopify product → a catalogue entry like the OpenPrintTag ones (or None if it isn't filament)."""
+    title = (p.get("title") or "").strip()
+    if not re.search(r"filament", f'{p.get("product_type", "")} {" ".join(p.get("tags") or [])}', re.I) or not title:
+        return None
+    spec = {}
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", p.get("body_html") or "", re.S | re.I):
+        cells = [_clean_txt(x) for x in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S | re.I)]
+        if len(cells) >= 2 and cells[0]:
+            spec[cells[0].lower()] = cells[1]
+    segs = [x.strip() for x in title.split(" - ") if x.strip()]
+    rest = [x for x in segs[1:] if not re.fullmatch(r"[\d.,]+\s*(mm|kg|g|gr)", x, re.I)]
+    size = r"\b\d+(?:[.,]\d+)?\s*(?:mm|kg|g|gr)\b"
+    if len(segs) >= 3:
+        brand, name = segs[0], " ".join(rest)
+    else:                                         # "SUNLU PLA Red 1.75mm 1kg" or "Brand - PLA Red 1kg"
+        brand = (segs[0] if len(segs) == 2 else "") or spec.get("mærke") or p.get("vendor") or ""
+        name = " - ".join(segs[1:]) if len(segs) == 2 else title
+        if brand and name.lower().startswith(brand.lower()):
+            name = name[len(brand):]
+        name = re.sub(r"\s+", " ", re.sub(size, " ", name, flags=re.I)).strip(" -–,")
+        rest = [name]
+    mat = spec.get("materiale") or (rest[0] if rest else title)
+    up = mat.upper().replace(" ", "")
+    typ = next((t for t in _TYPES if t.replace("-", "") in up.replace("-", "")), (mat.split() or ["?"])[0].upper())
+    typ = {"NYLON": "PA", "FLEX": "TPU"}.get(typ, typ)
+    colour = spec.get("farve") or (rest[-1] if len(rest) >= 2 else name)
+    cl = f" {colour.lower()} "
+    hexc = next((h for w, h in _COLOR_WORDS if f" {w} " in cl or f" {w}" in cl), "#888888")
+    tags = [t for t, rx in (("silk", r"silk"), ("matte", r"matt?e?\b"), ("transparent", r"transparent|clear"), ("glitter", r"glitter|sparkle"),
+                            ("carbon_fiber", r"\bcf\b|carbon"), ("glow_in_the_dark", r"glow"), ("high_speed", r"high speed|hs\b")) if re.search(rx, f"{title} {mat}", re.I)]
+    w = None
+    m = re.search(r"([\d.,]+)\s*(kg|g|gr)\b", spec.get("vægt") or title, re.I)
+    if m:
+        w = float(m.group(1).replace(",", ".")) * (1000 if m.group(2).lower() == "kg" else 1)
+    d = 2.85 if re.search(r"2[.,]85", spec.get("diameter") or title) else 1.75
+    nz, bd = _num_range(spec.get("dyse temperatur")), _num_range(spec.get("byggeplade temperatur"))
+    dens = _num_range(spec.get("massefylde"))[0]
+    nz, bd = tuple(int(x) if x else x for x in nz), tuple(int(x) if x else x for x in bd)
+    props = {k: v for k, v in (("density", dens), ("min_print_temperature", nz[0]), ("max_print_temperature", nz[1]),
+                               ("min_bed_temperature", bd[0]), ("max_bed_temperature", bd[1])) if v}
+    host = urllib.parse.urlparse(base).netloc
+    v = (p.get("variants") or [{}])[0]
+    try:
+        price = float(v.get("price")) if v.get("price") else None
+    except ValueError:
+        price = None
+    return {"uuid": None, "slug": f"shop-{host}-{p.get('handle')}", "brand": brand, "name": name, "type": typ, "color": hexc,
+            "tags": tags, "props": props, "photos": [i["src"] for i in (p.get("images") or [])[:3] if i.get("src")],
+            "packages": [{"w": int(w) if w else None, "d": d, "url": f"https://{host}/products/{p.get('handle')}", "sku": v.get("sku"),
+                          "price": price, "currency": "DKK" if host.endswith(".dk") else None, "available": v.get("available")}],
+            "source": host}
+
+
+def _shops_load():
+    try:
+        with open(SHOPS_PATH, encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        d = {}
+    if isinstance(d.get("materials"), list):                  # first format: a plain list
+        d["materials"] = {m["slug"]: m for m in d["materials"]}
+    d.setdefault("materials", {}); d.setdefault("sources", {})
+    return d
+
+
+def _shops_save(d):
+    with open(SHOPS_PATH + ".tmp", "w", encoding="utf-8") as fh:
+        json.dump(d, fh)
+    os.replace(SHOPS_PATH + ".tmp", SHOPS_PATH)
+    global _cat
+    _cat = None
+
+
+def _get(u, accept="application/json", timeout=20):
+    req = urllib.request.Request(u, headers={"User-Agent": "KOCH-Spool-Tracker (+https://github.com/KOCH-Engineering/koch-spool)", "Accept": accept})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(4_000_000).decode("utf-8", "replace")
+
+
+def _ld_products(html):
+    """schema.org Product blocks (JSON-LD) on a page – most webshops have them, often with the EAN (gtin13)."""
+    out = []
+    for blk in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S | re.I):
+        try:
+            j = json.loads(blk.strip())
+        except ValueError:
+            continue
+        stack = j if isinstance(j, list) else [j]
+        while stack:
+            x = stack.pop()
+            if isinstance(x, dict):
+                t = x.get("@type")
+                if t == "Product" or (isinstance(t, list) and "Product" in t):
+                    out.append(x)
+                for k in ("@graph", "hasVariant", "itemListElement"):
+                    if isinstance(x.get(k), list):
+                        stack += x[k]
+                if isinstance(x.get("item"), dict):
+                    stack.append(x["item"])
+    return out
+
+
+def _ld_to_material(x, url, host):
+    brand = x.get("brand")
+    brand = (brand.get("name") if isinstance(brand, dict) else brand) or ""
+    title = str(x.get("name") or "")
+    offer = x.get("offers") or {}
+    offer = offer[0] if isinstance(offer, list) and offer else offer
+    if isinstance(offer, dict) and offer.get("@type") == "AggregateOffer":
+        offer = {"price": offer.get("lowPrice"), "priceCurrency": offer.get("priceCurrency")}
+    gt = next((str(x.get(k)) for k in ("gtin13", "gtin", "gtin12", "gtin8", "ean") if x.get(k)), "")
+    img = x.get("image")
+    img = [img] if isinstance(img, str) else [i if isinstance(i, str) else (i or {}).get("url") for i in (img or [])]
+    if brand and not title.lower().startswith(brand.lower()):
+        title = f"{brand} - {title}"
+    fake = {"title": title.replace(" – ", " - "), "handle": re.sub(r"[^\w-]+", "-", urllib.parse.urlparse(url).path.strip("/"))[-80:],
+            "vendor": brand, "product_type": "filament", "tags": [], "body_html": "", "images": [{"src": u} for u in img if u][:3],
+            "variants": [{"price": (offer or {}).get("price"), "sku": x.get("sku")}]}
+    m = shop_product(fake, "https://" + host)
+    if not m:
+        return None
+    if brand and m["brand"] != brand and " - " not in str(x.get("name") or ""):
+        m["brand"] = brand
+    pk = m["packages"][0]
+    pk["url"] = url
+    pk["currency"] = (offer or {}).get("priceCurrency") or pk["currency"]
+    if re.fullmatch(r"\d{8,14}", gt):
+        pk["gtin"] = gt.zfill(13) if len(gt) == 12 else gt
+    return m
+
+
+def shop_crawl(base, max_pages=300):
+    """Read one source. Shopify shops through their product list; any other shop through the product pages'
+    schema.org data (found from the links on the page you gave). New filaments are added to the stored table –
+    nothing is forgotten, so the table only gets bigger and better."""
+    host = urllib.parse.urlparse(base).netloc
+    found, err = [], ""
+    try:
+        for page in range(1, 30):
+            ps = json.loads(_get(f"{base}/products.json?limit=250&page={page}")).get("products") or []
+            if not ps:
+                break
+            found += [m for m in (shop_product(p, base) for p in ps) if m]
+            time.sleep(0.5)
+    except Exception:  # noqa: BLE001 – not Shopify: crawl the pages instead
+        found = []
+    if not found:
+        try:
+            html = _get(base, "text/html")
+            links = []
+            for h in re.findall(r'href=["\']([^"\'#]+)["\']', html):
+                u = urllib.parse.urljoin(base, h)
+                if urllib.parse.urlparse(u).netloc == host and u not in links and u.rstrip("/") != base.rstrip("/") and re.search(r"/(product|produkt|p)/|\.html?$|filament", u, re.I):
+                    links.append(u)
+            for x in _ld_products(html):
+                m = _ld_to_material(x, x.get("url") or base, host)
+                if m: found.append(m)
+            for u in links[:max_pages]:
+                try:
+                    for x in _ld_products(_get(u, "text/html", 12)):
+                        m = _ld_to_material(x, u, host)
+                        if m: found.append(m)
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(0.4)
+        except Exception as e:  # noqa: BLE001
+            err = str(e)
+    for m in found:
+        m["source"] = host
+    return found, err
+
+
+def shops_refresh(only=None):
+    with tx() as c:
+        v = _meta(c, "shops")
+    urls = [u.strip().rstrip("/") for u in (SHOPS_DEFAULT if v is None else v).split("\n") if u.strip()]
+    if only:
+        urls = [u for u in urls if u == only.rstrip("/")]
+    d, errors, total_new = _shops_load(), [], 0
+    for base in urls:
+        found, err = shop_crawl(base)
+        new, tries = 0, 0
+        for m in found:
+            old = d["materials"].get(m["slug"])
+            if not old:
+                new += 1
+            elif old.get("gtin_tried"):              # keep what earlier reads learnt (the EAN from the product page)
+                m["gtin_tried"] = True
+                if old["packages"] and old["packages"][0].get("gtin") and not m["packages"][0].get("gtin"):
+                    m["packages"][0]["gtin"] = old["packages"][0]["gtin"]
+            # learn the EAN once per product from its page (schema.org gtin), a few hundred per read
+            if not m.get("gtin_tried") and not m["packages"][0].get("gtin") and tries < 400:
+                tries += 1; m["gtin_tried"] = True
+                try:
+                    for x in _ld_products(_get(m["packages"][0]["url"], "text/html", 12)):
+                        g = next((str(x.get(k)) for k in ("gtin13", "gtin", "gtin12", "ean") if x.get(k)), "")
+                        if not g:
+                            for o in (x.get("offers") if isinstance(x.get("offers"), list) else [x.get("offers") or {}]):
+                                g = g or next((str(o.get(k)) for k in ("gtin13", "gtin", "gtin12") if isinstance(o, dict) and o.get(k)), "")
+                        if re.fullmatch(r"\d{8,14}", g):
+                            m["packages"][0]["gtin"] = g.zfill(13) if len(g) == 12 else g
+                            break
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(0.4)
+            m["seen"] = time.strftime("%Y-%m-%d")
+            d["materials"][m["slug"]] = m
+        d["sources"][base] = {"read": time.strftime("%Y-%m-%d %H:%M"), "found": len(found), "new": new, "error": err or ("" if found else "Ingen filamenter fundet")}
+        if err or not found:
+            errors.append(f"{base}: {err or 'ingen filamenter fundet'}")
+        total_new += new
+    d["built"] = time.strftime("%Y-%m-%d %H:%M")
+    _shops_save(d)
+    return {"count": len(d["materials"]), "new": total_new, "errors": errors}
+
+
+def _shops_auto():
+    """Read the sources again once a week in the background."""
+    while True:
+        try:
+            age = time.time() - os.path.getmtime(SHOPS_PATH) if os.path.exists(SHOPS_PATH) else 1e9
+            if age > 7 * 86400:
+                shops_refresh()
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(6 * 3600)
+
+
+@app.get("/api/shops")
+def shops_get():
+    with tx() as c:
+        v = _meta(c, "shops")
+    d = _shops_load()
+    urls = SHOPS_DEFAULT if v is None else v
+    by = {}
+    for m in d["materials"].values():
+        by[m.get("source")] = by.get(m.get("source"), 0) + 1
+    src = [dict(url=u, stored=by.get(urllib.parse.urlparse(u).netloc, 0), **d["sources"].get(u.rstrip("/"), {})) for u in urls.split("\n") if u.strip()]
+    return {"urls": urls, "built": d.get("built", ""), "count": len(d["materials"]), "sources": src}
+
+
+@app.put("/api/shops")
+def shops_put(body: dict = Body(...)):
+    urls = [u.strip() for u in str(body.get("urls", "")).split("\n") if u.strip()]
+    for u in urls:
+        if not re.match(r"https://[\w.-]+\.\w+(/[^\s]*)?$", u):
+            raise HTTPException(400, f"Ikke en butiksadresse: {u}")
+    with tx() as c:
+        _set_meta(c, "shops", "\n".join(urls))
+    return {"ok": True}
+
+
+@app.post("/api/shops/refresh")
+def shops_refresh_api(body: dict = Body(default={})):
+    return shops_refresh((body or {}).get("url"))
+
+
+threading.Thread(target=_shops_auto, daemon=True).start()
 
 
 def cat_public(m, full=False):
@@ -631,7 +925,10 @@ def filament_create(body: dict = Body(...)):
             fid = _save_filament(c, data)
             for i, u in enumerate(m.get("photos", [])):
                 c.execute("INSERT INTO images(filament_id,url,sort,created) VALUES(?,?,?,?)", (fid, u, i, now()))
-            if pk.get("url"):
+            if pk.get("url") and m.get("source"):      # a shop: the link carries the shop's price, so stock gets a list price
+                c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
+                          (fid, "buy", m["source"], pk["url"], pk.get("price"), pk.get("currency") or "DKK", now()))
+            elif pk.get("url"):
                 c.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)",
                           (fid, "product", "Producentens produktside", pk["url"], now()))
             return {"id": fid}

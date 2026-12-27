@@ -16,6 +16,7 @@ const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), co
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
 const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer") };
+const money = (v, cur) => v == null ? "" : `${Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || "DKK"}`;
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
@@ -845,7 +846,7 @@ route("spool", async ([id]) => {
 route("catalog", async (_, q) => {
   if (q.slug) return catalogItem(q.slug, +q.package || 0);
   const facets = await api("/api/catalog/facets");
-  app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) : ""}</span></div>
+  app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? (VERSION.catalog.opt || VERSION.catalog.count).toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) + (VERSION.catalog.shops ? L` · ${VERSION.catalog.shops.toLocaleString(LOCALE)} fra butikker` : "") : ""}</span></div>
     <div class="row" style="margin-bottom:.8rem"><input id="cq" placeholder="Søg, fx prusament petg galaxy" value="${esc(q.q || "")}" style="flex:1;min-width:200px">
       <select id="ct"><option value="">Alle materialer</option>${facets.types.slice(0, 80).map(([t, n]) => `<option ${q.type === t ? "selected" : ""} value="${esc(t)}">${esc(t)} (${n})</option>`).join("")}</select>
       <select id="cb"><option value="">Alle brands</option>${facets.brands.map(([b, n]) => `<option ${q.brand === b ? "selected" : ""} value="${esc(b)}">${esc(b)} (${n})</option>`).join("")}</select></div>
@@ -859,11 +860,11 @@ route("catalog", async (_, q) => {
     $("#cres").className = "";
     // the catalogue only holds the brands in OpenPrintTag – your own filaments of other brands are shown too, and one can be made from here
     const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${esc(f.type || "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div></a>`).join("")}</div>` : "";
-    const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i OpenPrintTag-databasen (den har ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands – ikke alle). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
+    const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
     $("#cres").innerHTML = ownHtml + none + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
-      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</div><div class="small muted">${esc(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
-      <span class="small muted">${m.packages.length} pakninger</span></a>`).join("")}</div>`;
+      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${esc(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
+      <span class="small muted">${m.packages.length === 1 ? L("1 pakning") : L`${m.packages.length} pakninger`}</span></a>`).join("")}</div>`;
     if ($("#cNew")) $("#cNew").onclick = () => { const w = qq.split(/\s+/); const known = own[0] && own[0].brand; editFilament({ diameter: 1.75, color: "#888888", brand: known || (b || w[0] || "").toUpperCase(), name: known ? qq : w.slice(1).join(" "), type: t || "" }); };
   };
   let h; $("#cq").oninput = () => { clearTimeout(h); h = setTimeout(doSearch, 300); };
@@ -881,7 +882,7 @@ async function catalogItem(slug, pk) {
     <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${esc(m.type)}</span>${m.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
-    <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">produktside ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
+    <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">${x.price ? esc(money(x.price, x.currency)) + " · " : ""}EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">${m.source ? esc(m.source) : L("produktside")} ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
     <div class="form" style="margin-top:.8rem"><label class="f">Ruller at oprette nu<input name="count" type="number" min="0" max="50" value="1"></label><label class="f">Placering<select name="loc">${locOptions()}</select></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Opret filament${""}</button></div></form></div></div>`;
   $("#cf").onsubmit = async (e) => {
@@ -1414,7 +1415,10 @@ route("settings", async () => {
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
-  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit"></textarea></label>
+    <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span></div>
+    <div id="shopList" class="small" style="margin-top:.3rem"></div>
+    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge.</p></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
 
   <h2>Om</h2><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
@@ -1433,6 +1437,21 @@ route("settings", async () => {
     if ($("#mcpOff")) $("#mcpOff").onclick = () => set(false);
   };
   api("/api/mcp").then(mcpDraw).catch(() => {});
+  const shopRead = async (url) => {
+    $("#shopInfo").textContent = L("Læser … (første gang op til nogle minutter)");
+    const r = await run(() => post("/api/shops/refresh", url ? { url } : {}));
+    if (r) toast(L`${r.new} nye filamenter · ${r.count} i alt`);
+    if (r && r.errors && r.errors.length) toast(L("Kunne ikke læse: ") + r.errors.join("; "), true);
+    VERSION = await api("/api/version"); shopDraw();
+  };
+  const shopDraw = async () => { const r = await api("/api/shops"); $("#shopUrls").value = r.urls;
+    $("#shopInfo").textContent = r.built ? L`${r.count} filamenter gemt` : L("Ikke læst endnu");
+    $("#shopList").innerHTML = r.sources.map((x) => L`<div class="row" style="gap:.4rem;flex-wrap:nowrap"><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.url.replace(/^https:\/\//, ""))}</span>
+      <span class="muted" style="white-space:nowrap">${x.read ? L`${x.stored} gemt · læst ${esc(x.read)}${x.new ? L` · ${x.new} nye` : ""}` : L("ikke læst")}${x.error ? " · ⚠️ " + esc(LS(x.error)) : ""}</span>
+      <button class="sm" data-sread="${esc(x.url)}">Genlæs</button></div>`).join("");
+    $$("[data-sread]").forEach((b) => (b.onclick = () => shopRead(b.dataset.sread))); };
+  shopDraw();
+  $("#shopSave").onclick = async () => { await run(() => put("/api/shops", { urls: $("#shopUrls").value })); shopRead(); };
   $("#lang").onchange = async (e) => {
     const l = e.target.value;
     await run(() => put("/api/lang", { lang: l }));
