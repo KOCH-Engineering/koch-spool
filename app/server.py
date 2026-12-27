@@ -185,32 +185,32 @@ def health():
 
 
 # ------------------------------------------------------------------ version / update check (as OnCue)
-_latest = {"t": 0, "sha": "", "ok": 0, "building": False}
+_latest = {"t": 0, "sha": "", "ok": 0, "pending": "", "pending_msg": ""}
 
 
 def latest_built():
+    """One GitHub call: the newest code commit on main and the newest built image (the bot's "Deploy image sha-…" commit)."""
     if time.time() - _latest["t"] > (90 if _latest["ok"] else 20):
         _latest["t"] = time.time()
-        try:  # is GitHub Actions building a new version right now?
-            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/actions/runs?per_page=5",
+        try:
+            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits?sha=main&per_page=15",
                                          headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME})
-            runs = json.loads(urllib.request.urlopen(req, timeout=6).read()).get("workflow_runs", [])
-            _latest["building"] = any(r.get("status") in ("queued", "in_progress", "waiting", "pending") for r in runs)
-        except Exception:  # noqa: BLE001
-            pass
-        for u in (f"https://api.github.com/repos/{APP_REPO}/contents/docker-compose.yml?ref=main",
-                  f"https://raw.githubusercontent.com/{APP_REPO}/main/docker-compose.yml"):
+            commits = json.loads(urllib.request.urlopen(req, timeout=6).read())
+            code = next((c for c in commits if not c["commit"]["message"].startswith("Deploy image")), None)
+            built = next((re.search(r"sha-([0-9a-f]{7,40})", c["commit"]["message"]) for c in commits
+                          if c["commit"]["message"].startswith("Deploy image")), None)
+            if built:
+                _latest.update(sha=built.group(1), ok=1)
+            _latest["pending"] = code["sha"] if code else ""
+            _latest["pending_msg"] = code["commit"]["message"].split("\n")[0][:90] if code else ""
+        except Exception as e:  # noqa: BLE001
+            print("update check (commits) failed:", e, flush=True)
             try:
-                req = urllib.request.Request(u, headers={"Accept": "application/vnd.github.raw", "User-Agent": APP_NAME})
-                txt = urllib.request.urlopen(req, timeout=6).read().decode()
-                m = re.search(r"image:\s*\S+:sha-([0-9a-f]{7,40})", txt)
-                if m:
-                    _latest.update(sha=m.group(1), ok=1)
-                    break
-            except Exception as e:  # noqa: BLE001
-                print("update check failed:", u, e, flush=True)
-        else:
-            _latest["ok"] = 0
+                req = urllib.request.Request(f"https://raw.githubusercontent.com/{APP_REPO}/main/docker-compose.yml", headers={"User-Agent": APP_NAME})
+                m = re.search(r"image:\s*\S+:sha-([0-9a-f]{7,40})", urllib.request.urlopen(req, timeout=6).read().decode())
+                _latest.update(sha=m.group(1), ok=1) if m else _latest.update(ok=0)
+            except Exception:  # noqa: BLE001
+                _latest["ok"] = 0
     return _latest["sha"]
 
 
@@ -220,7 +220,8 @@ def version():
     upd = bool(new) and not new.startswith(SHA[:7])
     cat = catalog()
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
-            "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest.get("building")) and SHA != "dev",
+            "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
+            "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
             "checked": bool(new), "repo": APP_REPO, "locked": bool(ACCESS_CODE),
             "catalog": {"count": cat["count"], "built": cat["built"]}}
 
