@@ -2833,3 +2833,7 @@ def index():
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+# the brochure (docs/ in the repo, copied into the image) – public, no access code
+_DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
+if os.path.isdir(_DOCS):
+    app.mount("/brochure", StaticFiles(directory=_DOCS, html=True), name="brochure")

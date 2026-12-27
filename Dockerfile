@@ -16,6 +16,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN pip install "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart Pillow reportlab "qrcode>=7.4" pypdfium2
 WORKDIR /app
 COPY app/ /app/
+COPY docs/ /app/docs/
 COPY --from=catalog /catalog.json.gz /app/catalog.json.gz
 ARG GIT_SHA=dev
 ARG BUILD_NUM=0
