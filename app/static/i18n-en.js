@@ -1131,4 +1131,5 @@ window.I18N_EN = {
   "Ingen ruller:": "No spools:",
   "Kun de valgte printes. Når Brother har taget dem, fjernes de fra køen af sig selv – de andre bliver stående.": "Only the selected ones are printed. When the Brother has taken them, they leave the queue by themselves – the others stay.",
   "Kun de valgte printes. Print åbner én PDF med én label pr. side (tapebredde {} mm) – tryk ✓ Printet bagefter, så fjernes netop de valgte fra køen.": "Only the selected ones are printed. Print opens one PDF with one label per page ({} mm tape) – press ✓ Printed afterwards, and just the selected ones leave the queue.",
+  "navn@eksempel.dk": "name@example.com",
 };

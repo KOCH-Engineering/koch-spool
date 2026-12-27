@@ -163,7 +163,7 @@ async function copyText(t) { try { await navigator.clipboard.writeText(t); toast
 function trustedDialog(t, done) {
   t = t || { share_counts: true, share_locations: false, sharing: true };
   dialog(L`<h2>${t.id ? L("Ret betroet") : L("Ny betroet")}</h2>
-    <div class="form"><label class="f">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin"></label><label class="f">E-mail (til invitationen)<input name="email" type="email" value="${esc(t.email || "")}"></label>
+    <div class="form"><label class="f full">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><label class="f full">E-mail (til invitationen)<input name="email" type="email" value="${esc(t.email || "")}" placeholder="navn@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <label class="row small full"><input type="checkbox" name="sharing" ${t.sharing ? "checked" : ""}> Personen må se mit lager (filament og mængde)</label>
     <label class="row small full"><input type="checkbox" name="share_counts" ${t.share_counts ? "checked" : ""}> … og antal ruller</label>
     <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> … og hvor rullerne ligger (rum og placering)</label>
