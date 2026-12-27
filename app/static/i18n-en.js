@@ -942,4 +942,5 @@ window.I18N_EN = {
   "~Tilbage fra {} – brugte {} g": "Back from {} – used {} g",
   "~Tilbage fra {} (ikke vejet)": "Back from {} (not weighed)",
   "🤝 Lånt ud til": "🤝 Lent to",
+  "QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på": "QR codes and barcodes are read anywhere in the picture – keep the code sharp and close",
 };

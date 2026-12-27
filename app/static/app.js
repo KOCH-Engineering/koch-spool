@@ -1014,7 +1014,7 @@ route("scan", async () => {
     <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
-      <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div></div>
+      <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
     <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen – én gang">Læs én gang</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
@@ -1121,10 +1121,10 @@ route("scan", async () => {
   $("#sStart").onclick = async () => {
     try {
       await loadZXing();
-      const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]);
+      const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
-      await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
+      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
     } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
   // K-scanner: keeps reading the frame for a hand-written K-number only (QR/barcodes are ignored meanwhile).
@@ -1154,7 +1154,7 @@ route("scan", async () => {
     }
   }
   const kSet = async (on) => {
-    kOn = on; $("#sK").classList.toggle("pri", on); $("#sK").textContent = on ? L("🔤 K-scanner til") : "🔤 K-scanner";
+    kOn = on; $("#sK").classList.toggle("pri", on); $("#sCam").classList.toggle("kmode", on); $("#sK").textContent = on ? L("🔤 K-scanner til") : "🔤 K-scanner";
     $("#kStat").style.display = on ? "" : "none"; kStatus(L("🔤 Henter læseren… (første gang ca. 6 MB)"));
     if (on) { try { await loadOCR(); kLoop(); } catch (e) { kStatus(L("Kunne ikke hente læseren: ") + esc(e.message || e)); } }
   };
@@ -1175,6 +1175,7 @@ route("scan", async () => {
   // hand-written K-number: OCR + examples of the handwriting that grow every time a reading is confirmed or corrected
   $("#sOcr").onclick = async () => {
     const res = $("#sRes");
+    $("#sCam").classList.add("kmode"); setTimeout(() => { if (!kOn) $("#sCam").classList.remove("kmode"); }, 2500);
     res.innerHTML = L`<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
     try {
       await loadOCR();

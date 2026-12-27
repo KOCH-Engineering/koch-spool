@@ -171,3 +171,8 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 @media (max-width: 700px) { .settings-rows .srow { grid-template-columns: 1fr; } }
 #pdbRes tr[hidden]{display:none}
 .loccard{position:relative;padding-right:2.6rem}.loccard .lbtn{position:absolute;top:.55rem;right:.55rem}
+/* the dashed frame is only for hand-written K-numbers; barcodes and QR codes are read in the whole picture */
+#sCam .ocrbox { display: none; }
+#sCam.kmode .ocrbox { display: block; }
+#sCam .camhint { position: absolute; left: 0; right: 0; bottom: .4rem; text-align: center; font-size: .75rem; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); pointer-events: none; }
+#sCam.kmode .camhint { display: none; }
