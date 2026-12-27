@@ -905,12 +905,23 @@ def locations():
         return out
 
 
+def _loc_dupe(c, name, room_id, not_id=0):
+    """Another location with the same name (case and spaces ignored) in the same room?"""
+    n = re.sub(r"\s+", " ", str(name or "")).strip().lower()
+    for r in c.execute("SELECT id, name FROM locations WHERE COALESCE(room_id,0)=COALESCE(?,0) AND id<>?", (room_id or None, not_id)):
+        if re.sub(r"\s+", " ", r["name"]).strip().lower() == n:
+            return r
+    return None
+
+
 @app.post("/api/locations")
 def location_add(body: dict = Body(...)):
     name = str(body.get("name", "")).strip()
     if not name:
         raise HTTPException(400, "Navn mangler")
     with tx() as c:
+        if _loc_dupe(c, name, body.get("room_id")):
+            raise HTTPException(409, "Der er allerede en placering med det navn i rummet – giv den et navn, der skiller dem ad (fx \"På gulv ved vinduet\")")
         return {"id": c.execute("INSERT INTO locations(name,notes,room_id) VALUES(?,?,?)",
                                 (name, body.get("notes", ""), body.get("room_id") or None)).lastrowid}
 
@@ -918,11 +929,32 @@ def location_add(body: dict = Body(...)):
 @app.put("/api/locations/{lid}")
 def location_update(lid: int, body: dict = Body(...)):
     with tx() as c:
+        cur = one(c, "SELECT * FROM locations WHERE id=?", lid)
+        if cur and _loc_dupe(c, body.get("name") or cur["name"], body["room_id"] if "room_id" in body else cur["room_id"], lid):
+            raise HTTPException(409, "Der er allerede en placering med det navn i rummet – giv den et navn, der skiller dem ad (fx \"På gulv ved vinduet\")")
         c.execute("UPDATE locations SET name=COALESCE(?,name), notes=COALESCE(?,notes), wled_url=COALESCE(?,wled_url) WHERE id=?",
                   (body.get("name"), body.get("notes"), body.get("wled_url"), lid))
         if "room_id" in body:
             c.execute("UPDATE locations SET room_id=? WHERE id=?", (body.get("room_id") or None, lid))
     return {"ok": True}
+
+
+@app.post("/api/locations/{lid}/merge")
+def location_merge(lid: int, body: dict = Body(...)):
+    """Move everything from this location to another one and remove this one (for two places that are really the same)."""
+    into = int(body.get("into") or 0)
+    with tx() as c:
+        a, b = one(c, "SELECT * FROM locations WHERE id=?", lid), one(c, "SELECT * FROM locations WHERE id=?", into)
+        if not a or not b or lid == into:
+            raise HTTPException(404, "Placeringen findes ikke")
+        sp = [r["id"] for r in c.execute("SELECT id FROM spools WHERE location_id=?", (lid,))]
+        c.execute("UPDATE spools SET location_id=? WHERE location_id=?", (into, lid))
+        for sid in sp:
+            _log(c, sid, "move", None, None, f"Flyttet til {loc_label(c, into)}")
+        if a.get("notes") and not b.get("notes"):
+            c.execute("UPDATE locations SET notes=? WHERE id=?", (a["notes"], into))
+        c.execute("DELETE FROM locations WHERE id=?", (lid,))
+    return {"ok": True, "moved": len(sp), "into": into}
 
 
 @app.delete("/api/locations/{lid}")

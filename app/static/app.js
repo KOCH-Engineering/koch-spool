@@ -926,7 +926,9 @@ async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms
 route("locations", async () => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
   const tp = () => lsGet("tape") || 24;
-  const card = (l) => L`<div class="card loccard"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
+  const nk = (l) => `${l.room_id || 0}|${String(l.name).trim().toLowerCase().replace(/\s+/g, " ")}`;
+  const cnt = {}; ls.forEach((l) => (cnt[nk(l)] = (cnt[nk(l)] || 0) + 1));
+  const card = (l) => L`<div class="card loccard${cnt[nk(l)] > 1 ? " dupe" : ""}"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b>${cnt[nk(l)] > 1 ? L` <span class="pill err" title="Samme navn som en anden placering her – ret eller flet dem">⚠ dobbelt</span>` : ""}<div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
     <a class="btn sm lbtn" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="Print label til kassen/hylden (${tp()} mm tape)">🏷️</a></div>`;
   const groups = rs.map((r) => ({ r, ls: ls.filter((l) => l.room_id === r.id) }));
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
@@ -986,11 +988,18 @@ route("location", async ([id]) => {
     <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}`)}" style="flex-basis:100%">
     <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
-    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
+    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button id="mrgL" title="Flyt alt herfra til en anden placering og fjern denne">Flet med …</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
   tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#edL").onclick = () => editLoc(l);
+  $("#mrgL").onclick = () => {
+    const others = ls.filter((x) => x.id !== l.id).sort((a, b) => (b.room_id === l.room_id) - (a.room_id === l.room_id) || (b.name.toLowerCase() === l.name.toLowerCase()) - (a.name.toLowerCase() === l.name.toLowerCase()));
+    dialog(L`<h2>Flet ${esc(l.name)} med …</h2><p class="small muted">Alle ruller herfra (${sp.length}) flyttes til den placering, du vælger, og ${esc(l.name)} fjernes. Labels på den anden placering virker stadig.</p>
+      <label class="f">Flyt til<select name="into">${others.map((x) => `<option value="${x.id}">${esc(x.label || x.name)}${x.notes ? " – " + esc(x.notes) : ""}</option>`).join("")}</select></label>
+      <div class="row" style="margin-top:1rem"><button class="pri">Flet</button></div>`,
+    async (f) => { const r = await run(() => post(`/api/locations/${l.id}/merge`, { into: +f.into.value })); toast(L`Flettet – ${r.moved} ruller flyttet`); await locs(true); go(`#/location/${r.into}`); });
+  };
   $("#delL").onclick = async () => { if (await confirmDlg(L`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), L("Slettet")); await locs(true); go("#/locations"); } };
 });
 
@@ -999,6 +1008,25 @@ route("location", async ([id]) => {
 let scanner = null, scanBusy = false, lastCode = "", lastAt = 0;
 function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
+// read a barcode/QR from a picture: the whole picture and enlarged bands across the middle, with two ways of turning it black and white
+const ZX_FORMATS = () => [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.DATA_MATRIX];
+function zxDecode(cv) {
+  const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, ZX_FORMATS()); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  for (const B of [ZXing.HybridBinarizer, ZXing.GlobalHistogramBinarizer]) {
+    try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new B(new ZXing.HTMLCanvasElementLuminanceSource(cv))), hints).getText(); } catch {}
+  }
+  return null;
+}
+function zxPicture(src, w, h) {
+  const tries = [[0, 0, 1, 1, 1600], [0, .3, 1, .4, 2000], [.1, .25, .8, .5, 2000], [0, .15, 1, .35, 2000], [0, .5, 1, .35, 2000], [.2, .35, .6, .3, 1800]];
+  for (const [x, y, ww, hh, max] of tries) {
+    const sw = w * ww, sh = h * hh, k = Math.min(3, max / sw);
+    const cv = document.createElement("canvas"); cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+    const g = cv.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.drawImage(src, x * w, y * h, sw, sh, 0, 0, cv.width, cv.height);
+    const t = zxDecode(cv); if (t) return t;
+  }
+  return null;
+}
 function loadZXing() {
   return window.ZXing ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "/static/vendor/zxing.min.js"; sc.onload = res; sc.onerror = rej; document.head.append(sc); });
 }
@@ -1015,7 +1043,7 @@ route("scan", async () => {
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
-    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen – én gang">Læs én gang</button>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen – én gang">Læs én gang</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
   <div id="kStat" class="card small" style="display:none;margin-top:.5rem;padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
@@ -1136,6 +1164,29 @@ route("scan", async () => {
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
       await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
     } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
+  };
+  // extra reader next to ZXing's own: every 0.7 s the middle of the picture is enlarged and tried again – small barcodes on boxes
+  const zxTimer = setInterval(() => {
+    const v = $("#sVid");
+    if (!v) { clearInterval(zxTimer); return; }
+    if (kOn || !scanner || !v.videoWidth || scanBusy) return;
+    try { const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) handle(t); } catch {}
+  }, 700);
+  $("#sPhoto input").onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+    const res = $("#sRes"); res.innerHTML = L`<div class="card muted">Læser stregkoden på billedet…</div>`;
+    try {
+      await loadZXing();
+      const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+      let t = zxPicture(img, img.width, img.height);
+      if (!t) {
+        res.innerHTML = L`<div class="card muted">Stregerne kunne ikke læses – læser tallene under dem… (første gang hentes læseren, ca. 6 MB)</div>`;
+        const cv = document.createElement("canvas"); const k = Math.min(1, 1800 / img.width); cv.width = img.width * k; cv.height = img.height * k;
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        await loadOCR(); t = await KochOCR.digits(cv);
+      }
+      if (t) { lastCode = ""; handle(t); } else res.innerHTML = L`<div class="card"><div class="issue warn">Kunne ikke læse stregkoden på billedet. Tag det tættere på og skarpt – eller skriv tallene under stregkoden i feltet.</div></div>`;
+    } catch (err) { res.innerHTML = `<div class="card"><div class="issue error">${esc(err.message || err)}</div></div>`; }
   };
   // K-scanner: keeps reading the frame for a hand-written K-number only (QR/barcodes are ignored meanwhile).
   // A number counts when it is read the same twice in a row and the spool exists.

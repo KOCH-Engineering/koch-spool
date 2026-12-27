@@ -297,5 +297,21 @@
     return saved;
   }
 
-  window.KochOCR = { read, learn, readSheet, saveSamples, count: async () => (await getSamples()).length };
+  // the digits printed under a barcode – used when the bars themselves can't be read. Only a number with a valid EAN/UPC check digit counts.
+  let worker3 = null;
+  async function digits(canvas) {
+    if (!worker3) {
+      if (!window.Tesseract) await loadScript(V + "tesseract.min.js");
+      worker3 = await Tesseract.createWorker("eng", 1, { workerPath: V + "worker.min.js", corePath: V, langPath: V + "lang", gzip: true });
+      await worker3.setParameters({ tessedit_char_whitelist: "0123456789 ", tessedit_pageseg_mode: "11" });
+    }
+    const { data } = await worker3.recognize(canvas);
+    const runs = (data.text || "").split(/\n/).map((l) => l.replace(/[^0-9]/g, ""));
+    const all = runs.join("");
+    const ok = (d) => { if (!/^\d{8}$|^\d{12,13}$/.test(d)) return false; const n = d.split("").map(Number), c = n.pop();
+      const sum = n.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0); return (10 - (sum % 10)) % 10 === c; };
+    for (const src of [...runs, all]) for (const L of [13, 12, 8]) for (let i = 0; i + L <= src.length; i++) { const d = src.slice(i, i + L); if (ok(d)) return d; }
+    return null;
+  }
+  window.KochOCR = { read, learn, readSheet, saveSamples, digits, count: async () => (await getSamples()).length };
 })();
