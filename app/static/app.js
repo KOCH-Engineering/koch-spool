@@ -670,10 +670,11 @@ route("scan", async () => {
         const ad = (a.match(/\d+/) || [""])[0];
         if (!ad) return toast("Skriv nummeret, fx K012", true);
         const full = "K" + ad.padStart(3, "0");
-        // learn from the characters exactly as written (with the digits that were seen), and record the hit rate
-        const seen = (r.text.match(/K?\d+/) || [""])[0];
-        const written = (seen.startsWith("K") ? "K" : "") + (ad.length === seen.replace("K", "").length ? ad : ad.padStart(seen.replace("K", "").length, "0"));
-        await KochOCR.learn({ ...r, tess: code }, written.length === r.glyphs.length ? written : (r.glyphs.length === full.length ? full : written));
+        // learn from the characters exactly as they were written: "K12" is the same spool as K012, but the picture holds 3 characters
+        const n = String(parseInt(ad, 10));
+        const shown = (r.text.match(/K?\d+/) || [""])[0], kSeen = shown.startsWith("K"), nd = shown.replace("K", "").length;
+        const written = (kSeen ? "K" : "") + n.padStart(Math.max(nd, n.length), "0");
+        await KochOCR.learn({ ...r, tess: code }, written);
         lastCode = ""; handle(full);
       };
       if ($("#oOk")) $("#oOk").onclick = () => go(code);
