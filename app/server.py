@@ -96,7 +96,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
-           ("spools", "label_q", "INTEGER DEFAULT 0")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -1701,6 +1701,90 @@ def run_delete(rid: int):
             _rm_img(r["photo"])
         c.execute("DELETE FROM print_runs WHERE id=?", (rid,))
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ sharing with others (open data on GitHub)
+PROFILES_REPO = os.environ.get("PROFILES_REPO", "KOCH-Engineering/koch-spool-profiles")
+_community = {"t": 0.0, "data": None}
+
+
+def _share_payload(c, r):
+    """The anonymous record for koch-spool-profiles: no file name, photo, note, spool numbers or addresses."""
+    st = r["settings"]
+    sp = sorted(r["spools"], key=lambda x: -((r["grams"] or [0] * 9)[x["tool"] - 1] if x["tool"] and x["tool"] - 1 < len(r["grams"] or []) else 0))
+    if not sp:
+        raise HTTPException(400, "Der sad ingen rulle i printeren – vælg rullen, før printet deles")
+    f = one(c, "SELECT brand, name, type, color FROM filaments WHERE id=?", sp[0]["filament_id"])
+    p = one(c, "SELECT model, nozzle_d, tools FROM printers WHERE id=?", r["printer_id"]) or {}
+    if not f:
+        raise HTTPException(404, "Filament findes ikke")
+    if r["rating"] not in (1, -1):
+        raise HTTPException(400, "Giv printet 👍 eller 👎, før det deles")
+    rec = {"v": 1, "app": f"koch-spool {SHA[:7]}",
+           "filament": {"brand": f["brand"], "name": f["name"], "type": f["type"], **({"color": f["color"]} if f.get("color") else {})},
+           "printer": {"model": st.get("printer_model") or p.get("model") or "", "nozzle_d": st.get("nozzle_d") or p.get("nozzle_d"), "tools": p.get("tools") or 1},
+           "settings": {k: st[k] for k in ("nozzle_temp", "bed_temp", "layer_height", "infill_pct", "brim_mm", "speed_pct", "fan_pct", "supports") if st.get(k) is not None},
+           "result": {"rating": r["rating"], "issues": r["issues"], "state": r.get("state") or "done"},
+           "print": {k: v for k, v in (("duration_s", r.get("duration_s")), ("grams", sum(g for g in (r["grams"] or []) if g) or None)) if v}}
+    return rec
+
+
+@app.get("/api/runs/{rid}/share")
+def run_share(rid: int):
+    import urllib.parse
+    with tx() as c:
+        r = one(c, "SELECT * FROM print_runs WHERE id=?", rid)
+        if not r:
+            raise HTTPException(404, "Printet findes ikke")
+        r = _run_out(r)
+        rec = _share_payload(c, r)
+        c.execute("UPDATE print_runs SET shared=? WHERE id=?", (now(), rid))
+    f = rec["filament"]
+    title = f"Print result: {f['brand']} {f['name']} on {rec['printer']['model']} {rec['printer']['nozzle_d']} mm – {'good' if rec['result']['rating'] > 0 else 'bad'}"
+    q = urllib.parse.urlencode({"template": "share-print.yml", "title": title, "data": json.dumps(rec, ensure_ascii=False, indent=1)})
+    return {"record": rec, "url": f"https://github.com/{PROFILES_REPO}/issues/new?{q}"}
+
+
+def community_index():
+    """index.json from koch-spool-profiles (cached for an hour)."""
+    if _community["data"] is None or time.time() - _community["t"] > 3600:
+        try:
+            url = f"https://raw.githubusercontent.com/{PROFILES_REPO}/main/index.json"
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "koch-spool"}), timeout=8) as res:
+                _community["data"] = json.loads(res.read())
+        except Exception as e:  # noqa: BLE001
+            print("community index:", e, flush=True)
+            if _community["data"] is None:
+                _community["data"] = {"groups": [], "error": True}
+        _community["t"] = time.time()
+    return _community["data"]
+
+
+@app.put("/api/community/setting")
+def community_setting(body: dict = Body(...)):
+    with tx() as c:
+        _set_meta(c, "community", "1" if body.get("on", True) else "0")
+    return {"on": bool(body.get("on", True))}
+
+
+@app.get("/api/community/setting")
+def community_setting_get():
+    with tx() as c:
+        return {"on": _meta(c, "community") != "0"}
+
+
+@app.get("/api/community")
+def community(filament_id: int):
+    with tx() as c:
+        f = one(c, "SELECT brand, name, type FROM filaments WHERE id=?", filament_id)
+        if not f:
+            raise HTTPException(404, "Filament findes ikke")
+        if _meta(c, "community") == "0":
+            return {"off": True, "groups": []}
+    n = lambda x: re.sub(r"\s+", " ", str(x or "")).strip().lower()
+    idx = community_index()
+    gs = [g for g in idx.get("groups", []) if n(g["filament"]["brand"]) == n(f["brand"]) and n(g["filament"]["name"]) == n(f["name"])]
+    return {"groups": gs, "min": idx.get("min_contributors", 3), "generated": idx.get("generated"), "error": bool(idx.get("error")), "repo": PROFILES_REPO}
 
 
 def _median(xs):

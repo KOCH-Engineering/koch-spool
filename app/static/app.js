@@ -136,11 +136,12 @@ function runCard(r) {
       ${r.note ? `<div class="small" style="margin-top:.2rem">${esc(r.note)}</div>` : ""}</div>
     ${r.photo_src ? `<a href="${esc(r.photo_src)}" target="_blank"><img class="thumb" src="${esc(r.photo_src)}" alt=""></a>` : ""}
     <div class="row" style="flex:none">${r.rating ? `<span style="font-size:1.4rem">${r.rating > 0 ? "👍" : "👎"}</span>` : L`<button class="sm" data-rq="${r.id}" data-v="1">👍</button><button class="sm" data-rq="${r.id}" data-v="-1">👎</button>`}
-      <button class="sm" data-redit="${r.id}">Ret</button></div></div></div>`;
+      <button class="sm" data-redit="${r.id}">Ret</button>${r.rating ? (r.shared ? L`<button class="sm" data-share="${r.id}" title="Allerede delt – del igen">✓ Delt</button>` : L`<button class="sm" data-share="${r.id}" title="Del indstillinger og resultat anonymt med andre (åbent data på GitHub)">🌍 Del</button>`) : ""}</div></div></div>`;
 }
 function hookRuns(list, done) {
   $$("[data-rq]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rq, +b.dataset.v, done)));
   $$("[data-redit]").forEach((b) => (b.onclick = () => rateDialog(list.find((r) => r.id === +b.dataset.redit), done)));
+  $$("[data-share]").forEach((b) => (b.onclick = () => shareRun(+b.dataset.share, done)));
 }
 async function quickRate(id, v, done) {
   const r = await run(() => put(`/api/runs/${id}`, { rating: v }), v > 0 ? L("Tak – gemt som godt print") : null);
@@ -168,12 +169,35 @@ function rateDialog(r, done) {
   });
   $("#rDel").onclick = async () => { if (await confirmDlg(L("Slet dette print-resultat? Forbruget på rullerne ændres ikke."))) { await run(() => del(`/api/runs/${r.id}`), L("Slettet")); $("#dlg").close(); if (done) done(); } };
 }
+async function shareRun(id, done) {
+  const w = window.open("about:blank", "_blank");     // open now, so the browser doesn't block it as a pop-up
+  try {
+    const s = await api(`/api/runs/${id}/share`);
+    const rec = s.record, st = rec.settings;
+    if (w) w.close();
+    dialog(L`<h2>Del printet med andre</h2>
+      <p class="small">Indstillingerne og resultatet deles anonymt som åbent data (CC0) i <a href="https://github.com/KOCH-Engineering/koch-spool-profiles" target="_blank" rel="noopener">koch-spool-profiles</a> på GitHub, så andre med samme filament og printer kan lære af det.</p>
+      <div class="card small"><b>${esc(rec.filament.brand)} ${esc(rec.filament.name)}</b> (${esc(rec.filament.type)}) · ${esc(rec.printer.model)} · ${rec.printer.nozzle_d} mm<br>${settingsLine(st)}<br>${rec.result.rating > 0 ? L("👍 Godt") : L("👎 Dårligt")}${rec.result.issues.length ? " · " + rec.result.issues.map((i) => esc(ISSUE_NAMES[i] || i)).join(", ") : ""}</div>
+      <p class="small muted">Deles ikke: filnavn, foto, note, dine K-numre og serverens adresse. Det kræver en GitHub-konto: GitHub åbner en udfyldt formular – tryk <b>Submit</b> dér.</p>
+      <div class="row" style="margin-top:1rem"><a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener" id="shGo">Åbn på GitHub</a><button type="button" data-close>Fortryd</button></div>`, null);
+    $("#shGo").onclick = () => setTimeout(() => { $("#dlg").close(); if (done) done(); }, 300);
+  } catch (e) { if (w) w.close(); toast(e.message, true); }
+}
+function communityBlock(c) {
+  if (!c || c.off) return "";
+  const gs = c.groups || [];
+  const sure = gs.filter((g) => g.worked && Object.keys(g.worked).length);
+  return L`<div class="card" style="margin-bottom:.5rem;border-style:dashed"><b>🌍 Fællesskabet</b>
+    ${sure.length ? sure.map((g) => L`<div style="margin-top:.3rem"><b>${esc(g.printer_model)} · ${g.nozzle_d} mm</b> <span class="muted small">${g.contributors} personer · ${g.good} gode · ${g.bad} dårlige</span><div>Det virkede: ${settingsLine(g.worked)}${g.range.nozzle_temp && g.range.nozzle_temp[0] !== g.range.nozzle_temp[1] ? L` <span class="muted small">(dyse ${g.range.nozzle_temp[0]}–${g.range.nozzle_temp[1]} °C)</span>` : ""}</div>${Object.keys(g.issues).length ? L`<div class="small">Problemer: ${Object.entries(g.issues).map(([k, n]) => `${esc(ISSUE_NAMES[k] || k)} ×${n}`).join(", ")}</div>` : ""}</div>`).join("")
+      : gs.length ? L`<div class="small muted">${gs.reduce((a, g) => a + g.runs, 0)} delte print – et forslag vises, når mindst ${c.min} forskellige personer har haft gode print.</div>`
+      : c.error ? L`<div class="small muted">Kunne ikke hente fællesskabets data lige nu.</div>` : L`<div class="small muted">Ingen har delt print med dette filament endnu – del dine med 🌍 Del.</div>`}</div>`;
+}
 async function filamentRuns(fid) {
   const el = $("#fRuns");
   if (!el) return;
-  const [sum, list] = await Promise.all([api(`/api/runs/summary?filament_id=${fid}`), api(`/api/runs?filament_id=${fid}&limit=5`)]);
-  if (!list.length) { el.innerHTML = ""; return; }
-  el.innerHTML = L`<h2>Dine print med dette filament</h2>
+  const [sum, list, com] = await Promise.all([api(`/api/runs/summary?filament_id=${fid}`), api(`/api/runs?filament_id=${fid}&limit=5`), api(`/api/community?filament_id=${fid}`).catch(() => null)]);
+  if (!list.length) { el.innerHTML = com && (com.groups || []).length ? L`<h2>Print med dette filament</h2>${communityBlock(com)}` : ""; return; }
+  el.innerHTML = L`<h2>Dine print med dette filament</h2>${communityBlock(com)}
     ${sum.map((g) => L`<div class="card upd" style="margin-bottom:.5rem"><b>${esc(g.printer || L("Ukendt printer"))}${g.nozzle_d ? ` · ${g.nozzle_d} mm` : ""}</b>
       <span class="muted small">${g.good} gode · ${g.bad} dårlige · ${g.runs} i alt</span>
       ${g.good ? L`<div>Det virkede: ${settingsLine(g.worked)}${g.range.nozzle_temp && g.range.nozzle_temp[0] !== g.range.nozzle_temp[1] ? L` <span class="muted small">(dyse ${g.range.nozzle_temp[0]}–${g.range.nozzle_temp[1]} °C)</span>` : ""}</div>`
@@ -447,21 +471,30 @@ function hsl(hex) {
   return { h: (h + 360) % 360, s: sat, l };
 }
 const hueDist = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
-// how close a colour is to a family: 0 = right in it, larger = further away, null = not shown
-function colourScore(hex, fam) {
+// colour words in filament names (English and Danish) – a spool called "Light Grey" is grey whatever its colour code says
+const COLOUR_WORDS = { red: /\b(red|rød|crimson|scarlet|burgundy|bordeaux|ruby)/i, orange: /\b(orange|tangerine|amber)/i, gold: /\b(gold|guld|brass|messing|bronze)/i,
+  yellow: /\b(yellow|gul|lemon|citron)/i, lime: /\b(lime|neon green|chartreuse)/i, green: /\b(green|grøn|olive|oliven|army|mint|jade|emerald)/i,
+  teal: /\b(teal|turquoise|turkis|petrol)/i, cyan: /\b(cyan|aqua|sky|azure)/i, blue: /\b(blue|blå|navy|cobalt|marine|ultramarine)/i,
+  violet: /\b(violet|indigo|lavender|lavendel)/i, purple: /\b(purple|lilla|magenta|plum|grape)/i, pink: /\b(pink|rosa|rose|lyserød|fuchsia|coral)/i,
+  brown: /\b(brown|brun|chocolate|coffee|kaffe|wood|træ|beige|tan|sand|terracotta|copper|kobber)/i,
+  white: /\b(white|hvid|ivory|cream|natural|natur|transparent|clear|klar)/i, grey: /\b(gr[ae]y|grå|silver|sølv|graphite|grafit|titan|steel|stål|concrete|beton|ash)/i,
+  black: /\b(black|sort|jet|onyx|carbon|charcoal|kul|anthracite|antracit)/i };
+// how close a colour is to a family: 0 = right in it, larger = further away, null = not shown.
+// Broad on purpose: neighbours along the rainbow (and light/dark greys next to white/black) are shown after the exact matches.
+function colourScore(hex, fam, name) {
+  const byName = COLOUR_WORDS[fam] && COLOUR_WORDS[fam].test(String(name || ""));
   const c = hsl(hex);
-  if (!c) return null;
-  const grey = c.s < 0.15 || c.l > 0.93 || c.l < 0.09;
-  const brown = !grey && c.h >= 10 && c.h <= 50 && c.l < 0.42;
+  if (!c) return byName ? 0 : null;
+  const grey = c.s < 0.22 || c.l > 0.94 || c.l < 0.08;
+  const brown = !grey && c.h >= 10 && c.h <= 50 && c.l < 0.45;
   const [key, , , hue] = COLOURS.find((x) => x[0] === fam) || [];
-  if (key === "white") return grey && c.l > 0.7 ? 1 - c.l : c.l > 0.85 && c.s < 0.4 ? 0.3 + (1 - c.l) : null;
-  if (key === "black") return grey && c.l < 0.3 ? c.l : c.l < 0.18 ? 0.3 + c.l : null;
-  if (key === "grey") return grey && c.l >= 0.25 && c.l <= 0.8 ? Math.abs(c.l - 0.55) : null;
-  if (key === "brown") return brown ? 0 : !grey && c.h <= 40 && c.l < 0.55 ? 0.5 : null;
-  if (grey || hue == null) return null;
-  if (brown && !["red", "orange", "gold"].includes(key)) return null;
-  const d = hueDist(c.h, hue);
-  return d <= 42 ? d / 42 + (brown ? 0.4 : 0) : null;
+  let d = null;
+  if (key === "white") d = grey ? (c.l >= 0.55 ? (1 - c.l) * 0.6 : null) : c.l > 0.8 ? 0.4 + (1 - c.l) : null;
+  else if (key === "black") d = grey ? (c.l <= 0.45 ? c.l * 0.6 : null) : c.l < 0.2 ? 0.4 + c.l : null;
+  else if (key === "grey") d = grey ? Math.abs(c.l - 0.55) * 0.5 : c.s < 0.35 ? 0.5 + c.s : null;
+  else if (key === "brown") d = brown ? 0 : !grey && (c.h <= 50 || c.h >= 345) && c.l < 0.6 ? 0.5 : null;
+  else if (!grey && hue != null && !(brown && !["red", "orange", "gold", "yellow"].includes(key))) { const h = hueDist(c.h, hue); d = h <= 60 ? h / 60 : null; }
+  return byName ? 0 : d;
 }
 route("spools", async (_, q) => {
   await locs();
@@ -503,7 +536,7 @@ route("spools", async (_, q) => {
       if (F.cond === "low" && !(s.pct != null && s.pct < 15)) return false;
       if (words.length) { const hay = [s.code, f.brand, f.name, f.type, s.location, s.slot].join(" ").toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
       return true;
-    }).map((s) => ({ s, c: F.colour ? colourScore((s.filament || {}).color, F.colour) : 0 })).filter((x) => x.c != null);
+    }).map((s) => ({ s, c: F.colour ? colourScore((s.filament || {}).color, F.colour, (s.filament || {}).name) : 0 })).filter((x) => x.c != null);
     const num = (s) => parseInt(String(s.code).replace(/\D/g, "")) || 0;
     const by = { code: (a, b) => num(a.s) - num(b.s), least: (a, b) => (a.s.remaining_g ?? 1e9) - (b.s.remaining_g ?? 1e9), most: (a, b) => (b.s.remaining_g ?? -1) - (a.s.remaining_g ?? -1),
       name: (a, b) => ((a.s.filament || {}).brand + (a.s.filament || {}).name).localeCompare((b.s.filament || {}).brand + (b.s.filament || {}).name) }[F.sort || "code"];
@@ -798,7 +831,7 @@ route("scan", async () => {
   app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
-    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
+    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div></div>
@@ -848,7 +881,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
-      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
@@ -1057,7 +1090,7 @@ async function brotherSettings() {
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
 route("settings", async () => {
-  const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
+  const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
   const now = (id) => {
     const l = live.find((x) => x.id === id);
     if (!l || !l.ok) return l && l.linked ? L`<span class="muted">ikke forbundet lige nu</span>` : "–";
@@ -1089,12 +1122,14 @@ route("settings", async () => {
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
+  <h2>Fællesskabet</h2><div class="card"><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div>
   <h2>Sprog · Language</h2><div class="card"><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div>
   <h2>Sikkerhedskopi</h2><div class="card"><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div>
 
   <h2>Om</h2><div class="card small"><img src="/static/logo.svg" class="logo-big" alt="KOCH Spool Tracker"><p style="text-align:center;margin-top:-.4rem"><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</p>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>`;
+  $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
   $("#lang").onchange = async (e) => {
     const l = e.target.value;
     await run(() => put("/api/lang", { lang: l }));

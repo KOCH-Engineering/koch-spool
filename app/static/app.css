@@ -127,3 +127,6 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .card.run.bad { border-left: 4px solid #e03131; }
 .list.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.3rem}
 .upd b,.card.run b{overflow-wrap:anywhere}
+/* K-numbers: B612 Mono (made for cockpit displays – read fast and without mistakes). SIL OFL 1.1, see fonts/B612-OFL.txt */
+@font-face { font-family: "B612 Mono"; src: url("/static/fonts/b612-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+.nextk .k, .kcode { font-family: "B612 Mono", ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: .02em; }
