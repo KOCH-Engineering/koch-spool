@@ -455,7 +455,7 @@ def version(fresh: int = 0):
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
             "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
-            "catalog": {"count": cat["count"], "built": cat["built"]}}
+            "catalog": {"count": cat["count"], "built": cat["built"], "brands": len({m.get("brand") for m in cat["materials"]})}}
 
 
 # ------------------------------------------------------------------ catalog (OpenPrintTag database)

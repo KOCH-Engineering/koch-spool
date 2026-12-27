@@ -993,4 +993,9 @@ window.I18N_EN = {
   "Læs nu": "Read now",
   "Læs det kameraet ser lige nu: stregkode/QR i fuld opløsning, ellers tallene under stregerne, ellers et håndskrevet K-nummer": "Read what the camera sees now: barcode/QR at full resolution, else the digits under the bars, else a handwritten K-number",
   "🔢 Læser tallene under stregkoden…": "🔢 Reading the digits under the barcode…",
+  "Dine egne filamenter ({})": "Your own filaments ({})",
+  "{} findes ikke i OpenPrintTag-databasen (den har {} brands – ikke alle).": "{} is not in the OpenPrintTag database (it has {} brands – not all of them).",
+  "+ Opret {} selv": "+ Create {} yourself",
+  "Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.": "Tip: scan the barcode on the spool – then the EAN and brand are filled in for you.",
+  "{} fundet i kataloget{}": "{} found in the catalogue{}",
 };
