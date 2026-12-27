@@ -457,7 +457,9 @@ route("settings", async () => {
   const REL = { bonds: "Hæfter godt", weak: "Hæfter dårligt / slip-lag", soluble: "Opløselig støtte", avoid: "Bør ikke kombineres" };
   app.innerHTML = `<h1>Indstillinger</h1>
   <h2>Printere</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
-    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Maks</dt><dd>dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
+    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Maks</dt><dd>dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
+    ${p.link_info && p.link_info.summary ? `<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? " · serienr. " + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? "til" : "fra") : ""}</div>` : ""}
+    ${p.link_url ? `<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
 
   <h2>Materialepar (multi-filament)</h2><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
@@ -486,17 +488,23 @@ route("settings", async () => {
       <label class="f full">Adresse<input name="link_url" value="${esc(p.link_url || "")}" placeholder="fx 10.0.0.121"></label>
       <label class="f">Login<select name="link_auth"><option value="apikey" ${p.link_auth !== "digest" ? "selected" : ""}>API-nøgle</option><option value="digest" ${p.link_auth === "digest" ? "selected" : ""}>Brugernavn + adgangskode</option></select></label>
       <label class="f">Brugernavn (kun ved adgangskode)<input name="link_user" value="${esc(p.link_user || "maker")}"></label>
-      <label class="f full">API-nøgle / adgangskode${p.link_secret_set ? " – gemt, lad feltet stå tomt for at beholde den" : ""}<input name="link_secret" type="password" autocomplete="new-password"></label></div>
+      <label class="f full">API-nøgle / adgangskode${p.link_secret_set ? " – gemt, lad feltet stå tomt for at beholde den" : ""}<input name="link_secret" type="password" autocomplete="new-password"></label>
+      <label class="row small full"><input type="checkbox" name="auto_config" ${p.auto_config !== 0 ? "checked" : ""}> Hent dyse, model og værktøjer fra printeren automatisk</label></div>
       <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${p.id && p.link_url ? `<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? `<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:.5rem"></div>`,
     async (f) => {
       const b = { name: f.name.value, model: f.model.value, tools: +f.tools.value || 1, nozzle_d: +f.nozzle_d.value || 0.4, max_nozzle: +f.max_nozzle.value, max_bed: +f.max_bed.value, diameter: +f.diameter.value || 1.75, hardened: f.hardened.checked ? 1 : 0, enclosed: f.enclosed.checked ? 1 : 0, filter: f.filter.checked ? 1 : 0, notes: f.notes.value,
-        link_url: f.link_url.value, link_auth: f.link_auth.value, link_user: f.link_user.value, link_secret: f.link_secret.value };
+        link_url: f.link_url.value, link_auth: f.link_auth.value, link_user: f.link_user.value, link_secret: f.link_secret.value, auto_config: f.auto_config.checked ? 1 : 0 };
       await run(() => (p.id ? put(`/api/printers/${p.id}`, b) : post("/api/printers", b)), "Gemt"); render();
     });
     if ($("#testP")) $("#testP").onclick = async () => { $("#testRes").textContent = "Tester…"; try { const r = await post(`/api/printers/${p.id}/test`); $("#testRes").innerHTML = `<span class="issue ok">Forbundet: ${esc(r.state_da || r.state)} · plade ${Math.round(r.temp_bed ?? 0)} °C</span>`; } catch (e) { $("#testRes").innerHTML = `<span class="issue error">${esc(e.message)}</span>`; } };
     if (p.id) $("#delP").onclick = async () => { $("#dlg").close(); if (await confirmDlg(`Slet ${esc(p.name)}?`)) { await run(() => del(`/api/printers/${p.id}`)); render(); } };
   };
   $$("[data-ep]").forEach((b) => (b.onclick = () => editP(ps.find((p) => p.id === +b.dataset.ep))));
+  $$("[data-sync]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true; b.textContent = "Henter…";
+    try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? `Opdateret: ${Object.keys(r.changed).join(", ")}` : "Allerede opdateret – intet ændret"); render(); }
+    catch (e) { toast(e.message, true); b.disabled = false; b.textContent = "⟳ Hent fra printeren"; }
+  }));
   $("#addP").onclick = () => editP(null);
   const editPr = (p) => {
     p = p || { relation: "bonds" };

@@ -84,7 +84,8 @@ SEED_PRINTERS = [
 
 MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
-           ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''")]
+           ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
+           ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1")]
 
 
 def db():
@@ -805,12 +806,16 @@ def lookup(code: str):
 
 # ------------------------------------------------------------------ printers
 P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes",
-            "link_url", "link_auth", "link_user", "link_secret"]
+            "link_url", "link_auth", "link_user", "link_secret", "auto_config"]
 
 
 def _printer_public(p):
     p = dict(p)
     p["link_secret_set"] = bool(p.pop("link_secret", ""))
+    try:
+        p["link_info"] = json.loads(p.get("link_info") or "{}")
+    except ValueError:
+        p["link_info"] = {}
     return p
 
 
@@ -840,6 +845,7 @@ def printer_update(pid: int, body: dict = Body(...)):
     if "link_url" in vals:
         vals["link_url"] = _norm_url(vals["link_url"])
     _status.pop(pid, None)
+    _synced.pop(pid, None)
     if vals:
         with tx() as c:
             c.execute(f"UPDATE printers SET {','.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), pid])
@@ -940,6 +946,9 @@ def poll_printer(p):
     return st
 
 
+_synced: dict = {}
+
+
 def _poller():
     while True:
         try:
@@ -947,6 +956,12 @@ def _poller():
                 ps = rows(c.execute("SELECT * FROM printers WHERE link_url<>''"))
             for p in ps:
                 poll_printer(p)
+                if p.get("auto_config", 1) and time.time() - _synced.get(p["id"], 0) > 1800:
+                    _synced[p["id"]] = time.time()
+                    try:
+                        sync_printer_config(p)
+                    except Exception as e:  # noqa: BLE001
+                        print("printer config sync failed:", p["name"], e, flush=True)
         except Exception as e:  # noqa: BLE001
             print("printer poll failed:", e, flush=True)
         time.sleep(int(os.environ.get("PRINTER_POLL", "10")))
@@ -980,6 +995,92 @@ def printer_test(pid: int):
     if not st["ok"]:
         raise HTTPException(502, f"Kunne ikke nå printeren: {st.get('error')}")
     return st
+
+
+# Known Prusa models: values PrusaLink does not report (from Prusa's spec sheets)
+MODELS = {
+    "COREONE": {"model": "CORE One", "max_nozzle": 290, "max_bed": 120, "enclosed": 1, "tools": 1},
+    "COREONEL": {"model": "CORE One L", "max_nozzle": 290, "max_bed": 120, "enclosed": 1, "tools": 1},
+    "MK4": {"model": "MK4", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
+    "MK4S": {"model": "MK4S", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
+    "MK3.9": {"model": "MK3.9", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
+    "MINI": {"model": "MINI", "max_nozzle": 280, "max_bed": 100, "enclosed": 0, "tools": 1},
+    "XL": {"model": "XL", "max_nozzle": 290, "max_bed": 120, "enclosed": 0},
+}
+
+
+def _find(d, *keys):
+    """Search a (nested) PrusaLink answer for the first key whose name contains one of keys."""
+    stack = [d]
+    while stack:
+        x = stack.pop()
+        if isinstance(x, dict):
+            for k, v in x.items():
+                kl = k.lower()
+                if any(kk in kl for kk in keys) and not isinstance(v, (dict, list)):
+                    return v
+                stack.append(v)
+        elif isinstance(x, list):
+            stack.extend(x)
+    return None
+
+
+def sync_printer_config(p):
+    """Read the printer's own settings over PrusaLink and store them. Returns what changed."""
+    info, ver = {}, {}
+    try:
+        info = _link_get(p, "/api/v1/info")
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        ver = _link_get(p, "/api/version")
+    except Exception:  # noqa: BLE001
+        pass
+    if not info and not ver:
+        raise HTTPException(502, "Printeren svarede ikke på /api/v1/info")
+    raw = {"info": info, "version": ver}
+    upd = {}
+    nd = _find(info, "nozzle_diameter")
+    if isinstance(nd, (int, float)) and nd > 0:
+        upd["nozzle_d"] = round(float(nd), 2)
+    hard = _find(info, "hardened")
+    if isinstance(hard, bool):
+        upd["hardened"] = 1 if hard else 0
+    hf = _find(info, "high_flow")
+    model_txt = " ".join(str(v) for v in (_find(ver, "printer_type", "printer"), _find(info, "printer_type", "model"),
+                                          ver.get("hostname") if isinstance(ver, dict) else "", info.get("hostname") if isinstance(info, dict) else "") if v)
+    code = re.sub(r"[^A-Z0-9.]", "", model_txt.upper())
+    for k in sorted(MODELS, key=len, reverse=True):
+        if k.replace(".", "") in code.replace(".", ""):
+            upd.update({kk: vv for kk, vv in MODELS[k].items() if kk != "model"})
+            upd["model"] = MODELS[k]["model"] + (" INDX" if "INDX" in code else "")
+            break
+    tools = _find(info, "tool_count", "tools_count", "number_of_tools")
+    if isinstance(tools, int) and tools > 0:
+        upd["tools"] = tools
+    elif "INDX" in code:
+        m = re.search(r"INDX(\d+)", code)
+        if m:
+            upd["tools"] = int(m.group(1))
+    raw["summary"] = {"nozzle_d": upd.get("nozzle_d"), "hardened": hard, "high_flow": hf,
+                      "model": upd.get("model"), "tools": upd.get("tools"), "serial": _find(info, "serial"),
+                      "firmware": _find(info, "firmware") or _find(ver, "firmware") or _find(ver, "server"), "read": time.strftime("%Y-%m-%d %H:%M")}
+    with tx() as c:
+        cur = one(c, "SELECT * FROM printers WHERE id=?", p["id"])
+        changed = {k: v for k, v in upd.items() if cur.get(k) != v}
+        if changed:
+            c.execute(f"UPDATE printers SET {','.join(k + '=?' for k in changed)} WHERE id=?", [*changed.values(), p["id"]])
+        c.execute("UPDATE printers SET link_info=? WHERE id=?", (json.dumps(raw), p["id"]))
+    return {"changed": changed, "summary": raw["summary"]}
+
+
+@app.post("/api/printers/{pid}/sync")
+def printer_sync(pid: int):
+    with tx() as c:
+        p = one(c, "SELECT * FROM printers WHERE id=?", pid)
+    if not p or not p.get("link_url"):
+        raise HTTPException(400, "Printeren har ingen PrusaLink-adresse")
+    return sync_printer_config(p)
 
 
 @app.post("/api/printers/{pid}/finished/clear")
