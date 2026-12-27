@@ -1128,4 +1128,5 @@ window.I18N_EN = {
   "Typiske værdier for {} sat – ret dem gerne til rullens egne": "Typical values for {} set – adjust them to the spool's own",
   "Uden den kan restvægten ikke regnes ud, når rullen vejes": "Without it, what's left can't be worked out when the spool is weighed",
   "ingen": "none",
+  "Ingen ruller:": "No spools:",
 };

@@ -422,12 +422,14 @@ route("overview", async () => {
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
   ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
-  <h2>Lager</h2>
-  <div class="grid">
-    <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
-    ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
-      <div class="muted small">${mt(t.type, L("Ukendt type"))}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools === 1 ? L`1 rulle` : L`${t.spools} ruller`} · ${t.filaments === 1 ? L`1 filament` : L`${t.filaments} filamenter`}</div></a>`).join("")}
-  </div>
+  <h2>Lager</h2>${(() => {
+    // one compact card: the total on one line, then one row per material with a bar for its share
+    const has = o.types.filter((t) => t.spools > 0).sort((a, b) => b.grams - a.grams), none = o.types.filter((t) => !t.spools);
+    const max = Math.max(1, ...has.map((t) => t.grams));
+    return `<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><span class="big" style="font-size:1.5rem">${gr(o.total.grams)}</span> <span class="muted small">${L`${o.total.spools} aktive ruller · ${o.filaments} filamenter`}</span></div><a class="small" href="#/stock">${L("Lagerstatus og værdi →")}</a></div>
+      <div class="srows">${has.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type, L("Ukendt type"))}</span><span class="sbar"><i style="width:${Math.max(3, Math.round(t.grams / max * 100))}%"></i></span><b class="nowrap">${gr(t.grams)}</b><span class="muted small nowrap">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}</span></a>`).join("")}</div>
+      ${none.length ? `<div class="small muted" style="margin-top:.4rem">${L("Ingen ruller:")} ${none.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t.type)}">${esc(t.type || "?")}</a>`).join(", ")}</div>` : ""}</div>`;
+  })()}
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
   <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table class="rt">${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
@@ -684,6 +686,7 @@ route("spools", async (_, q) => {
   const list = await api(`/api/spools?status=${st}${q.location ? "&location_id=" + q.location : ""}`);
   let F = {};
   try { F = JSON.parse(lsGet("spoolFilter") || "{}"); } catch { F = {}; }
+  if (q.type || q.q) F = { type: q.type || "", q: q.q || "" };     // a link with a material or search starts from that alone
   const uniq = (fn) => [...new Set(list.map(fn).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const types = uniq((s) => s.filament && s.filament.type), brands = uniq((s) => s.filament && s.filament.brand), places = uniq((s) => s.location);
   const opt = (v, cur) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(v)}</option>`;
