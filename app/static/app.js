@@ -1688,7 +1688,7 @@ route("labels", async () => {
         <img class="lprev sm" loading="lazy" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${x.id}.pdf?tape=${tape}`)}"></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
       <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
-      <p class="small muted" style="margin:.6rem 0 0">Print åbner én PDF med én label pr. side – print den på Brother P-touch med Brother-driveren (tapebredde ${tape} mm).</p>`
+      <p class="small muted" style="margin:.6rem 0 0">${BROTHER && BROTHER.configured ? L("Kun de valgte printes. Når Brother har taget dem, fjernes de fra køen af sig selv – de andre bliver stående.") : L`Kun de valgte printes. Print åbner én PDF med én label pr. side (tapebredde ${tape} mm) – tryk ✓ Printet bagefter, så fjernes netop de valgte fra køen.`}</p>`
       : L`<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? L(" automatisk") : L(", når du trykker “Læg i label-køen” på rullen")}.</span>`}</div>`;
     const save = async (b) => { q = await post("/api/labels/queue", b); draw(); labelBadge(); };
     $("#qAuto").onchange = (e) => save({ auto: e.target.checked });
@@ -1718,7 +1718,13 @@ document.addEventListener("click", async (e) => {
   const b = await brotherInfo();
   if (b.configured) {        // straight from the server to the Brother – it picks the tape that is loaded
     const old = a.innerHTML; a.innerHTML = L("🖨️ Printer…");
-    try { const r = await post("/api/brother/print", { src }); toast(r.labels === 1 ? L`1 label sendt til Brother (${r.tape_mm} mm)` : L`${r.labels} labels sendt til Brother (${r.tape_mm} mm)`); }
+    try {
+      const r = await post("/api/brother/print", { src });
+      toast(r.labels === 1 ? L`1 label sendt til Brother (${r.tape_mm} mm)` : L`${r.labels} labels sendt til Brother (${r.tape_mm} mm)`);
+      // the queue: the labels the printer took are done – only those leave the queue
+      const qm = src.match(/^\/label\/queue\.pdf\?.*\bids=([\d,]+)/);
+      if (qm) { await post("/api/labels/queue", { remove: qm[1].split(",").map(Number) }); labelBadge(); if (location.hash.startsWith("#/labels")) render(); }
+    }
     catch (err) { toast(err.message, true); }
     a.innerHTML = old; brotherInfo(true);
   } else printPdf(src);
