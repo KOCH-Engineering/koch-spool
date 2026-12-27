@@ -446,7 +446,8 @@ route("locations", async () => {
 });
 function editRoom(r) {
   r = r || {};
-  dialog(`<h2>${r.id ? "Ret rum" : "Nyt rum"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager"></label>
+  dialog(`<h2>${r.id ? "Ret rum" : "Nyt rum"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+    ${(ROOMS || []).filter((x) => x.id !== r.id).length ? `<div class="full small muted">Rum du har: ${(ROOMS || []).filter((x) => x.id !== r.id).map((x) => esc(x.name)).join(", ")}</div>` : ""}
     <label class="f full">Noter<input name="notes" value="${esc(r.notes || "")}"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${r.id ? `<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value }; await run(() => (r.id ? put(`/api/rooms/${r.id}`, b) : post("/api/rooms", b)), "Gemt"); await rooms(true); render(); });
@@ -454,14 +455,28 @@ function editRoom(r) {
 }
 async function editLoc(l) {
   l = l || {};
-  const rs = await rooms();
+  const [rs, ls] = await Promise.all([rooms(), locs()]);
+  const names = [...new Set(ls.filter((x) => x.id !== l.id).map((x) => x.name))].sort((a, b) => a.localeCompare(b, "da"));
   dialog(`<h2>${l.id ? "Ret placering" : "Ny placering"}</h2><div class="form">
     <label class="f full">Rum<select name="room_id"><option value="">(intet rum)</option>${rs.map((r) => `<option value="${r.id}" ${l.room_id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-    <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2"></label>
+    <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2" list="locNames" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+    <datalist id="locNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+    <div class="full small muted" id="locSame"></div>
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
     <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="http://10.0.0.50"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), "Gemt"); await locs(true); render(); });
+  // show what the other places in the chosen room are called, so new names follow the same pattern
+  const f = $("#dlgForm"), same = $("#locSame");
+  const showSame = () => {
+    const rid = f.room_id.value ? +f.room_id.value : null;
+    const inRoom = ls.filter((x) => x.id !== l.id && (x.room_id || null) === rid).map((x) => x.name).sort((a, b) => a.localeCompare(b, "da"));
+    const room = rs.find((r) => r.id === rid);
+    same.innerHTML = inRoom.length ? `Allerede ${room ? "i " + esc(room.name) : "uden rum"}: ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? `Ingen placeringer i ${esc(room.name)} endnu.` : "");
+    $$("[data-nm]", same).forEach((a) => (a.onclick = (e) => { e.preventDefault(); f.name.value = a.dataset.nm; f.name.focus(); }));
+  };
+  f.room_id.onchange = showSame;
+  showSame();
 }
 route("location", async ([id]) => {
   const ls = await locs(true), l = ls.find((x) => x.id === +id);
