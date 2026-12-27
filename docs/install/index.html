@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Installing KOCH Spool Tracker</title>
+<!-- generated from docs/INSTALL.md by tools/make_install.py – edit INSTALL.md, not this file -->
+<style>
+:root { --ink:#1f2933; --muted:#5d6874; --acc:#e8590c; --acc2:#b8470a; --line:#e3e6ea; --soft:#fff4ec; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #e9ecef; color: var(--ink); font: 15px/1.55 "Inter", "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; }
+.doc { max-width: 210mm; margin: 10mm auto; background: #fff; padding: 14mm 16mm 12mm; box-shadow: 0 2px 14px rgba(0,0,0,.12); }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4mm; }
+.head img { height: 18mm; }
+.head .dl a { color: var(--acc2); font-weight: 600; text-decoration: none; font-size: 13px; }
+.kicker { color: var(--acc2); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; margin: 2mm 0 1mm; }
+.bar { height: 6px; background: var(--acc); border-radius: 3px; width: 46mm; margin: 2mm 0 5mm; }
+h1 { font-size: 28px; line-height: 1.15; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 19px; margin: 8mm 0 2mm; padding-top: 3mm; border-top: 1px solid var(--line); break-after: avoid; }
+p, li { margin: 0 0 7px; }
+ul, ol { padding-left: 22px; margin: 0 0 8px; }
+a { color: var(--acc2); }
+code { font: 12.5px/1.4 "JetBrains Mono", Consolas, "SFMono-Regular", Menlo, monospace; background: #f2f4f6; padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: #1f2933; color: #f3f4f6; padding: 10px 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-all; break-inside: avoid; margin: 0 0 10px; }
+pre code { background: none; color: inherit; padding: 0; font-size: 12px; }
+blockquote { margin: 0 0 10px; padding: 8px 12px; background: var(--soft); border-left: 4px solid var(--acc); border-radius: 0 8px 8px 0; }
+blockquote p { margin: 0 0 4px; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 10px; font-size: 14px; break-inside: avoid; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 8mm 0 4mm; }
+.foot { color: var(--muted); font-size: 13px; }
+@media (max-width: 700px) { .doc { margin: 0; padding: 18px 16px; box-shadow: none; } .head img { height: 48px; } }
+@media print { html, body { background: #fff; } .doc { margin: 0; box-shadow: none; max-width: none; padding: 0; } .head .dl { display: none; } }
+@page { size: A4; margin: 14mm 16mm 14mm; }
+</style></head>
+<body><div class="doc">
+<div class="head"><img src="../brochure/img/logo.svg" alt="KOCH Spool"><div class="dl"><a href="../KOCH-Spool-Tracker-install.pdf">📄 PDF</a> · <a href="../brochure/">Brochure</a></div></div>
+<div class="kicker">KOCH Spool Tracker</div>
+<h1>Installing KOCH Spool Tracker</h1><div class="bar"></div>
+<p>KOCH Spool Tracker runs on a small server <strong>in your own workshop</strong>: a Raspberry Pi, a NAS, a PC or any Linux box with Docker.
+It has to be on the same network as your printers, so the server can reach the label printer (Brother) and your Prusa printers (PrusaLink).</p>
+<blockquote>
+<p><strong>Ordinary web hosting (PHP/MySQL) will not work.</strong> The app is a Python program that keeps running and talks to the printers on your local network.
+It does not need a separate database: everything is stored in one SQLite file in its data folder.</p>
+</blockquote>
+<p>The ready-made image <code>ghcr.io/koch-engineering/koch-spool:latest</code> is public and is built for both <strong>arm64</strong> (Raspberry Pi 4/5) and <strong>amd64</strong> (PC, most NAS).</p>
+<ul>
+<li><a href="#quick-start-any-machine-with-docker">Quick start (any machine with Docker)</a></li>
+<li><a href="#docker-compose">Docker Compose</a></li>
+<li><a href="#synology-nas-container-manager">Synology NAS</a></li>
+<li><a href="#qnap-unraid-and-other-nas">QNAP, Unraid and other NAS</a></li>
+<li><a href="#windows-or-mac-docker-desktop">Windows or Mac (Docker Desktop)</a></li>
+<li><a href="#raspberry-pi-with-portainer">Raspberry Pi with Portainer</a></li>
+<li><a href="#without-docker-python">Without Docker</a></li>
+<li><a href="#using-it-from-the-phone-https">Using it from the phone (HTTPS)</a></li>
+<li><a href="#updating">Updating, backup and settings</a></li>
+</ul>
+<hr />
+<h2 id="quick-start-any-machine-with-docker">Quick start (any machine with Docker)</h2>
+<pre><code class="language-bash">docker run -d --name koch-spool --restart unless-stopped \
+  -p 8095:8000 \
+  -e ACCESS_CODE=change-me \
+  -v koch-spool-data:/data \
+  ghcr.io/koch-engineering/koch-spool:latest
+</code></pre>
+<p>Open <code>http://&lt;server-ip&gt;:8095</code> and log in with the access code you chose.</p>
+<h2 id="docker-compose">Docker Compose</h2>
+<ol>
+<li>Download <a href="https://github.com/KOCH-Engineering/koch-spool/blob/main/docs/docker-compose.example.yml"><code>docker-compose.example.yml</code></a> and save it as <code>docker-compose.yml</code> in an empty folder.</li>
+<li>Change <code>ACCESS_CODE</code> (and <code>PUBLIC_URL</code> if you have one, see <a href="#using-it-from-the-phone-https">HTTPS</a>).</li>
+<li>In that folder, run:</li>
+</ol>
+<pre><code class="language-bash">docker compose up -d
+</code></pre>
+<h2 id="synology-nas-container-manager">Synology NAS (Container Manager)</h2>
+<ol>
+<li>Install <strong>Container Manager</strong> from the Package Center (DSM 7.2 or newer; on older DSM it is called <strong>Docker</strong>).</li>
+<li>In <strong>File Station</strong>, create the folder <code>docker/koch-spool</code>.</li>
+<li>In <strong>Container Manager</strong> → <strong>Project</strong> → <strong>Create</strong>:<ul>
+<li>Project name: <code>koch-spool</code></li>
+<li>Path: <code>docker/koch-spool</code></li>
+<li>Source: <strong>Create docker-compose.yml</strong>, and paste in the contents of <a href="https://github.com/KOCH-Engineering/koch-spool/blob/main/docs/docker-compose.example.yml"><code>docker-compose.example.yml</code></a></li>
+</ul>
+</li>
+<li>Change <code>ACCESS_CODE</code>, click <strong>Next</strong> → <strong>Done</strong>. The project downloads the image and starts.</li>
+<li>Open <code>http://&lt;nas-ip&gt;:8095</code>.</li>
+</ol>
+<p>Port 8095 already in use? Change the left number in <code>"8095:8000"</code>.</p>
+<h2 id="qnap-unraid-and-other-nas">QNAP, Unraid and other NAS</h2>
+<ul>
+<li><strong>QNAP (Container Station):</strong> <strong>Applications</strong> → <strong>Create</strong> → paste <a href="https://github.com/KOCH-Engineering/koch-spool/blob/main/docs/docker-compose.example.yml"><code>docker-compose.example.yml</code></a> → change <code>ACCESS_CODE</code> → <strong>Create</strong>.</li>
+<li><strong>Unraid:</strong> <strong>Docker</strong> → <strong>Add Container</strong>. Repository <code>ghcr.io/koch-engineering/koch-spool:latest</code>, port <code>8095</code> → container port <code>8000</code>, path <code>/mnt/user/appdata/koch-spool</code> → container path <code>/data</code>, variable <code>ACCESS_CODE</code>.</li>
+<li><strong>Others:</strong> anything that can run a Docker image works. The image is <code>ghcr.io/koch-engineering/koch-spool:latest</code>. Map container port <code>8000</code> and mount a folder or volume at <code>/data</code>.</li>
+</ul>
+<h2 id="windows-or-mac-docker-desktop">Windows or Mac (Docker Desktop)</h2>
+<ol>
+<li>Install <a href="https://www.docker.com/products/docker-desktop/">Docker Desktop</a> and start it.</li>
+<li>Open <strong>PowerShell</strong> (Windows) or <strong>Terminal</strong> (Mac) and run:</li>
+</ol>
+<pre><code class="language-bash">docker run -d --name koch-spool --restart unless-stopped -p 8095:8000 -e ACCESS_CODE=change-me -v koch-spool-data:/data ghcr.io/koch-engineering/koch-spool:latest
+</code></pre>
+<ol start="3">
+<li>Open <code>http://localhost:8095</code>. From the phone, use the PC's IP address instead of <code>localhost</code>.</li>
+</ol>
+<p>The PC must be switched on for the app to work, so a Pi or a NAS is a better long-term home.</p>
+<h2 id="raspberry-pi-with-portainer">Raspberry Pi with Portainer</h2>
+<p>This is how the original installation runs, with automatic updates.</p>
+<ol>
+<li>Install Raspberry Pi OS (64-bit), then Docker and Portainer.</li>
+<li>In Portainer: <strong>Stacks</strong> → <strong>Add stack</strong> → <strong>Repository</strong>:<ul>
+<li>Repository URL: <code>https://github.com/KOCH-Engineering/koch-spool</code></li>
+<li>Compose path: <code>docker-compose.yml</code></li>
+<li>Turn on <strong>GitOps updates</strong> → <strong>Polling</strong> (e.g. every 5 minutes) and <strong>Re-pull image</strong>.</li>
+</ul>
+</li>
+<li>Under <strong>Environment variables</strong>, add <code>ACCESS_CODE</code> (and <code>PUBLIC_URL</code> if you have one).</li>
+<li><strong>Deploy the stack</strong>. Every new version on GitHub is then installed automatically.</li>
+</ol>
+<p>Change the variables later under <strong>Stacks</strong> → <strong>koch-spool</strong> → <strong>Edit stack settings</strong>, not by editing the container.</p>
+<h2 id="without-docker-python">Without Docker (Python)</h2>
+<p>Requires Python 3.12 or newer and git. Updates are then done by hand.</p>
+<pre><code class="language-bash">git clone https://github.com/KOCH-Engineering/koch-spool
+cd koch-spool
+pip install &quot;fastapi&gt;=0.110&quot; &quot;uvicorn[standard]&gt;=0.29&quot; python-multipart Pillow reportlab &quot;qrcode&gt;=7.4&quot; pypdfium2 pyyaml
+
+# build the filament catalogue (16,000+ filaments) from the OpenPrintTag database
+git clone --depth 1 https://github.com/OpenPrintTag/openprinttag-database ../openprinttag-database
+python tools/build_catalog.py ../openprinttag-database/data app/catalog.json.gz
+
+# start the app – the database and pictures are kept in ./data
+cd app
+DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0.0 --port 8095
+</code></pre>
+<p>On Windows (PowerShell), set the variables first: <code>$env:DATA_DIR="..\data"; $env:ACCESS_CODE="change-me"</code>, then run the <code>python -m uvicorn …</code> line.</p>
+<h2 id="using-it-from-the-phone-https">Using it from the phone (HTTPS)</h2>
+<p>Phones and browsers only allow the <strong>camera</strong> (scanning) on pages served over <strong>HTTPS</strong>. On <code>http://&lt;ip&gt;:8095</code> everything else works, but scanning does not. Ways to get HTTPS:</p>
+<ul>
+<li><strong>Cloudflare Tunnel:</strong> free, needs your own domain. Gives an address like <code>https://spool.example.com</code> without opening ports in the router.</li>
+<li><strong>Tailscale:</strong> free for private use. <code>tailscale serve</code> gives an HTTPS address that works on your own devices.</li>
+<li><strong>Reverse proxy</strong> (Nginx Proxy Manager, Caddy, Synology's built-in <strong>Reverse Proxy</strong>) with a Let's Encrypt certificate.</li>
+</ul>
+<p>Set <code>PUBLIC_URL</code> to that address. It is used in the QR codes on the labels.</p>
+<h2 id="updating">Updating</h2>
+<ul>
+<li><strong>Portainer with GitOps polling:</strong> automatic.</li>
+<li><strong>Docker / Compose / NAS:</strong> <code>docker compose pull &amp;&amp; docker compose up -d</code> (or pull the image again in the NAS app and recreate the container).</li>
+<li><strong>docker run:</strong> <code>docker pull ghcr.io/koch-engineering/koch-spool:latest</code>, then remove the container and run the same <code>docker run</code> command again. The data is kept in the <code>koch-spool-data</code> volume.</li>
+</ul>
+<p>The app shows a banner at the top when a new version is being built on GitHub and when it is ready.</p>
+<h2 id="backup">Backup</h2>
+<p><strong>Indstillinger</strong> (Settings) → <strong>Sikkerhedskopi</strong> (Backup) downloads everything as one JSON file (printer keys are left out).
+For a full copy including pictures, back up the <code>/data</code> volume or folder.</p>
+<h2 id="settings-environment-variables">Settings (environment variables)</h2>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACCESS_CODE</code></td>
+<td>Password for the app. Strongly recommended.</td>
+</tr>
+<tr>
+<td><code>PUBLIC_URL</code></td>
+<td>The address the app is reached at, e.g. <code>https://spool.example.com</code>. Used in the QR codes on labels.</td>
+</tr>
+<tr>
+<td><code>BROTHER_HOST</code></td>
+<td>(optional) IP address of a Brother PT-P900W label printer. Can also be set in the app.</td>
+</tr>
+<tr>
+<td><code>PRINTER_POLL</code></td>
+<td>Seconds between status updates from the printers (default 10).</td>
+</tr>
+<tr>
+<td><code>PARTDB_URL</code>, <code>PARTDB_TOKEN</code></td>
+<td>(optional) Import from Part-DB, with a read-only API token.</td>
+</tr>
+<tr>
+<td><code>DATA_DIR</code></td>
+<td>Where the database and pictures are kept (default <code>/data</code>).</td>
+</tr>
+</tbody>
+</table>
+<p>Printers (PrusaLink address and key) are added in the app under <strong>Indstillinger</strong> (Settings). The interface is in Danish for now.
+Never put passwords or keys in a file you share or commit to git.</p>
+<hr />
+<p class="foot">KOCH Engineering · Henrik J. Koch · Denmark · <a href="https://github.com/KOCH-Engineering/koch-spool">github.com/KOCH-Engineering/koch-spool</a></p>
+</div></body></html>

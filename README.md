@@ -2,7 +2,7 @@
 
 <h1 align="center">KOCH Spool Tracker</h1>
 
-<p align="center"><a href="docs/KOCH-Spool-Tracker-brochure.pdf"><b>📄 Brochure (PDF)</b></a> · <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/">brochure as a web page</a></p>
+<p align="center"><a href="docs/KOCH-Spool-Tracker-brochure.pdf"><b>📄 Brochure (PDF)</b></a> · <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/">brochure as a web page</a> · <a href="https://koch-engineering.github.io/koch-spool/docs/install/">installation guide</a></p>
 
 Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
@@ -31,7 +31,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 
 ## Installation
 
-Kører på alt med Docker: Raspberry Pi, NAS (Synology, QNAP, Unraid), Windows/Mac med Docker Desktop – eller direkte med Python. Trin-for-trin-vejledning (engelsk): **[docs/INSTALL.md](docs/INSTALL.md)**, og en færdig [docker-compose.example.yml](docs/docker-compose.example.yml) med `:latest`-imaget. Et almindeligt webhotel (PHP/MySQL) kan ikke bruges – appen skal køre hele tiden og kunne nå printerne på det lokale netværk. Kameraet på mobilen kræver HTTPS.
+Kører på alt med Docker: Raspberry Pi, NAS (Synology, QNAP, Unraid), Windows/Mac med Docker Desktop – eller direkte med Python. Trin-for-trin-vejledning (engelsk): **[som webside](https://koch-engineering.github.io/koch-spool/docs/install/)** · [PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf) · [docs/INSTALL.md](docs/INSTALL.md), og en færdig [docker-compose.example.yml](docs/docker-compose.example.yml) med `:latest`-imaget. Et almindeligt webhotel (PHP/MySQL) kan ikke bruges – appen skal køre hele tiden og kunne nå printerne på det lokale netværk. Kameraet på mobilen kræver HTTPS.
 
 ### Installation i Portainer
 

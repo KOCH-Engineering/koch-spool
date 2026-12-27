@@ -1,5 +1,7 @@
 # Installing KOCH Spool Tracker
 
+[Web page](https://koch-engineering.github.io/koch-spool/docs/install/) · [PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf)
+
 KOCH Spool Tracker runs on a small server **in your own workshop**: a Raspberry Pi, a NAS, a PC or any Linux box with Docker.
 It has to be on the same network as your printers, so the server can reach the label printer (Brother) and your Prusa printers (PrusaLink).
 
