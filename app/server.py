@@ -2273,8 +2273,11 @@ def brother_get():
     if cfg["host"]:
         try:
             out["status"] = brother_pt.status(cfg["host"])
+        except brother_pt.NoStatus as e:
+            out["reachable"] = True
+            out["note"] = f"Printeren er på netværket, men melder ikke, hvilken tape der sidder i ({e}). Vælg tapebredden selv ved labelen."
         except Exception as e:  # noqa: BLE001
-            out["error"] = f"Brother-printeren svarer ikke på {cfg['host']} ({e.__class__.__name__}) – er den tændt og på netværket?"
+            out["error"] = f"Brother-printeren svarer ikke på {cfg['host']} ({e.__class__.__name__}: {e}) – er den tændt og på netværket?"
     return out
 
 
@@ -2297,10 +2300,15 @@ def brother_print(request: Request, body: dict = Body(...)):
         cfg = _brother(c)
     if not cfg["host"]:
         raise HTTPException(400, "Brother-printerens adresse er ikke sat (Indstillinger)")
+    u0 = urllib.parse.urlparse(str(body.get("src", "")))
+    chosen = int((urllib.parse.parse_qs(u0.query).get("tape") or [24])[0] or 24)
     try:
         st = brother_pt.status(cfg["host"])
+    except brother_pt.NoStatus:
+        # it prints, but doesn't tell which tape is in: use the width chosen in the app
+        st = {"width_mm": chosen, "tape_mm": chosen, "media": 0x01, "media_name": "valgt i appen", "errors": []}
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"Brother-printeren svarer ikke på {cfg['host']} – er den tændt og på netværket? ({e.__class__.__name__})")
+        raise HTTPException(502, f"Brother-printeren svarer ikke på {cfg['host']} – er den tændt og på netværket? ({e.__class__.__name__}: {e})")
     if st["errors"]:
         raise HTTPException(409, "Brother: " + ", ".join(st["errors"]))
     w = st["width_mm"]

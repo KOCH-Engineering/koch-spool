@@ -39,9 +39,13 @@ def _talk(host, payload, want=32, timeout=8):
         return buf
 
 
+class NoStatus(Exception):
+    """The printer took the connection but sent no status back (some network setups only print, one way)."""
+
+
 def parse_status(b):
     if len(b) < 32 or b[0] != 0x80:
-        raise ValueError("Printeren svarede ikke med en status")
+        raise NoStatus(f"svarede med {len(b)} byte" + (f": {b[:32].hex(' ')}" if b else ""))
     errs = [t for k, t in ERR1.items() if b[8] & k] + [t for k, t in ERR2.items() if b[9] & k]
     return {"model": chr(b[4]), "width_mm": b[10], "tape_mm": WIDTH_MM.get(b[10], b[10]), "media": b[11],
             "media_name": MEDIA.get(b[11], f"type {b[11]:#04x}"), "errors": errs, "status_type": b[18]}
@@ -49,7 +53,38 @@ def parse_status(b):
 
 def status(host):
     """Which tape is loaded, and any errors (cover open, no tape …)."""
-    return parse_status(_talk(host, b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01" + b"\x1biS"))
+    try:
+        return parse_status(_talk(host, b"\x00" * 200 + b"\x1bia\x01" + b"\x1b@" + b"\x1biS", timeout=5))
+    except NoStatus as e:
+        web = web_status(host)          # the printer's own web page also shows the tape ("Media Type 12mm")
+        if web:
+            return web
+        raise e
+
+
+def web_status(host):
+    """Read tape width and state from the printer's web page (Status: Device Status / Media Type)."""
+    import re, html, urllib.request
+    for path in ("/general/status.html", "/"):
+        try:
+            with urllib.request.urlopen(f"http://{host}{path}", timeout=5) as r:
+                page = r.read(300000).decode("utf-8", "replace")
+        except Exception:  # noqa: BLE001
+            continue
+        text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
+        m = re.search(r"Media Type\s*:?\s*([\d.]+)\s*mm", text, re.I)
+        if not m:
+            continue
+        w = float(m.group(1))
+        state = re.search(r"Device Status\s*:?\s*([A-Za-z][A-Za-z ]{1,30}?)\s+(?:Automatic|Emulation|Media|$)", text)
+        st = (state.group(1).strip() if state else "")
+        width = 4 if w == 3.5 else int(round(w))
+        errs = [] if (not st or st.upper().startswith(("READY", "SLEEP"))) else [st.lower()]
+        if re.search(r"Media Status\s*:?\s*Empty", text, re.I):
+            errs.append("ingen tape")
+        return {"model": "o", "width_mm": width, "tape_mm": w if w % 1 else int(w), "media": 0x01, "media_name": "lamineret (fra printerens webside)",
+                "errors": errs, "status_type": 0, "source": "web"}
+    return None
 
 
 def _packbits(row):

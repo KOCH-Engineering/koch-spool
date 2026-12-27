@@ -833,6 +833,7 @@ async function brotherSettings() {
     f.host.value = b.host || ""; f.flip.checked = !!b.flip;
     $("#bStat").innerHTML = !b.configured ? `<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
+      : b.note ? `<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
       : `<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : "Klar"}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
   };
   show(await brotherInfo(true));
@@ -992,7 +993,7 @@ async function tapeFromPrinter(sel, after) {
   const w = b.status && b.status.width_mm;
   const note = sel.parentElement.querySelector(".tapenote") || sel.insertAdjacentElement("afterend", Object.assign(document.createElement("span"), { className: "small muted tapenote" }));
   if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = ` – sidder i printeren (${b.status.media_name})`; lsSet("tape", String(w)); after && after(); }
-  else if (b.configured) note.textContent = b.error ? " – Brother svarer ikke" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+  else if (b.configured) note.textContent = b.error ? " – Brother svarer ikke" : b.note ? " – vælg tapen, der sidder i" : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
 }
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).
