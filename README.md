@@ -27,7 +27,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 
 ## Installation i Portainer
 
-Stakken hentes direkte fra dette repo (Stacks → Add stack → Repository), med automatisk opdatering (polling) slået til. Nederst i appen står versionen – med “⏳ ny ændring på GitHub … – bygges, ikke installeret endnu”, så snart der er en ny ændring i repoet, og “ny version klar”, når den er bygget, og siden genindlæser selv, når den nye version kører. Miljøvariabler ændres under Stacks → koch-spool → **Edit stack settings** – ikke ved at rette containeren.
+Stakken hentes direkte fra dette repo (Stacks → Add stack → Repository), med automatisk opdatering (polling) slået til. Øverst på alle sider vises en bjælke, mens en ny version bygges (blå) og når den er klar til at blive installeret (orange). Nederst i appen står versionen – med “⏳ ny ændring på GitHub … – bygges, ikke installeret endnu”, så snart der er en ny ændring i repoet, og “ny version klar”, når den er bygget, og siden genindlæser selv, når den nye version kører. Miljøvariabler ændres under Stacks → koch-spool → **Edit stack settings** – ikke ved at rette containeren.
 GitHub Actions bygger imaget og skriver den nye tag ind i `docker-compose.yml`, så Portainer selv henter nye versioner.
 
 Miljøvariabler (sættes i Portainer – aldrig i git):

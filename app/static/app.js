@@ -166,7 +166,7 @@ function printerCard(p) {
 let statusTimer = null;
 route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
-  app.innerHTML = `${VERSION.update ? `<div class="upd">Ny version (${esc(VERSION.latest)}) er bygget. Portainer henter den selv inden for 5 minutter, eller tryk <b>Pull and redeploy</b> på stakken.</div>` : ""}
+  app.innerHTML = `
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
   ${nx.code ? `<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
   ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
@@ -1057,7 +1057,22 @@ route("ocr", async () => {
 });
 
 // ------------------------------------------------------------------ start
+// banner at the top of every page while a new version is on its way
+function updBanner() {
+  const el = $("#updBar"); if (!el) return;
+  const list = (VERSION.coming || []).map((c) => `• ${c.msg}`).join("\n");
+  if (VERSION.update) {
+    el.className = "updbar ready";
+    el.innerHTML = `⬇️ Ny version <b>${esc(VERSION.latest)}</b> er klar – Portainer installerer den inden for 5 minutter (eller tryk <b>Pull and redeploy</b> på stakken). Siden genindlæser selv.`;
+  } else if (VERSION.building) {
+    el.className = "updbar building";
+    el.innerHTML = `⏳ Ny version bygges på GitHub (${esc(VERSION.pending)}: ${esc(VERSION.pending_msg || "")}) – tager 3–4 minutter.`;
+  } else { el.hidden = true; return; }
+  el.title = list ? "På vej:\n" + list : "";
+  el.hidden = false;
+}
 function footer() {
+  updBanner();
   $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? "Denne version: " + VERSION.msg : "") + ((VERSION.coming || []).length ? "\n\nPå vej:\n" + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
