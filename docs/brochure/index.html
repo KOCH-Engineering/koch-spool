@@ -133,7 +133,47 @@
   <div class="foot"><span>KOCH Spool Tracker</span><span>3</span></div>
 </section>
 
-<!-- 4 · under the hood -->
+<!-- 4 · smarter together -->
+<section class="page">
+  <div class="kicker">Learning</div>
+  <h2>Every print makes the next one better.</h2>
+  <div class="bar"></div>
+  <div class="grid2">
+    <div>
+      <ul class="ticks">
+        <li><b>Print results</b>: each finished print is kept with its slicer settings – nozzle, bed, layer height, speed. Rate it 👍/👎, note what went wrong, add a photo.</li>
+        <li><b>What worked</b>: for each filament the app shows the settings of your good prints.</li>
+        <li><b>Share with everyone</b> (only when you press 🌍 Share): results go to an open GitHub list, and you see what worked for others with the same filament and printer – medians from at least three people, outliers left out.</li>
+      </ul>
+    </div>
+    <div>
+      <ul class="ticks">
+        <li><b>Support &amp; partners</b>: pick a material and see what works as break-away support, what bonds well in a multi-material print – and what to avoid.</li>
+        <li><b>Filaments by property</b>: low friction, UV-proof, tough, stiff, heat-resistant, soft, soluble, ESD …</li>
+        <li><b>Ask your AI</b>: a read-only MCP connection lets Claude or another assistant answer "do I have enough black PETG for this?".</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="kicker" style="margin-top:7mm">Catalogue</div>
+  <h2>A catalogue that grows.</h2>
+  <div class="grid3" style="margin-top:4mm">
+    <div class="tile"><div class="ic">🕸️</div><h3>Reads the shops</h3><p>Add a shop's filament page – e.g. 3D Eksperten for 3DE Premium, 3DE MAX and 3DSUPREME – and its filaments join the catalogue with colour, temperatures, price and EAN.</p></div>
+    <div class="tile"><div class="ic">🧠</div><h3>Remembers where to look</h3><p>Everything found is kept and the table only grows. A shop link on a filament of a new brand teaches it a new place; a barcode it doesn't know makes it look there again.</p></div>
+    <div class="tile"><div class="ic">🔁</div><h3>Read again</h3><p>Each shop can be read again with one tap to pick up new filaments – and is read again by itself every week.</p></div>
+  </div>
+
+  <div class="kicker" style="margin-top:7mm">People</div>
+  <h2>Share the shelf.</h2>
+  <div class="grid3" style="margin-top:4mm">
+    <div class="tile"><div class="ic">👥</div><h3>Trusted people</h3><p>See each other's stock server to server – "who has black PETG?". One key per person, invited by e-mail, switched off at once.</p></div>
+    <div class="tile"><div class="ic">🤝</div><h3>Lend a spool</h3><p>Weigh it out and weigh it back: the difference is what the borrower used.</p></div>
+    <div class="tile"><div class="ic">🗂️</div><h3>Room → area → place</h3><p>Office → Shelf 2 → Level 3, or Office → Floor → Under the desk. Notes on all, labels for a whole area at once.</p></div>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>4</span></div>
+</section>
+
+<!-- 5 · under the hood -->
 <section class="page">
   <div class="kicker">Under the hood</div>
   <h2>Your data stays in your workshop.</h2>
@@ -143,13 +183,13 @@
     <tr><td>Runs on</td><td>Docker on a Raspberry Pi, a NAS (Synology, QNAP, Unraid) or a PC – arm64 and amd64. Step-by-step guide: <a href="https://koch-engineering.github.io/koch-spool/docs/install/">koch-engineering.github.io/koch-spool/docs/install</a></td></tr>
     <tr><td>Updates</td><td>GitHub Actions builds every change; Portainer pulls it automatically. The app shows a banner while a new version is being built and when it is ready.</td></tr>
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click.</td></tr>
-    <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week.</td></tr>
+    <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
     <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
     <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
-    <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix; OCR for hand-written K-numbers (runs on the device).</td></tr>
+    <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix read anywhere in the picture, a sharp photo of the code, the digits under the bars, and OCR for hand-written K-numbers (runs on the device). A spool can take over another K-number.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
     <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings.</td></tr>
-    <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow.</td></tr>
+    <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow. Read-only MCP server for AI assistants.</td></tr>
   </table>
   <div class="callout" style="margin-top:8mm">
     <b>Coming:</b> reading OpenPrintTag NFC tags straight from the printer, and a weighing station with NFC reader.
@@ -162,7 +202,7 @@
       <a href="https://www.linkedin.com/in/henrikjkoch/">linkedin.com/in/henrikjkoch</a>
     </div>
   </div>
-  <div class="foot"><span>KOCH Spool Tracker</span><span>4</span></div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>5</span></div>
 </section>
 
 </body>
