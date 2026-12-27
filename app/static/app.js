@@ -986,6 +986,23 @@ route("locations", async () => {
   $$("[data-ea]").forEach((b) => (b.onclick = () => editArea(as.find((a) => a.id === +b.dataset.ea))));
   $$("[data-er]").forEach((b) => (b.onclick = () => editRoom(rs.find((r) => r.id === +b.dataset.er))));
 });
+const LOG_AREA = { partdb: "Part-DB", shops: L("Butikker"), barcode: L("Stregkoder"), printer: L("Printere"), labels: "Labels", community: L("Fællesskabet"), update: L("Opdateringer") };
+route("log", async (_, q) => {
+  const area = q.area || "", lvl = q.level || "info", qq = q.q || "";
+  const r = await api(`/api/log?area=${encodeURIComponent(area)}&level=${lvl}&q=${encodeURIComponent(qq)}`);
+  const ic = { debug: "·", info: "ℹ️", warn: "⚠️", error: "❌" };
+  const go2 = (o) => go(`#/log?${new URLSearchParams({ area, level: lvl, q: qq, ...o })}`);
+  app.innerHTML = L`<div class="row sp"><h1>Log</h1><div class="row"><a class="btn sm" href="/api/log.txt">⬇️ Hent som tekst</a><button class="sm del" id="logClr">Ryd</button></div></div>
+    <div class="row" style="margin-bottom:.5rem;gap:.35rem"><a class="chip ${!area ? "on" : ""}" href="#" data-la="">Alle</a>${r.areas.map((a) => `<a class="chip ${a === area ? "on" : ""}" href="#" data-la="${esc(a)}">${esc(LOG_AREA[a] || a)}</a>`).join("")}
+      <select id="logLv" style="width:auto"><option value="debug" ${lvl === "debug" ? "selected" : ""}>${L("Alt (også detaljer)")}</option><option value="info" ${lvl === "info" ? "selected" : ""}>${L("Normal")}</option><option value="warn" ${lvl === "warn" ? "selected" : ""}>${L("Kun advarsler og fejl")}</option></select>
+      <input id="logQ" placeholder="${L("Søg i loggen")}" value="${esc(qq)}" style="flex:1;min-width:10rem"></div>
+    <div class="card" style="padding:.3rem .6rem">${r.items.map((e) => `<div class="logl ${e.level}"><span class="muted">${esc(new Date(e.t * 1000).toLocaleString(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }))}</span> <span class="pill">${esc(LOG_AREA[e.area] || e.area)}</span> ${ic[e.level] || ""} ${esc(LS(e.msg))}${e.data ? `<div class="small muted">${Object.entries(e.data).filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${esc(k)}: ${esc(v)}`).join(" · ")}</div>` : ""}</div>`).join("") || L`<div class="muted small" style="padding:.4rem 0">Intet i loggen endnu.</div>`}</div>
+    <p class="small muted">${L`Viser ${r.items.length} af ${r.total} linjer. Gemmes i /data/app.log.`}</p>`;
+  $$("[data-la]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); go2({ area: a.dataset.la }); }));
+  $("#logLv").onchange = (e) => go2({ level: e.target.value });
+  let h; $("#logQ").oninput = (e) => { clearTimeout(h); h = setTimeout(() => go2({ q: e.target.value }), 400); };
+  $("#logClr").onclick = async () => { if (await confirmDlg(L("Ryd hele loggen?"))) { await run(() => del("/api/log")); render(); } };
+});
 function editArea(a) {
   a = a || {};
   dialog(L`<h2>${a.id ? L("Ret område") : L("Nyt område")}</h2><div class="form">
@@ -1465,9 +1482,9 @@ route("settings", async () => {
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit"></textarea></label>
-    <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span></div>
+    <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:.3rem"></div>
-    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge.</p></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge.</p></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
 
   <h2>Om</h2><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
@@ -1558,9 +1575,10 @@ route("settings", async () => {
   }).catch(() => {});
   $("#pdbGo").onclick = async () => {
     $("#pdbRes").innerHTML = L`<p class="muted">Henter…</p>`;
-    let r; try { r = await api("/api/import/partdb?category=" + encodeURIComponent($("#pdbCat").value)); } catch (e) { $("#pdbRes").innerHTML = `<p class="issue error">${esc(e.message)}</p>`; return; }
+    let r; try { r = await api("/api/import/partdb?category=" + encodeURIComponent($("#pdbCat").value)); } catch (e) { $("#pdbRes").innerHTML = L`<p class="issue error">${esc(e.message)} · <a href="#/log?area=partdb">📋 Se log</a></p>`; return; }
+    if (!r.count) { $("#pdbRes").innerHTML = L`<p class="issue warn">Ingen dele fundet i den kategori. <a href="#/log?area=partdb">📋 Se log</a> – den viser, hvad Part-DB sendte, og hvorfor dele blev sorteret fra.</p>`; return; }
     const other = r.items.filter((it) => !it.filament_like).length;
-    $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres.</p>${other ? L`<label class="row small"><input type="checkbox" id="pdbOnly" checked> Vis kun det, der ligner filament (${other} andre skjult)</label>` : ""}<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
+    $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres. <a href="#/log?area=partdb">📋 Log</a></p>${other ? L`<label class="row small"><input type="checkbox" id="pdbOnly" checked> Vis kun det, der ligner filament (${other} andre skjult)</label>` : ""}<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
       ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" ${it.filament_like ? "" : "hidden"}><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${esc(it.type)}</td>
         <td class="small">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">intet</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
       <label class="row small" style="margin-top:.5rem"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>

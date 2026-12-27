@@ -226,6 +226,46 @@ def now():
     return time.time()
 
 
+# ------------------------------------------------------------------ app log (what the integrations did, and why)
+import collections as _collections
+_LOG = _collections.deque(maxlen=3000)
+_LOG_LOCK = threading.Lock()
+LOG_PATH = os.path.join(DATA, "app.log")
+
+
+def applog(area, msg, level="info", **data):
+    """One line in the app's own log – shown under Settings → Log and kept in /data/app.log (about the last 2 MB)."""
+    e = {"t": time.time(), "area": area, "level": level, "msg": str(msg)[:600]}
+    if data:
+        e["data"] = {k: (v if isinstance(v, (int, float, bool)) or v is None else str(v)[:300]) for k, v in data.items()}
+    with _LOG_LOCK:
+        _LOG.append(e)
+        try:
+            if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > 1_000_000:
+                os.replace(LOG_PATH, LOG_PATH + ".1")
+            with open(LOG_PATH, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+    print(f"[{area}] {level}: {msg}", flush=True)
+
+
+def _log_load():
+    for pth in (LOG_PATH + ".1", LOG_PATH):
+        try:
+            with open(pth, encoding="utf-8") as fh:
+                for line in fh:
+                    try:
+                        _LOG.append(json.loads(line))
+                    except ValueError:
+                        pass
+        except OSError:
+            pass
+
+
+_log_load()
+
+
 def next_spool_id(c):
     """The next spool number. Never reuses a number, even if the newest spool was deleted – it may already be
     written on a spool by hand."""
@@ -314,7 +354,7 @@ def latest_built(fresh=False):
             try:
                 commits = get()
             except Exception as e:  # noqa: BLE001
-                print("update check failed:", get.__name__, e, flush=True)
+                applog("update", f"GitHub-tjek fejlede ({get.__name__}): {e}", "warn")
                 continue
             built = next((m.group(1) for _, msg in commits for m in [re.search(r"^Deploy image sha-([0-9a-f]{7,40})", msg)] if m), None)
             code = next(((sha, msg) for sha, msg in commits if not msg.startswith("Deploy image")), None)
@@ -663,7 +703,8 @@ def shop_crawl(base, max_pages=300):
                 break
             found += [m for m in (shop_product(p, base) for p in ps) if m]
             time.sleep(0.5)
-    except Exception:  # noqa: BLE001 – not Shopify: crawl the pages instead
+    except Exception as e:  # noqa: BLE001 – not Shopify: crawl the pages instead
+        applog("shops", f"{base}: ikke en Shopify-produktliste ({e.__class__.__name__}) – læser produktsiderne i stedet", "debug")
         found = []
     if not found:
         try:
@@ -741,6 +782,8 @@ def _shops_refresh(only=None):
                 if base not in d["brands"][b]:
                     d["brands"][b].append(base)
         d["sources"][base] = {"read": time.strftime("%Y-%m-%d %H:%M"), "found": len(found), "new": new, "error": err or ("" if found else "Ingen filamenter fundet")}
+        applog("shops", f"{base}: {len(found)} filamenter fundet, {new} nye, {tries} produktsider læst for EAN" + (f" – fejl: {err}" if err else ""),
+               "warn" if err or not found else "info")
         if err or not found:
             errors.append(f"{base}: {err or 'ingen filamenter fundet'}")
         total_new += new
@@ -795,6 +838,38 @@ def _shops_auto():
         except Exception:  # noqa: BLE001
             pass
         time.sleep(6 * 3600)
+
+
+@app.get("/api/log")
+def log_get(area: str = "", level: str = "", q: str = "", limit: int = 500):
+    lv = {"debug": 0, "info": 1, "warn": 2, "error": 3}
+    mn = lv.get(level, 0)
+    with _LOG_LOCK:
+        items = list(_LOG)
+    out = [e for e in reversed(items) if (not area or e["area"] == area) and lv.get(e["level"], 1) >= mn
+           and (not q or q.lower() in (e["msg"] + json.dumps(e.get("data", {}), ensure_ascii=False)).lower())]
+    areas = sorted({e["area"] for e in items})
+    return {"items": out[:max(1, min(limit, 3000))], "areas": areas, "total": len(items)}
+
+
+@app.get("/api/log.txt")
+def log_txt():
+    with _LOG_LOCK:
+        items = list(_LOG)
+    txt = "\n".join(f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(e['t']))} [{e['area']}] {e['level'].upper()}: {e['msg']}"
+                    + (f"  {json.dumps(e['data'], ensure_ascii=False)}" if e.get("data") else "") for e in items)
+    return Response(txt, media_type="text/plain; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="koch-spool-log.txt"'})
+
+
+@app.delete("/api/log")
+def log_clear():
+    with _LOG_LOCK:
+        _LOG.clear()
+        try:
+            os.remove(LOG_PATH)
+        except OSError:
+            pass
+    return {"ok": True}
 
 
 @app.get("/api/shops")
@@ -1974,8 +2049,9 @@ def _ean_online(digits):
         if it and it.get("title"):
             found = {"title": it["title"], "brand": it.get("brand") or "", "images": (it.get("images") or [])[:3], "source": "upcitemdb.com"}
     except Exception as e:  # noqa: BLE001
-        print("EAN lookup:", digits, e, flush=True)
+        applog("barcode", f"Online-opslag af {digits} fejlede: {e}", "warn")
         return None                      # not cached: try again next time
+    applog("barcode", f"Online-opslag af {digits}: " + (f"fundet {found['title']}" if found else "intet fundet"))
     with tx() as c:
         _set_meta(c, key, json.dumps(found))
     return found
@@ -2014,6 +2090,7 @@ def _ean_unknown(digits):
                 cands = r["items"]
                 break
     looking = shops_look_for(guess.get("brand"))
+    applog("barcode", f"Ukendt stregkode {digits}: ikke i lager, katalog eller butikker" + (f" – mærke gættet: {brand}" if brand else "") + (f" – leder igen hos {', '.join(looking)}" if looking else ""))
     return {"kind": "unknown", "code": digits, "ean": True, "online": online, "brand_guess": brand, "guess": guess, "suggest": cands, "looking": looking}
 
 
@@ -2385,7 +2462,7 @@ def community_index():
             with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "koch-spool"}), timeout=8) as res:
                 _community["data"] = json.loads(res.read())
         except Exception as e:  # noqa: BLE001
-            print("community index:", e, flush=True)
+            applog("community", f"Kunne ikke hente delte resultater fra GitHub: {e}", "warn")
             if _community["data"] is None:
                 _community["data"] = {"groups": [], "error": True}
         _community["t"] = time.time()
@@ -2659,9 +2736,9 @@ def _poller():
                     try:
                         sync_printer_config(p)
                     except Exception as e:  # noqa: BLE001
-                        print("printer config sync failed:", p["name"], e, flush=True)
+                        applog("printer", f"{p['name']}: kunne ikke læse printerens opsætning: {e}", "warn")
         except Exception as e:  # noqa: BLE001
-            print("printer poll failed:", e, flush=True)
+            applog("printer", f"Printer-status fejlede: {e}", "error")
         time.sleep(int(os.environ.get("PRINTER_POLL", "10")))
 
 
@@ -3583,6 +3660,7 @@ def brother_print(request: Request, body: dict = Body(...)):
         # it prints, but doesn't tell which tape is in: use the width chosen in the app
         st = {"width_mm": chosen, "tape_mm": chosen, "media": 0x01, "media_name": "valgt i appen", "errors": []}
     except Exception as e:  # noqa: BLE001
+        applog("labels", f"Brother svarer ikke på {cfg['host']}: {e.__class__.__name__}: {e}", "error")
         raise HTTPException(502, f"Brother-printeren svarer ikke på {cfg['host']} – er den tændt og på netværket? ({e.__class__.__name__}: {e})")
     if st["errors"]:
         raise HTTPException(409, "Brother: " + ", ".join(st["errors"]))
@@ -3826,28 +3904,59 @@ def partdb_preview(category: str = "", q: str = ""):
     # the category may be given as a name ("Filament"), a number (63) or a Part-DB link (.../category/63/parts)
     m = re.search(r"category/(\d+)", category) or re.fullmatch(r"\s*(\d+)\s*", category)
     cat_id = int(m.group(1)) if m else None
-    parts, page = [], 1
+    # the chosen category and every category under it (filaments are often sorted into PLA, PETG … below "Filament")
+    want, want_names = ({cat_id} if cat_id else set()), set()
+    if cat_id:
+        try:
+            cl = partdb_categories()["items"]
+            me = next((x for x in cl if str(x["id"]) == str(cat_id)), None)
+            if me:
+                want |= {int(x["id"]) for x in cl if str(x["id"]).isdigit() and (x["path"] == me["path"] or x["path"].startswith(me["path"] + " → "))}
+                want_names = {x["path"].rsplit(" → ", 1)[-1].strip().lower() for x in cl if str(x["id"]).isdigit() and int(x["id"]) in want}
+        except HTTPException:
+            pass
+        applog("partdb", f"Kategori {cat_id} med underkategorier: {len(want)} kategorier", ids=",".join(map(str, sorted(want))))
+    parts, page, pages = [], 1, 0
     try:
-        while page <= 20:
-            qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "") + \
-                 (f"&category={urllib.parse.quote(f'/api/categories/{cat_id}')}" if cat_id else "")
-            batch = _pdb_items(_pdb("/api/parts" + qs))
-            parts += batch
-            if len(batch) < 100:
-                break
-            page += 1
+        for cid_q in (sorted(want) or [None]):
+            page, got = 1, 0
+            while page <= 20:
+                qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "") + \
+                     (f"&category={urllib.parse.quote(f'/api/categories/{cid_q}')}" if cid_q else "")
+                batch = _pdb_items(_pdb("/api/parts" + qs))
+                pages += 1; got += len(batch)
+                parts += batch
+                if len(batch) < 100:
+                    break
+                page += 1
+            if cid_q:
+                applog("partdb", f"Part-DB: {got} parter for kategori {cid_q}", "debug")
+        seen, uniq = set(), []                       # the filter may be ignored by Part-DB – then the same parts come once per category
+        for p in parts:
+            k = p.get("id") or p.get("@id") or id(p)
+            if k not in seen:
+                seen.add(k); uniq.append(p)
+        parts = uniq
     except Exception as e:  # noqa: BLE001
+        applog("partdb", f"Kunne ikke hente fra Part-DB ({PARTDB_URL}): {e}", "error", category=category, q=q)
         raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
-    out = []
+    applog("partdb", f"Hentede {len(parts)} parter fra Part-DB på {pages} side(r)", category=category, cat_id=cat_id, q=q)
+    out, skipped, seen_cats = [], 0, {}
     with tx() as c:
         for p in parts:
             cat = res.name(p.get("category"))
+            seen_cats[cat or "(ingen)"] = seen_cats.get(cat or "(ingen)", 0) + 1
             if cat_id:
                 cv = p.get("category")
-                cid = cv.get("id") if isinstance(cv, dict) else (int(str(cv).rstrip("/").rsplit("/", 1)[-1]) if cv and str(cv).rstrip("/").rsplit("/", 1)[-1].isdigit() else None)
-                if cid != cat_id:
+                ref = (cv.get("id") or cv.get("@id")) if isinstance(cv, dict) else cv
+                tail = str(ref or "").rstrip("/").rsplit("/", 1)[-1]
+                cid = int(tail) if tail.isdigit() else None
+                # by id when Part-DB gives one, else by the category's name
+                if not ((cid is not None and cid in want) or (cid is None and cat and cat.strip().lower() in want_names)):
+                    skipped += 1
                     continue
             elif category and category.lower() not in cat.lower():
+                skipped += 1
                 continue
             brand = res.name(p.get("manufacturer"))
             name = p.get("name") or ""
@@ -3891,6 +4000,19 @@ def partdb_preview(category: str = "", q: str = ""):
     looks = lambda it: bool(it["type"] or it["catalog"] or re.search(r"filament|spool|rulle|1[.,]75|2[.,]85", f"{it['name']} {it['description']}", re.I))
     for it in out:
         it["filament_like"] = looks(it)
+    fl = sum(1 for it in out if it["filament_like"])
+    if skipped:
+        applog("partdb", f"{skipped} parter sorteret fra: de ligger ikke i den valgte kategori", category=category,
+               categories_seen="; ".join(f"{k} ({v})" for k, v in sorted(seen_cats.items(), key=lambda x: -x[1])[:12]))
+    applog("partdb", f"{len(out)} parter i kategorien – {fl} ligner filament, {sum(1 for it in out if it['catalog'])} fundet i kataloget",
+           "info" if out else "warn", category=category)
+    for it in out:
+        if not it["filament_like"]:
+            applog("partdb", f"Skjult (ligner ikke filament – intet materiale, ingen katalog-match og ingen 'filament/1.75' i navn/beskrivelse): {it['name']}", "debug")
+        elif not it["catalog"]:
+            applog("partdb", f"Ikke i kataloget: {it['brand']} {it['name']} (materiale {it['type'] or '?'})", "debug")
+    if not out and not parts:
+        applog("partdb", "Part-DB returnerede ingen parter – tjek at API-nøglen må læse parter, og at kategorien har parter", "warn")
     return {"count": len(out), "items": out}
 
 
@@ -3908,12 +4030,15 @@ def partdb_categories():
                 break
             page += 1
     except Exception as e:  # noqa: BLE001
+        applog("partdb", f"Kunne ikke hente kategorier fra Part-DB ({PARTDB_URL}): {e}", "error")
         raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
+    applog("partdb", f"Hentede {len(cats)} kategorier fra Part-DB")
     by_id = {}
     for k in cats:
         cid = k.get("id") or str(k.get("@id") or "").rsplit("/", 1)[-1]
         par = k.get("parent")
-        pid = par.get("id") if isinstance(par, dict) else (str(par).rstrip("/").rsplit("/", 1)[-1] if par else None)
+        pref = (par.get("id") or par.get("@id")) if isinstance(par, dict) else par
+        pid = str(pref).rstrip("/").rsplit("/", 1)[-1] if pref else None
         by_id[str(cid)] = {"id": str(cid), "name": k.get("name") or "", "parent": str(pid) if pid else None, "full": k.get("full_path") or ""}
     def path(k, depth=0):
         if k["full"]:
