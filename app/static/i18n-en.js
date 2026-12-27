@@ -1097,4 +1097,8 @@ window.I18N_EN = {
   "Ingen placeringer endnu.": "No locations yet.",
   "Tapen i labelprinteren": "The tape in the label printer",
   "Tape": "Tape",
+  "✎ Ret": "✎ Edit",
+  "Ret navn, rum, område og noter": "Edit name, room, area and notes",
+  "Ruller her": "Spools here",
+  "Slet placering": "Delete location",
 };

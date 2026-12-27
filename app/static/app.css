@@ -205,3 +205,6 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .ahead .ibs .ib,.lrow .ib{opacity:.75}.ahead:hover .ib,.lrow:hover .ib{opacity:1}
 .rhead .grow>.muted{display:block;margin-top:-.1rem}
 @media(max-width:700px){.rhead .ib{padding:.15rem .35rem}}
+.lhead{display:flex;gap:.6rem;align-items:flex-start;margin-bottom:.6rem}.lhead h1 .ib{vertical-align:middle;font-size:.8rem;margin-left:.3rem}
+.lcard{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;padding:.6rem .8rem}.lcard .lprev{max-height:70px;max-width:100%}
+.lcard .lprev{width:auto!important;height:64px;max-width:100%;object-fit:contain;flex:0 0 auto}

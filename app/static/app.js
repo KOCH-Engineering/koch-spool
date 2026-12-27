@@ -1048,14 +1048,19 @@ route("location", async ([id]) => {
   const ls = await locs(true), l = ls.find((x) => x.id === +id);
   if (!l) throw new Error(L("Placeringen findes ikke"));
   const sp = await api(`/api/spools?location_id=${id}`);
-  app.innerHTML = L`<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
-    <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
-    <img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}`)}" style="flex-basis:100%">
-    <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
-    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
-    ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
+  const tape = lsGet("tape") || "24", u = (t) => `/label/location/${l.id}/tape.pdf?tape=${t}`;
+  const crumbs = [l.room, l.area].filter(Boolean).map(esc).join(" · ");
+  app.innerHTML = L`<p class="small"><a href="#/locations">← Placeringer</a></p>
+    <div class="lhead"><div class="grow"><div class="muted small">${crumbs}</div><h1 style="margin:0">${esc(l.name)} <button class="ib" id="edL" title="Ret navn, rum, område og noter">✎ Ret</button></h1>
+      ${l.notes ? `<div class="muted">${esc(l.notes)}</div>` : ""}<div class="muted small">${sp.length === 1 ? L("1 rulle") : L`${sp.length} ruller`}</div></div></div>
+    <div class="card lcard"><img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(u(tape))}">
+      <div class="row" style="gap:.4rem"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="lTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label>
+        <a class="btn pri" id="lLbl" data-print target="_blank" href="${u(tape)}">🖨️ Print label</a>
+        <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a></div></div>
+    <h2 style="margin:1rem 0 .4rem">Ruller her</h2><div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>
+    <div class="row" style="margin-top:1.2rem"><button class="del sm" id="delL">Slet placering</button></div>`;
   tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
-  $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
+  $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); $("#lLbl").href = u(e.target.value); $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u(e.target.value)); };
   $("#edL").onclick = () => editLoc(l);
   $("#delL").onclick = async () => { if (await confirmDlg(L`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), L("Slettet")); await locs(true); go("#/locations"); } };
 });
