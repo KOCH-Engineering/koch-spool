@@ -1101,4 +1101,6 @@ window.I18N_EN = {
   "Ret navn, rum, område og noter": "Edit name, room, area and notes",
   "Ruller her": "Spools here",
   "Slet placering": "Delete location",
+  "{} mm tape": "{} mm tape",
+  "Læst fra Brother-printeren – skift tapen i printeren, så følger appen med": "Read from the Brother printer – change the tape in the printer and the app follows",
 };

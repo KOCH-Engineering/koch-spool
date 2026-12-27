@@ -1653,7 +1653,15 @@ async function tapeFromPrinter(sel, after) {
   const w = b.status && b.status.width_mm;
   let note = sel.parentElement.querySelector(".tapenote");
   if (!note) { note = Object.assign(document.createElement("div"), { className: "small muted tapenote" }); note.style.flexBasis = "100%"; sel.parentElement.append(note); }
-  if (b.configured && [12, 18, 24, 36].includes(w)) { sel.value = String(w); sel.disabled = true; note.textContent = L("Tapen, der sidder i printeren"); lsSet("tape", String(w)); after && after(); }
+  if (b.configured && [12, 18, 24, 36].includes(w)) {
+    // the printer says which tape is loaded: show it as a fact instead of a locked dropdown
+    sel.value = String(w); sel.disabled = true; sel.hidden = true; note.textContent = ""; note.hidden = true;
+    const lab = sel.closest("label"); if (lab) [...lab.childNodes].forEach((n) => { if (n.nodeType === 3) n.textContent = ""; });
+    let chip = sel.parentElement.querySelector(".tapechip");
+    if (!chip) { chip = Object.assign(document.createElement("span"), { className: "tapechip" }); sel.after(chip); }
+    chip.textContent = L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
+    lsSet("tape", String(w)); after && after();
+  }
   else if (b.configured) note.textContent = b.error ? L("Brother svarer ikke") : b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
 }
 function printPdf(url) {
