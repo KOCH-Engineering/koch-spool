@@ -15,7 +15,7 @@ const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), co
   gradual_color_change: L("farveskift"), self_extinguishing: L("selvslukkende"), uv_resistant: L("UV-bestandig"), contains_wood: L("træ"), neon: "neon" };
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
-const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret") };
+const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån") };
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
@@ -114,17 +114,47 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {
   const f = s.filament || {};
   return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted">${esc(s.code)} · ${esc(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}</div>
+    <div class="small muted">${esc(s.code)} · ${esc(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">🤝 hos ${esc(s.loan_to)}</span>` : ""}</div>
     ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
 // ------------------------------------------------------------------ trusted people: see each other's stock
+// an invitation e-mail opened in your own mail program (nothing is sent by the server)
+function inviteMail(t, me) {
+  const who = me || "KOCH Spool";
+  const da = LANG === "da";
+  const subject = da ? `${who} deler sit filamentlager med dig` : `${who} shares their filament stock with you`;
+  const body = da ? `Hej ${t.name}
+
+${who} vil gerne dele sit filamentlager med dig i KOCH Spool Tracker – så kan du se, hvad der er på lager (filament og mængde).
+
+1. Åbn KOCH Spool Tracker → Lagerstatus → Betroede → + Ny betroet
+2. Skriv mit navn, og indsæt dette link under "Personens link":
+
+${t.link}
+
+Send gerne dit eget link tilbage, så kan jeg også se dit lager.
+
+Har du ikke KOCH Spool Tracker endnu: https://github.com/KOCH-Engineering/koch-spool` : `Hi ${t.name}
+
+${who} would like to share their filament stock with you in KOCH Spool Tracker – so you can see what is in stock (filament and amount).
+
+1. Open KOCH Spool Tracker → Stock → Trusted people → + New trusted person
+2. Enter my name and paste this link under "Their link":
+
+${t.link}
+
+Please send me your own link back, so I can see your stock too.
+
+Don't have KOCH Spool Tracker yet: https://github.com/KOCH-Engineering/koch-spool`;
+  return `mailto:${encodeURIComponent(t.email || "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 async function copyText(t) { try { await navigator.clipboard.writeText(t); toast(L("Kopieret")); } catch { prompt(L("Kopiér linket:"), t); } }
 function trustedDialog(t, done) {
   t = t || { share_counts: true, share_locations: false, sharing: true };
   dialog(L`<h2>${t.id ? L("Ret betroet") : L("Ny betroet")}</h2>
-    <div class="form"><label class="f full">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin"></label>
+    <div class="form"><label class="f">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin"></label><label class="f">E-mail (til invitationen)<input name="email" type="email" value="${esc(t.email || "")}"></label>
     <label class="row small full"><input type="checkbox" name="sharing" ${t.sharing ? "checked" : ""}> Personen må se mit lager (filament og mængde)</label>
     <label class="row small full"><input type="checkbox" name="share_counts" ${t.share_counts ? "checked" : ""}> … og antal ruller</label>
     <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> … og hvor rullerne ligger (rum og placering)</label>
@@ -132,7 +162,7 @@ function trustedDialog(t, done) {
     <p class="small muted">Priser og K-numre deles aldrig. Slår du delingen fra, holder linket op med at virke med det samme.</p>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
   async (f) => {
-    const b = { name: f.name.value, share_counts: f.share_counts.checked, share_locations: f.share_locations.checked };
+    const b = { name: f.name.value, email: f.email.value, share_counts: f.share_counts.checked, share_locations: f.share_locations.checked };
     if (f.their_link.value.trim()) b.their_link = f.their_link.value.trim();
     if (t.id) { if (f.sharing.checked !== !!t.sharing) b.sharing = f.sharing.checked; await run(() => put(`/api/trusted/${t.id}`, b), L("Gemt")); }
     else { b.share = f.sharing.checked; await run(() => post("/api/trusted", b), L("Gemt")); }
@@ -147,7 +177,7 @@ route("trusted", async () => {
     <div class="card"><label class="f" style="max-width:24rem">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet"></label></div>
     <div class="card" style="margin-top:.8rem"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
     <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:.8rem" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
-      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
+      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" href="${inviteMail(t, d.me)}">✉️ Send invitation</a>` : ""}` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
       <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:.8rem">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
   const reload = () => render();
   $("#tAdd").onclick = () => trustedDialog(null, reload);
@@ -632,7 +662,7 @@ route("spools", async (_, q) => {
         <select id="fBrand"><option value="">Alle producenter</option>${brands.map((t) => opt(t, F.brand)).join("")}</select>
         <select id="fLoc"><option value="">Alle placeringer</option>${places.map((t) => opt(t, F.loc)).join("")}</select>
         <select id="fCond"><option value="">Ny og brugt</option>
-          ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+          ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")], ["lent", L("Lånt ud")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <button type="button" class="clearf" id="fClear" hidden>✕ Nulstil filtre</button>
       </div>
@@ -653,6 +683,7 @@ route("spools", async (_, q) => {
       if (F.cond === "new" && (s.opened_at || !full)) return false;
       if (F.cond === "used" && !(s.opened_at || !full)) return false;
       if (F.cond === "low" && !(s.pct != null && s.pct < 15)) return false;
+      if (F.cond === "lent" && !s.loan_to) return false;
       if (words.length) { const hay = [s.code, f.brand, f.name, f.type, s.location, s.slot].join(" ").toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
       return true;
     }).map((s) => ({ s, c: F.colour ? colourScore((s.filament || {}).color, F.colour, (s.filament || {}).name) : 0 })).filter((x) => x.c != null);
@@ -679,7 +710,8 @@ route("spool", async ([id]) => {
   const f = s.filament;
   app.innerHTML = L`<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
   <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type)}</a></div>
-  <div class="row actions"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}</div>
+  <div class="row actions"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">🤝 Lån ud</button>`}</div>
+  ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>🤝 Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="grid wide nostretch">
     <div class="card facts"><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div></div>
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
@@ -699,6 +731,28 @@ route("spool", async ([id]) => {
   tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), L("Lagt i label-køen")); labelBadge(); };
+  const loanWeigh = (pk) => L`<label class="f">Bruttovægt (g)<input name="g" inputmode="decimal"></label>
+    <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag"> I plastikpose (−${pk.bag_g} g)</label><label class="row small" style="gap:.4rem"><input type="checkbox" name="box"> I papæske (−${pk.box_g} g)</label>`;
+  if ($("#lend")) $("#lend").onclick = async () => {
+    const [pk, tr] = await Promise.all([api("/api/packaging"), api("/api/trusted").catch(() => ({ items: [] }))]);
+    dialog(L`<h2>🤝 Lån ${esc(s.code)} ud</h2>
+      <label class="f">Til hvem?<input name="to" list="lendTo" required autofocus placeholder="fx Martin"><datalist id="lendTo">${tr.items.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist></label>
+      <p class="small muted" style="margin:.6rem 0 .3rem">Vej rullen, før den går – så kan du se, hvor meget der er brugt, når den kommer tilbage. Lad feltet stå tomt for at bruge den nuværende mængde (${gr(s.remaining_g)}).</p>
+      ${loanWeigh(pk)}
+      <div class="row" style="margin-top:1rem"><button class="pri">Lån ud</button></div>`,
+    async (f) => { await run(() => post(`/api/spools/${s.id}/lend`, { to: f.to.value, gross_g: f.g.value || null, bag: f.bag.checked, box: f.box.checked }), L("Lånt ud")); render(); });
+  };
+  if ($("#ret")) $("#ret").onclick = async () => {
+    const pk = await api("/api/packaging");
+    dialog(L`<h2>${esc(s.code)} er tilbage fra ${esc(s.loan_to)}</h2>
+      <p class="small muted">Vej rullen nu – forskellen fra da den gik (${gr(s.loan_out_g)}) er det, ${esc(s.loan_to)} har brugt.</p>
+      ${loanWeigh(pk)}
+      <div class="row" style="margin-top:1rem"><button class="pri">Modtag retur</button></div>`,
+    async (f) => {
+      const r = await run(() => post(`/api/spools/${s.id}/return`, { gross_g: f.g.value || null, bag: f.bag.checked, box: f.box.checked }));
+      toast(r.borrower_used_g != null ? L`${s.loan_to} brugte ${gr(r.borrower_used_g)}` : L("Modtaget retur (ikke vejet)")); render();
+    });
+  };
   $("#weigh").onclick = async () => {
     const pk = await api("/api/packaging");
     const last = lsGet("weighPack") || "";
@@ -1248,12 +1302,25 @@ route("settings", async () => {
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
-  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
 
   <h2>Om</h2><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>`;
   $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
+  const mcpDraw = (m) => {
+    $("#mcpBox").innerHTML = m.on
+      ? L`<div>Spørg din egen AI (fx Claude) om lageret: tilføj denne adresse som <i>connector</i>. Kun læsning – AI'en kan ikke ændre noget.</div>
+        <div class="row" style="margin-top:.3rem"><input readonly value="${esc(m.url)}" style="flex:1;min-width:14rem;font-size:.8rem"><button class="sm" id="mcpCopy">📋 Kopiér</button><button class="sm" id="mcpNew">Ny adresse</button><button class="sm del" id="mcpOff">Slå fra</button></div>
+        <div style="margin-top:.2rem">Adressen er en nøgle – del den ikke. "Ny adresse" eller "Slå fra" stopper den gamle med det samme.</div>`
+      : L`<div>Lad din egen AI (fx Claude) læse dit lager, dine printere og hvad der virkede – via MCP.</div><button class="sm" id="mcpOn" style="margin-top:.3rem">Slå til</button>`;
+    const set = async (on) => mcpDraw(await run(() => put("/api/mcp", { on })));
+    if ($("#mcpOn")) $("#mcpOn").onclick = () => set(true);
+    if ($("#mcpCopy")) $("#mcpCopy").onclick = () => copyText(m.url);
+    if ($("#mcpNew")) $("#mcpNew").onclick = () => set(true);
+    if ($("#mcpOff")) $("#mcpOff").onclick = () => set(false);
+  };
+  api("/api/mcp").then(mcpDraw).catch(() => {});
   $("#lang").onchange = async (e) => {
     const l = e.target.value;
     await run(() => put("/api/lang", { lang: l }));

@@ -113,7 +113,8 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
-           ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
+           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -1082,6 +1083,47 @@ def _weigh(c, sid, gross, bag=False, box=False):
                    f"Vejet: {gross:.0f} g brutto" + (f" i {what} (−{extra:.0f} g)" if what else ""), gross=gross)
 
 
+# ------------------------------------------------------------------ lend a spool to someone: weigh it out, weigh it back
+@app.post("/api/spools/{sid}/lend")
+def spool_lend(sid: int, body: dict = Body(...)):
+    """{"to": "Martin", "gross_g": 1123 (optional – weigh before it goes), "bag", "box"}"""
+    to = str(body.get("to") or "").strip()[:60]
+    if not to:
+        raise HTTPException(400, "Skriv, hvem rullen lånes ud til")
+    with tx() as c:
+        if not one(c, "SELECT id FROM spools WHERE id=?", sid):
+            raise HTTPException(404, "Rullen findes ikke")
+        gross = clean_field("density", body.get("gross_g"))
+        if gross is not None:
+            _weigh(c, sid, gross, bool(body.get("bag")), bool(body.get("box")))
+        s = one(c, "SELECT remaining_g FROM spools WHERE id=?", sid)
+        c.execute("UPDATE spools SET loan_to=?, loan_since=?, loan_out_g=? WHERE id=?", (to, now(), s["remaining_g"], sid))
+        c.execute("DELETE FROM mounted WHERE spool_id=?", (sid,))
+        _log(c, sid, "lend", None, s["remaining_g"], f"Lånt ud til {to}" + (f" ({s['remaining_g']:.0f} g)" if s["remaining_g"] is not None else ""))
+        return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+
+
+@app.post("/api/spools/{sid}/return")
+def spool_return(sid: int, body: dict = Body(...)):
+    """The spool is back: weigh it (gross_g) and the difference is what the borrower used."""
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404, "Rullen findes ikke")
+        if not s.get("loan_to"):
+            raise HTTPException(400, "Rullen er ikke lånt ud")
+        gross = clean_field("density", body.get("gross_g"))
+        if gross is not None:
+            _weigh(c, sid, gross, bool(body.get("bag")), bool(body.get("box")))
+        now_g = one(c, "SELECT remaining_g FROM spools WHERE id=?", sid)["remaining_g"]
+        used = (s["loan_out_g"] - now_g) if (s.get("loan_out_g") is not None and now_g is not None and gross is not None) else None
+        c.execute("UPDATE spools SET loan_to='', loan_since=NULL, loan_out_g=NULL WHERE id=?", (sid,))
+        _log(c, sid, "lend", None, now_g, f"Tilbage fra {s['loan_to']}" + (f" – brugte {used:.0f} g" if used is not None else " (ikke vejet)"))
+        out = spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+        out["borrower_used_g"] = round(used) if used is not None else None
+        return out
+
+
 @app.post("/api/spools/{sid}/weigh")
 def spool_weigh(sid: int, body: dict = Body(...)):
     gross = clean_field("density", body.get("gross_g"))
@@ -1822,7 +1864,7 @@ def _share_link(request, t):
 
 
 def _trusted_out(request, t):
-    return {"id": t["id"], "name": t["name"], "share_counts": bool(t["share_counts"]), "share_locations": bool(t["share_locations"]),
+    return {"id": t["id"], "name": t["name"], "email": t.get("email") or "", "share_counts": bool(t["share_counts"]), "share_locations": bool(t["share_locations"]),
             "sharing": bool(t["token"]), "link": _share_link(request, t) if t["token"] else "", "seen": t["seen"],
             "their_url": t["their_url"], "following": bool(t["their_url"] and t["their_token"])}
 
@@ -1859,8 +1901,8 @@ def trusted_add(request: Request, body: dict = Body(...)):
         raise HTTPException(400, "Navn mangler")
     url, tok = _parse_link(body["their_link"]) if body.get("their_link") else ("", "")
     with tx() as c:
-        tid = c.execute("INSERT INTO trusted(name,token,share_counts,share_locations,their_url,their_token,created) VALUES(?,?,?,?,?,?,?)",
-                        (name, _secrets.token_urlsafe(24) if body.get("share", True) else "", 1 if body.get("share_counts", True) else 0,
+        tid = c.execute("INSERT INTO trusted(name,email,token,share_counts,share_locations,their_url,their_token,created) VALUES(?,?,?,?,?,?,?,?)",
+                        (name, str(body.get("email") or "").strip()[:120], _secrets.token_urlsafe(24) if body.get("share", True) else "", 1 if body.get("share_counts", True) else 0,
                          1 if body.get("share_locations") else 0, url, tok, now())).lastrowid
         return _trusted_out(request, one(c, "SELECT * FROM trusted WHERE id=?", tid))
 
@@ -1873,6 +1915,8 @@ def trusted_update(tid: int, request: Request, body: dict = Body(...)):
             raise HTTPException(404, "Personen findes ikke")
         if "name" in body and str(body["name"]).strip():
             c.execute("UPDATE trusted SET name=? WHERE id=?", (str(body["name"]).strip()[:60], tid))
+        if "email" in body:
+            c.execute("UPDATE trusted SET email=? WHERE id=?", (str(body["email"] or "").strip()[:120], tid))
         for k in ("share_counts", "share_locations"):
             if k in body:
                 c.execute(f"UPDATE trusted SET {k}=? WHERE id=?", (1 if body[k] else 0, tid))
@@ -3384,6 +3428,205 @@ def export():
 @app.get("/")
 def index():
     return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-cache"})
+
+
+
+# ------------------------------------------------------------------ MCP: ask your own AI (Claude etc.) about your stock – read only
+# Streamable-HTTP MCP endpoint at /mcp/<key> (or /mcp with "Authorization: Bearer <key>"). The key is made under Settings and is
+# separate from the app's access code; turning it off stops it at once. Only reading tools – nothing here changes your data.
+MCP_VERSION = "2025-06-18"
+
+
+def _mcp_key(c):
+    return _meta(c, "mcp_key") or ""
+
+
+@app.get("/api/mcp")
+def mcp_settings(request: Request):
+    with tx() as c:
+        k = _mcp_key(c)
+    return {"on": bool(k), "url": f"{base_url(request)}/mcp/{k}" if k else ""}
+
+
+@app.put("/api/mcp")
+def mcp_settings_set(request: Request, body: dict = Body(...)):
+    import secrets
+    with tx() as c:
+        _set_meta(c, "mcp_key", secrets.token_urlsafe(24) if body.get("on") else "")
+    return mcp_settings(request)
+
+
+def _norm_q(x):
+    return re.sub(r"\s+", " ", str(x or "")).strip().lower()
+
+
+def _spool_line(s):
+    f = s.get("filament") or {}
+    return {"code": s["code"], "filament": f"{f.get('brand', '')} {f.get('name', '')}".strip(), "material": f.get("type"), "colour": f.get("color"),
+            "grams_left": round(s.get("remaining_g") or 0), "percent_left": s.get("pct"), "location": s.get("location") or "", "status": s.get("status"),
+            "url": f"/#/spool/{s['id']}"}
+
+
+def _mcp_find(args):
+    q, mat = _norm_q(args.get("query")), _norm_q(args.get("material"))
+    col, mn = _norm_q(args.get("colour")), args.get("min_grams")
+    out = []
+    for s in spools(status="all" if args.get("include_empty") else "active"):
+        f = s.get("filament") or {}
+        hay = _norm_q(f"{s['code']} {f.get('brand')} {f.get('name')} {f.get('type')} {s.get('location')}")
+        if q and not all(w in hay for w in q.split()):
+            continue
+        if mat and _family(f.get("type")) != _family(mat) and mat not in _norm_q(f.get("type")):
+            continue
+        if col and col not in _norm_q(f.get("name")):
+            continue
+        if mn and (s.get("remaining_g") or 0) < float(mn):
+            continue
+        out.append(_spool_line(s))
+    return {"count": len(out), "spools": out[:100]}
+
+
+def _mcp_enough(args):
+    need = float(args.get("grams") or 0)
+    r = _mcp_find({"query": args.get("filament"), "material": args.get("material"), "colour": args.get("colour")})
+    ok = [x for x in r["spools"] if x["grams_left"] >= need]
+    return {"grams_needed": need, "single_spool_enough": ok, "total_grams_matching": sum(x["grams_left"] for x in r["spools"]),
+            "matching_spools": len(r["spools"]), "note": "single_spool_enough lists spools that alone hold enough; the total counts all matching spools"}
+
+
+def _mcp_spool(args):
+    m = re.fullmatch(r"(?i)\s*[sk]\s*-?\s*0*(\d+)\s*", str(args.get("code") or ""))
+    if not m:
+        raise ValueError("code must look like K012")
+    s = spool(int(m.group(1)))
+    d = _spool_line(s)
+    d["history"] = [{"time": time.strftime("%Y-%m-%d %H:%M", time.localtime(e["ts"])), "kind": e["kind"], "change_g": e["delta_g"], "left_g": e["remaining_g"], "note": e["note"]}
+                    for e in (s.get("events") or [])[:15]]
+    d["empty_spool_g"], d["nfc"] = s.get("empty_eff"), s.get("nfc_uid")
+    return d
+
+
+def _mcp_worked(args):
+    q = _norm_q(args.get("filament"))
+    with tx() as c:
+        fs = [f for f in rows(c.execute("SELECT id, brand, name, type FROM filaments")) if all(w in _norm_q(f"{f['brand']} {f['name']} {f['type']}") for w in q.split())]
+    out = []
+    for f in fs[:10]:
+        try:
+            com = community(f["id"])
+        except Exception:  # noqa: BLE001
+            com = {"groups": []}
+        out.append({"filament": f"{f['brand']} {f['name']}", "material": f["type"], "my_prints": runs_summary(f["id"]),
+                    "community": [g for g in com.get("groups", []) if g.get("worked")]})
+    return {"filaments": out, "note": "worked = median settings of prints rated good; community needs good prints from 3+ people"}
+
+
+def _mcp_printers(args):
+    return [{k: p.get(k) for k in ("name", "model", "tools", "state", "progress", "temp_nozzle", "temp_bed", "file", "mounted", "error") if p.get(k) not in (None, "", [])}
+            for p in printers_status()]
+
+
+def _mcp_trusted(args):
+    q = _norm_q(args.get("query"))
+    out = []
+    with tx() as c:
+        ts = rows(c.execute("SELECT id, name FROM trusted WHERE their_url<>'' AND their_token<>''"))
+    for t in ts:
+        try:
+            st = trusted_stock(t["id"])
+        except Exception as e:  # noqa: BLE001
+            out.append({"person": t["name"], "error": str(getattr(e, "detail", e))})
+            continue
+        items = [i for i in st["items"] if not q or all(w in _norm_q(f"{i.get('brand')} {i.get('name')} {i.get('type')}") for w in q.split())]
+        out.append({"person": st.get("owner") or t["name"], "items": items[:100]})
+    return out
+
+
+MCP_TOOLS = [
+    ("stock_summary", "Totals of the filament stock: grams and spools per material, and the stock value.", {}, lambda a: {k: v for k, v in stock().items() if k in ("total", "types", "missing_price")}),
+    ("find_spools", "Find spools in stock. Search by words (brand, name, K-number, location), material (PLA, PETG …), a colour word and a minimum of grams left.",
+     {"query": "string", "material": "string", "colour": "string", "min_grams": "number", "include_empty": "boolean"}, _mcp_find),
+    ("get_spool", "Everything about one spool by its K-number (e.g. K012): filament, grams left, location and recent history.", {"code": "string*"}, _mcp_spool),
+    ("enough_filament", "Is there enough of a filament for a print? Give the grams needed and a filament (words), material and/or colour.",
+     {"grams": "number*", "filament": "string", "material": "string", "colour": "string"}, _mcp_enough),
+    ("what_worked", "Slicer settings that worked for a filament: the median of my own prints rated good (per printer and nozzle) and of other people's shared prints.",
+     {"filament": "string*"}, _mcp_worked),
+    ("printers", "The printers: state, progress, temperatures, current file and which spool is in each tool.", {}, _mcp_printers),
+    ("support_and_partners", "For one material: which materials work as support or release layer (don't bond or dissolve), which bond well, which to avoid – with what is in stock.",
+     {"material": "string*"}, lambda a: pairs_for(a.get("material") or "")),
+    ("next_spool_number", "The K-number the next new spool gets.", {}, lambda a: next_code()),
+    ("trusted_people_stock", "Search the stock of trusted people (friends who share their stock with me).", {"query": "string"}, _mcp_trusted),
+]
+
+
+def _tool_schema(params):
+    props, req = {}, []
+    for k, t in params.items():
+        props[k] = {"type": t.rstrip("*")}
+        if t.endswith("*"):
+            req.append(k)
+    return {"type": "object", "properties": props, **({"required": req} if req else {})}
+
+
+def _mcp_handle(msg):
+    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
+    if mid is None:              # a notification – nothing to answer
+        return None
+    ok = lambda r: {"jsonrpc": "2.0", "id": mid, "result": r}
+    if method == "initialize":
+        return ok({"protocolVersion": params.get("protocolVersion") or MCP_VERSION, "capabilities": {"tools": {"listChanged": False}},
+                   "serverInfo": {"name": "koch-spool", "title": APP_NAME, "version": SHA[:7]},
+                   "instructions": "KOCH Spool Tracker: the user's own filament stock (spools with K-numbers, grams left, locations), printers and print results. Read only."})
+    if method == "ping":
+        return ok({})
+    if method == "tools/list":
+        return ok({"tools": [{"name": n, "description": d, "inputSchema": _tool_schema(p), "annotations": {"readOnlyHint": True}} for n, d, p, _ in MCP_TOOLS]})
+    if method == "tools/call":
+        t = next((x for x in MCP_TOOLS if x[0] == params.get("name")), None)
+        if not t:
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool {params.get('name')}"}}
+        try:
+            res = t[3](params.get("arguments") or {})
+            return ok({"content": [{"type": "text", "text": json.dumps(res, ensure_ascii=False, default=str)}], "structuredContent": res if isinstance(res, dict) else {"items": res}})
+        except HTTPException as e:
+            return ok({"content": [{"type": "text", "text": str(e.detail)}], "isError": True})
+        except Exception as e:  # noqa: BLE001
+            return ok({"content": [{"type": "text", "text": f"{e.__class__.__name__}: {e}"}], "isError": True})
+    return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
+
+
+async def _mcp(request: Request, key: str):
+    import hmac
+    with tx() as c:
+        good = _mcp_key(c)
+    if not good or not key or not hmac.compare_digest(good, key):
+        time.sleep(0.5)
+        return JSONResponse({"error": "MCP is off or the key is wrong"}, status_code=401)
+    if request.method == "GET":                      # no server-to-client stream
+        return Response(status_code=405, headers={"Allow": "POST"})
+    if request.method == "DELETE":
+        return Response(status_code=204)
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, status_code=400)
+    if isinstance(body, list):
+        out = [r for r in (_mcp_handle(m) for m in body) if r]
+    else:
+        out = _mcp_handle(body)
+    if not out:
+        return Response(status_code=202)
+    return JSONResponse(out, headers={"MCP-Protocol-Version": MCP_VERSION})
+
+
+@app.api_route("/mcp/{key}", methods=["GET", "POST", "DELETE"])
+async def mcp_keyed(request: Request, key: str):
+    return await _mcp(request, key)
+
+
+@app.api_route("/mcp", methods=["GET", "POST", "DELETE"])
+async def mcp_bearer(request: Request):
+    return await _mcp(request, (request.headers.get("authorization") or "").removeprefix("Bearer ").strip())
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
