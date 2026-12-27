@@ -4,7 +4,7 @@ FastAPI + SQLite. Keeps filaments (products), spools (physical rolls), storage l
 printers and print jobs (multi-filament), with images, product/buy links, compatibility
 checks, label PDFs and an API for the NFC/scale station.
 """
-import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse
+import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
@@ -195,7 +195,7 @@ def health():
 
 
 # ------------------------------------------------------------------ version / update check (as OnCue)
-_latest = {"t": 0, "sha": "", "ok": 0, "pending": "", "pending_msg": ""}
+_latest = {"t": 0, "sha": "", "ok": 0, "pending": "", "pending_msg": "", "etag": "", "commits": None, "good": 0}
 
 
 def latest_built():
@@ -203,9 +203,23 @@ def latest_built():
     if time.time() - _latest["t"] > (90 if _latest["ok"] else 20):
         _latest["t"] = time.time()
         try:
-            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits?sha=main&per_page=15",
-                                         headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME})
-            commits = json.loads(urllib.request.urlopen(req, timeout=6).read())
+            # conditional request: an unchanged answer (304) does not count against GitHub's 60 calls/hour without login,
+            # which other apps on the same internet connection share
+            hdr = {"Accept": "application/vnd.github+json", "User-Agent": APP_NAME}
+            if _latest["etag"] and _latest["commits"] is not None:
+                hdr["If-None-Match"] = _latest["etag"]
+            if os.environ.get("GITHUB_TOKEN"):
+                hdr["Authorization"] = f"Bearer {os.environ['GITHUB_TOKEN']}"
+            req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits?sha=main&per_page=15", headers=hdr)
+            try:
+                r = urllib.request.urlopen(req, timeout=6)
+                commits = json.loads(r.read())
+                _latest["etag"], _latest["commits"] = r.headers.get("ETag", ""), commits
+            except urllib.error.HTTPError as he:
+                if he.code != 304:
+                    raise
+                commits = _latest["commits"]
+            _latest["good"] = time.time()
             code = next((c for c in commits if not c["commit"]["message"].startswith("Deploy image")), None)
             built = next((re.search(r"sha-([0-9a-f]{7,40})", c["commit"]["message"]) for c in commits
                           if c["commit"]["message"].startswith("Deploy image")), None)
@@ -232,7 +246,7 @@ def version():
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
             "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
-            "checked": bool(new), "repo": APP_REPO, "locked": bool(ACCESS_CODE),
+            "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
             "catalog": {"count": cat["count"], "built": cat["built"]}}
 
 

@@ -805,7 +805,7 @@ route("labels", async () => {
 
 // ------------------------------------------------------------------ start
 function footer() {
-  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar – kommer inden for 5 min</b>` : VERSION.building ? ` · ⏳ ny ændring på GitHub (<a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a>: ${esc(VERSION.pending_msg || "")}) – bygges, ikke installeret endnu` : VERSION.checked ? " · ✓ nyeste" : ""}`;
+  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar – kommer inden for 5 min</b>` : VERSION.building ? ` · ⏳ ny ændring på GitHub (<a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a>: ${esc(VERSION.pending_msg || "")}) – bygges, ikke installeret endnu` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
   try { VERSION = await api("/api/version"); } catch { VERSION = {}; }
