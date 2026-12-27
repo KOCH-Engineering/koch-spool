@@ -1860,17 +1860,20 @@ def _guess_type(*texts):
 
 
 def _catalog_match(brand, name):
+    """Best catalog material for a Part-DB part. Tries with the manufacturer first, then on the name alone
+    (Part-DB often says "Prusa Research" where the catalog says "Prusament")."""
+    def best_for(toks, brand_filter):
+        best, score = None, 0
+        for m in catalog()["materials"]:
+            if brand_filter and brand_filter not in m["brand"].lower() and m["brand"].lower() not in brand_filter:
+                continue
+            sc = sum(1 for t in toks if t in m["_s"])
+            if sc > score or (sc == score and best and len(m["_s"]) < len(best["_s"])):
+                best, score = m, sc
+        return best if best and score >= max(2, len(toks) - 1) else None
     toks = [x for x in re.split(r"\W+", f"{brand} {name}".lower()) if len(x) > 1]
-    if not toks:
-        return None
-    best, score = None, 0
-    for m in catalog()["materials"]:
-        if brand and brand.lower() not in m["brand"].lower() and m["brand"].lower() not in brand.lower():
-            continue
-        sc = sum(1 for t in toks if t in m["_s"])
-        if sc > score:
-            best, score = m, sc
-    return best if best and score >= max(2, len(toks) - 1) else None
+    name_toks = [x for x in re.split(r"\W+", name.lower()) if len(x) > 1]
+    return (best_for(toks, (brand or "").lower()) if toks else None) or (best_for(name_toks, None) if len(name_toks) >= 3 else None)
 
 
 @app.get("/api/import/partdb")
@@ -1879,10 +1882,14 @@ def partdb_preview(category: str = "", q: str = ""):
     if not PARTDB_URL or not PARTDB_TOKEN:
         raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
     res = _Res()
+    # the category may be given as a name ("Filament"), a number (63) or a Part-DB link (.../category/63/parts)
+    m = re.search(r"category/(\d+)", category) or re.fullmatch(r"\s*(\d+)\s*", category)
+    cat_id = int(m.group(1)) if m else None
     parts, page = [], 1
     try:
         while page <= 20:
-            qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "")
+            qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "") + \
+                 (f"&category={urllib.parse.quote(f'/api/categories/{cat_id}')}" if cat_id else "")
             batch = _pdb_items(_pdb("/api/parts" + qs))
             parts += batch
             if len(batch) < 100:
@@ -1894,7 +1901,12 @@ def partdb_preview(category: str = "", q: str = ""):
     with tx() as c:
         for p in parts:
             cat = res.name(p.get("category"))
-            if category and category.lower() not in cat.lower():
+            if cat_id:
+                cv = p.get("category")
+                cid = cv.get("id") if isinstance(cv, dict) else (int(str(cv).rstrip("/").rsplit("/", 1)[-1]) if cv and str(cv).rstrip("/").rsplit("/", 1)[-1].isdigit() else None)
+                if cid != cat_id:
+                    continue
+            elif category and category.lower() not in cat.lower():
                 continue
             brand = res.name(p.get("manufacturer"))
             name = p.get("name") or ""

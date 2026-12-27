@@ -657,7 +657,7 @@ route("settings", async () => {
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
 
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
-    <div class="row"><input id="pdbCat" placeholder="Kategori i Part-DB, fx Filament"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
+    <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
   <h2>Sikkerhedskopi</h2><div class="card"><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div>
 
