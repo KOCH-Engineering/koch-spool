@@ -2228,12 +2228,8 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
                     headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
 
 
-@app.get("/label/print")
-def label_print(request: Request, src: str):
-    """A print page for one of the label PDFs above: each label as a picture on a page of exactly the label's size,
-    with no page break after the last one. Printing this from the browser gives exactly one label per label –
-    printing the PDF itself made the browser send an extra, empty page to the tape printer."""
-    import base64
+def _label_pages(request, src, dpi=360):
+    """Render one of the label PDFs below to pictures: [(width mm, height mm, png bytes)]."""
     import pypdfium2 as pdfium
     u = urllib.parse.urlparse(src)
     q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
@@ -2247,14 +2243,29 @@ def label_print(request: Request, src: str):
         pdf = label_location_tape(int(m.group(1)), request, tape, length).body
     else:
         pdf = label_queue_pdf(request, tape, length, q.get("ids", "")).body
-    doc = pdfium.PdfDocument(pdf)
-    pages = []
-    for page in doc:
+    out = []
+    for page in pdfium.PdfDocument(pdf):
         w, h = page.get_size()                                   # points
-        img = page.render(scale=360 / 72, grayscale=True).to_pil()
         b = io.BytesIO()
-        img.save(b, "PNG")
-        pages.append((w * 25.4 / 72, h * 25.4 / 72, base64.b64encode(b.getvalue()).decode()))
+        page.render(scale=dpi / 72, grayscale=True).to_pil().save(b, "PNG")
+        out.append((w * 25.4 / 72, h * 25.4 / 72, b.getvalue()))
+    return out
+
+
+@app.get("/label/preview.png")
+def label_preview(request: Request, src: str, n: int = 0):
+    """Preview of a label as it will be printed (black and white, real proportions)."""
+    pages = _label_pages(request, src, dpi=300)
+    return Response(pages[min(max(n, 0), len(pages) - 1)][2], media_type="image/png", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/label/print")
+def label_print(request: Request, src: str):
+    """A print page for one of the label PDFs below: each label as a picture on a page of exactly the label's size,
+    with no page break after the last one. Printing this from the browser gives exactly one label per label –
+    printing the PDF itself made the browser send an extra, empty page to the tape printer."""
+    import base64
+    pages = [(w, h, base64.b64encode(png).decode()) for w, h, png in _label_pages(request, src)]
     W, H = pages[0][0], pages[0][1]
     body = "".join(f'<div class="p"><img src="data:image/png;base64,{d}"></div>' for _, _, d in pages)
     html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Labels</title><style>

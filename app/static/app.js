@@ -314,7 +314,8 @@ route("spool", async ([id]) => {
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? " (rulle)" : " (filament)"}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString("da-DK") : "–"}</dd></dl>
       <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
-    <div class="card"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Åbnes som PDF – print med Brother-driveren.</p>
+    <div class="card labelcard"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
+      <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
       <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
@@ -324,7 +325,7 @@ route("spool", async ([id]) => {
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button class="del" id="delS">Slet rulle</button></div>`;
   $("#tape").value = lsGet("tape") || "24";
-  $("#tape").onchange = (e) => { lsSet("tape", e.target.value); $("#lbl").href = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; };
+  $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), "Lagt i label-køen"); labelBadge(); };
   $("#weigh").onclick = async () => {
     const pk = await api("/api/packaging");
@@ -552,10 +553,11 @@ route("location", async ([id]) => {
   const sp = await api(`/api/spools?location_id=${id}`);
   app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
     <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}`)}" style="flex-basis:100%">
     <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
     <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
-  $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); $("#lLbl").href = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; };
+  $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#edL").onclick = () => editLoc(l);
   $("#delL").onclick = async () => { if (await confirmDlg(`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), "Slettet"); await locs(true); go("#/locations"); } };
 });
@@ -929,7 +931,8 @@ route("labels", async () => {
     app.innerHTML = `<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
     <div class="card">${q.items.length ? `<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
-      <div class="list">${q.items.map((x) => `<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}>${sw(x.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
+      <div class="list">${q.items.map((x) => `<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
+        <img class="lprev sm" loading="lazy" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${x.id}.pdf?tape=${tape}`)}"></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
       <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
       <p class="small muted" style="margin:.6rem 0 0">Print åbner én PDF med én label pr. side – print den på Brother P-touch med Brother-driveren (tapebredde ${tape} mm).</p>`
