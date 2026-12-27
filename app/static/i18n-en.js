@@ -1040,4 +1040,8 @@ window.I18N_EN = {
   "1 pakning": "1 package",
   "{} {} ruller · {}{}": "{} {} spools · {}{}",
   "{} ruller · {}{}": "{} spools · {}{}",
+  "Ny butik lært: {} – den læses nu, så brandets andre filamenter kommer i kataloget": "New shop learnt: {} – it is being read now, so the brand's other filaments get into the catalogue",
+  "Glem": "Forget",
+  "Lært fra {}": "Learnt from {}",
+  "🔎 Leder igen hos {} – søg igen om et øjeblik.": "🔎 Looking again at {} – search again in a moment.",
 };

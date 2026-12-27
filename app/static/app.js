@@ -582,7 +582,9 @@ function editLink(fid, l) {
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = { kind: form.kind.value, label: form.label.value, url: form.url.value, price: form.price.value, currency: form.currency.value };
-    await run(() => (l.id ? put(`/api/links/${l.id}`, b) : post(`/api/filaments/${fid}/links`, b)), L("Gemt")); render();
+    const r = await run(() => (l.id ? put(`/api/links/${l.id}`, b) : post(`/api/filaments/${fid}/links`, b)), L("Gemt"));
+    if (r && r.learned) toast(L`Ny butik lært: ${esc(new URL(b.url).host)} – den læses nu, så brandets andre filamenter kommer i kataloget`);
+    render();
   });
 }
 
@@ -861,7 +863,8 @@ route("catalog", async (_, q) => {
     // the catalogue only holds the brands in OpenPrintTag – your own filaments of other brands are shown too, and one can be made from here
     const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${esc(f.type || "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div></a>`).join("")}</div>` : "";
     const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
-    $("#cres").innerHTML = ownHtml + none + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
+    const look = r.looking && r.looking.length ? L`<div class="small muted">🔎 Leder igen hos ${r.looking.map((u) => esc(new URL(u).host)).join(", ")} – søg igen om et øjeblik.</div>` : "";
+    $("#cres").innerHTML = ownHtml + none + look + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
       <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${esc(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
       <span class="small muted">${m.packages.length === 1 ? L("1 pakning") : L`${m.packages.length} pakninger`}</span></a>`).join("")}</div>`;
@@ -1448,7 +1451,8 @@ route("settings", async () => {
     $("#shopInfo").textContent = r.built ? L`${r.count} filamenter gemt` : L("Ikke læst endnu");
     $("#shopList").innerHTML = r.sources.map((x) => L`<div class="row" style="gap:.4rem;flex-wrap:nowrap"><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.url.replace(/^https:\/\//, ""))}</span>
       <span class="muted" style="white-space:nowrap">${x.read ? L`${x.stored} gemt · læst ${esc(x.read)}${x.new ? L` · ${x.new} nye` : ""}` : L("ikke læst")}${x.error ? " · ⚠️ " + esc(LS(x.error)) : ""}</span>
-      <button class="sm" data-sread="${esc(x.url)}">Genlæs</button></div>`).join("");
+      <button class="sm" data-sread="${esc(x.url)}">Genlæs</button>${x.learned ? `<button class="sm del" data-sforget="${esc(x.url)}" title="${L("Glem")}">✕</button>` : ""}</div>${x.learned ? L`<div class="muted" style="margin:-.15rem 0 .25rem">Lært fra ${esc(x.learned.from || x.learned.brand || "")}</div>` : ""}`).join("");
+    $$("[data-sforget]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/shops/learned?url=${encodeURIComponent(b.dataset.sforget)}`)); shopDraw(); }));
     $$("[data-sread]").forEach((b) => (b.onclick = () => shopRead(b.dataset.sread))); };
   shopDraw();
   $("#shopSave").onclick = async () => { await run(() => put("/api/shops", { urls: $("#shopUrls").value })); shopRead(); };

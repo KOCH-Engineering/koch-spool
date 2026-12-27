@@ -691,13 +691,22 @@ def shop_crawl(base, max_pages=300):
     return found, err
 
 
+_SHOPS_LOCK = threading.Lock()
+
+
 def shops_refresh(only=None):
+    with _SHOPS_LOCK:                                # one read at a time – they all write the same table
+        return _shops_refresh(only)
+
+
+def _shops_refresh(only=None):
     with tx() as c:
         v = _meta(c, "shops")
     urls = [u.strip().rstrip("/") for u in (SHOPS_DEFAULT if v is None else v).split("\n") if u.strip()]
+    d, errors, total_new = _shops_load(), [], 0
+    urls += [u for u in d.get("learned", {}) if u not in urls]       # places learnt from your own filaments' shop links
     if only:
         urls = [u for u in urls if u == only.rstrip("/")]
-    d, errors, total_new = _shops_load(), [], 0
     for base in urls:
         found, err = shop_crawl(base)
         new, tries = 0, 0
@@ -726,6 +735,11 @@ def shops_refresh(only=None):
                 time.sleep(0.4)
             m["seen"] = time.strftime("%Y-%m-%d")
             d["materials"][m["slug"]] = m
+            b = (m.get("brand") or "").strip().lower()
+            if b:                                     # remember where each brand was found – the place to look next time
+                d.setdefault("brands", {}).setdefault(b, [])
+                if base not in d["brands"][b]:
+                    d["brands"][b].append(base)
         d["sources"][base] = {"read": time.strftime("%Y-%m-%d %H:%M"), "found": len(found), "new": new, "error": err or ("" if found else "Ingen filamenter fundet")}
         if err or not found:
             errors.append(f"{base}: {err or 'ingen filamenter fundet'}")
@@ -733,6 +747,42 @@ def shops_refresh(only=None):
     d["built"] = time.strftime("%Y-%m-%d %H:%M")
     _shops_save(d)
     return {"count": len(d["materials"]), "new": total_new, "errors": errors}
+
+
+def shops_learn(url, brand="", why=""):
+    """A filament got a shop link: that page becomes a place to read – the next read finds the brand's other filaments there."""
+    u = url.strip().rstrip("/")
+    host = urllib.parse.urlparse(u).netloc
+    if not u.startswith("https://") or not host:
+        return False
+    d = _shops_load()
+    with tx() as c:
+        v = _meta(c, "shops")
+    own = [x.strip().rstrip("/") for x in (SHOPS_DEFAULT if v is None else v).split("\n")]
+    if any(urllib.parse.urlparse(x).netloc == host for x in own) or u in d.get("learned", {}):
+        return False
+    with _SHOPS_LOCK:
+        d = _shops_load()
+        d.setdefault("learned", {})[u] = {"brand": brand, "from": why, "added": time.strftime("%Y-%m-%d")}
+        _shops_save(d)
+    threading.Thread(target=shops_refresh, args=(u,), daemon=True).start()
+    return True
+
+
+_LOOKED = {}
+
+
+def shops_look_for(brand):
+    """Something of this brand wasn't found: read the places the brand was found before again (at most once a day each)."""
+    b = (brand or "").strip().lower()
+    if not b:
+        return []
+    srcs = _shops_load().get("brands", {}).get(b, [])
+    todo = [u for u in srcs if time.time() - _LOOKED.get(u, 0) > 86400]
+    for u in todo:
+        _LOOKED[u] = time.time()
+        threading.Thread(target=shops_refresh, args=(u,), daemon=True).start()
+    return todo
 
 
 def _shops_auto():
@@ -757,6 +807,7 @@ def shops_get():
     for m in d["materials"].values():
         by[m.get("source")] = by.get(m.get("source"), 0) + 1
     src = [dict(url=u, stored=by.get(urllib.parse.urlparse(u).netloc, 0), **d["sources"].get(u.rstrip("/"), {})) for u in urls.split("\n") if u.strip()]
+    src += [dict(url=u, stored=by.get(urllib.parse.urlparse(u).netloc, 0), learned=l, **d["sources"].get(u, {})) for u, l in d.get("learned", {}).items()]
     return {"urls": urls, "built": d.get("built", ""), "count": len(d["materials"]), "sources": src}
 
 
@@ -768,6 +819,15 @@ def shops_put(body: dict = Body(...)):
             raise HTTPException(400, f"Ikke en butiksadresse: {u}")
     with tx() as c:
         _set_meta(c, "shops", "\n".join(urls))
+    return {"ok": True}
+
+
+@app.delete("/api/shops/learned")
+def shops_unlearn(url: str):
+    with _SHOPS_LOCK:
+        d = _shops_load()
+        d.get("learned", {}).pop(url.rstrip("/"), None)
+        _shops_save(d)
     return {"ok": True}
 
 
@@ -801,7 +861,8 @@ def catalog_search(q: str = "", type: str = "", brand: str = "", limit: int = 60
         total += 1
         if len(out) < min(limit, 200):
             out.append(cat_public(m))
-    return {"total": total, "items": out}
+    looking = shops_look_for(q.split()[0] if q.split() else brand) if not total and (q or brand) else []
+    return {"total": total, "items": out, "looking": looking}
 
 
 @app.get("/api/catalog/facets")
@@ -1141,7 +1202,14 @@ def link_add(fid: int, body: dict = Body(...)):
             raise HTTPException(404, "Filament findes ikke")
         cur = c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
                         (fid, kind, label, url, price, (body.get("currency") or "DKK").upper()[:3], now()))
-        return {"id": cur.lastrowid}
+        f = one(c, "SELECT brand, name FROM filaments WHERE id=?", fid)
+    learned = False
+    if kind in ("buy", "product") and f and f["brand"] and not any(m["brand"].lower() == f["brand"].lower() for m in catalog()["materials"]):
+        try:
+            learned = shops_learn(url, f["brand"], f"{f['brand']} {f['name']}")
+        except Exception:  # noqa: BLE001
+            learned = False
+    return {"id": cur.lastrowid, "learned": learned}
 
 
 @app.put("/api/links/{lid}")
@@ -1945,7 +2013,8 @@ def _ean_unknown(digits):
             if r.get("items"):
                 cands = r["items"]
                 break
-    return {"kind": "unknown", "code": digits, "ean": True, "online": online, "brand_guess": brand, "guess": guess, "suggest": cands}
+    looking = shops_look_for(guess.get("brand"))
+    return {"kind": "unknown", "code": digits, "ean": True, "online": online, "brand_guess": brand, "guess": guess, "suggest": cands, "looking": looking}
 
 
 @app.post("/api/scan/add")
