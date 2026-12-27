@@ -42,6 +42,7 @@ button:hover,.btn:hover{border-color:#c4cad1;text-decoration:none}
 button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 button.pri:hover{background:var(--acc2)}
 button.del{color:var(--err)}
+button.pri.del{background:#c92a2a;border-color:#c92a2a;color:#fff;font-weight:600}button.pri.del:hover{background:#a51d1d;border-color:#a51d1d}
 button.sm,.btn.sm{padding:.2rem .55rem;font-size:.85rem}
 input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:.4rem .55rem;background:#fff;color:var(--ink);min-width:0}
 textarea{width:100%;min-height:4.5rem}
