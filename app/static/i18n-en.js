@@ -1088,4 +1088,5 @@ window.I18N_EN = {
   "SD-kort": "SD card",
   "~{} beder om en pause (HTTP {}) – venter {} s": "{} asks for a pause (HTTP {}) – waiting {} s",
   "~{} svarer stadig HTTP 429 (for mange forespørgsler) – prøver igen ved næste læsning": "{} still answers HTTP 429 (too many requests) – will try again at the next read",
+  "~Spurgte Part-DB ({}): {} → {} parter{}": "Asked Part-DB ({}): {} → {} parts{}",
 };

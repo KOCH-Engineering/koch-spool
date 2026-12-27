@@ -71,12 +71,31 @@ PARTS = [{"@id": "/api/parts/1", "name": "Prusament PETG Jet Black 1kg", "catego
 
 def test_partdb(srv, monkeypatch):
     s, c = srv
-    monkeypatch.setattr(s, "_pdb", lambda path, raw=False: {"hydra:member": CATS if path.startswith("/api/categories") else PARTS})
+    import urllib.parse as up
+    asked = []
+    def fake_pdb(path, raw=False):
+        # behaves like Part-DB: category=64++ is 64 and every category under it; an IRI matches nothing
+        if path.startswith("/api/categories"):
+            return {"hydra:member": CATS}
+        asked.append(path)
+        qs = up.parse_qs(up.urlparse(path).query)
+        c = (qs.get("category") or [""])[0]
+        if not c:
+            return {"hydra:member": PARTS, "hydra:totalItems": len(PARTS)}
+        if c.startswith("/"):
+            return {"hydra:member": [], "hydra:totalItems": 0}
+        ids = {"64++": {64, 70}}.get(c, {int(x) for x in c.split(",") if x.isdigit()})
+        cid = lambda p: int(str(p["category"]["@id"] if isinstance(p["category"], dict) else p["category"]).rsplit("/", 1)[-1])
+        m = [p for p in PARTS if cid(p) in ids]
+        return {"hydra:member": m, "hydra:totalItems": len(m)}
+    monkeypatch.setattr(s, "_pdb", fake_pdb)
     cats = c.get("/api/import/partdb/categories").json()["items"]
     assert {"id": "70", "path": "3D-print → Filament → PLA"} in cats
     r = c.get("/api/import/partdb?category=64").json()
     names = {i["name"]: i["filament_like"] for i in r["items"]}
     assert names == {"Prusament PETG Jet Black 1kg": True, "Prusament PLA Galaxy Black": True, "Bowden coupler": False}
+    assert "category=64%2B%2B" in asked[0]                                    # Part-DB's own filter, with sub-categories
+    assert any("Spurgte Part-DB" in e["msg"] for e in c.get("/api/log?area=partdb").json()["items"])
     assert c.get("/api/import/partdb").status_code == 400                    # a category must be chosen
 
 
@@ -120,6 +139,8 @@ def test_get_waits_on_429(srv, monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *a): return False
     def fake_open(req, timeout=20):
+        if "shop.test" not in req.full_url:          # a background read from another test – not ours
+            raise urllib.error.URLError("offline in tests")
         calls["n"] += 1
         if calls["n"] < 3:
             raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "7"}, None)
@@ -127,6 +148,7 @@ def test_get_waits_on_429(srv, monkeypatch):
     slept = []
     monkeypatch.setattr(s.urllib.request, "urlopen", fake_open)
     monkeypatch.setattr(s.time, "sleep", lambda x: slept.append(x))
+    monkeypatch.setattr(s, "applog", lambda *a, **k: None)
     assert s._get("https://shop.test/x") == '{"ok": 1}' and slept == [7, 7]
     calls["n"] = -10
     with pytest.raises(s.TooBusy):

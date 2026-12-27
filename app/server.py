@@ -3970,22 +3970,38 @@ def partdb_preview(category: str = "", q: str = ""):
         except HTTPException:
             pass
         applog("partdb", f"Kategori {cat_id} med underkategorier: {len(want)} kategorier", ids=",".join(map(str, sorted(want))))
-    parts, page, pages = [], 1, 0
+    parts, pages = [], 0
+
+    def fetch(filt, label):
+        """All pages for one query; logs the exact request and what Part-DB answered."""
+        nonlocal pages
+        got, page = [], 1
+        while page <= 30:
+            path = "/api/parts?" + urllib.parse.urlencode({"page": page, "itemsPerPage": 100, **filt, **({"name": q} if q else {})}, safe=",")
+            d = _pdb(path)
+            batch = _pdb_items(d)
+            pages += 1
+            total = d.get("hydra:totalItems", d.get("totalItems")) if isinstance(d, dict) else len(d)
+            if page == 1:
+                applog("partdb", f"Spurgte Part-DB ({label}): {path} → {len(batch)} parter" + (f" af {total} i alt" if total is not None else ""),
+                       "info" if batch else "warn", svar=(", ".join(list(d)[:8]) if isinstance(d, dict) else "liste"))
+            got += batch
+            if len(batch) < 100:
+                break
+            page += 1
+        return got
+
     try:
-        for cid_q in (sorted(want) or [None]):
-            page, got = 1, 0
-            while page <= 20:
-                qs = f"?page={page}&itemsPerPage=100" + (f"&name={urllib.parse.quote(q)}" if q else "") + \
-                     (f"&category={urllib.parse.quote(f'/api/categories/{cid_q}')}" if cid_q else "")
-                batch = _pdb_items(_pdb("/api/parts" + qs))
-                pages += 1; got += len(batch)
-                parts += batch
-                if len(batch) < 100:
-                    break
-                page += 1
-            if cid_q:
-                applog("partdb", f"Part-DB: {got} parter for kategori {cid_q}", "debug")
-        seen, uniq = set(), []                       # the filter may be ignored by Part-DB – then the same parts come once per category
+        if cat_id:
+            # Part-DB's own filter: the category id, "++" = with all sub-categories
+            parts = fetch({"category": f"{cat_id}++"}, "kategori med underkategorier")
+            if not parts:
+                parts = fetch({"category": ",".join(map(str, sorted(want)))}, "kategori-numre")
+            if not parts:          # an older Part-DB without the filter: fetch everything and sort here
+                parts = fetch({}, "alle parter – sorteres her")
+        else:
+            parts = fetch({}, "alle parter")
+        seen, uniq = set(), []
         for p in parts:
             k = p.get("id") or p.get("@id") or id(p)
             if k not in seen:
