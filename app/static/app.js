@@ -535,7 +535,7 @@ route("scan", async () => {
     <label class="f">Placering<select id="sLoc"></select></label></div>
     <p class="small muted" style="margin:.6rem 0 0">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken, eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p></div>
   <div class="card" style="margin-top:.8rem;padding:.5rem">
-    <video id="sVid" playsinline muted style="width:100%;max-height:55vh;border-radius:10px;background:#111;display:none"></video>
+    <video id="sVid" playsinline muted style="width:100%;height:26vh;max-height:220px;object-fit:cover;border-radius:10px;background:#111;display:none"></video>
     <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
@@ -558,6 +558,7 @@ route("scan", async () => {
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
     const res = $("#sRes");
     res.innerHTML = `<div class="card muted">Slår ${esc(code)} op…</div>`;
+    setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     let r;
     try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
     const add = async (b, label) => {
