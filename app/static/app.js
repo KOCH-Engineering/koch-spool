@@ -457,7 +457,7 @@ route("settings", async () => {
   const REL = { bonds: "Hæfter godt", weak: "Hæfter dårligt / slip-lag", soluble: "Opløselig støtte", avoid: "Bør ikke kombineres" };
   app.innerHTML = `<h1>Indstillinger</h1>
   <h2>Printere</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
-    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Maks</dt><dd>dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
+    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Maks</dt><dd>dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? ` · kammer ${p.max_chamber} °C` : ""}</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
     ${p.link_info && p.link_info.summary ? `<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? " · serienr. " + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? "til" : "fra") : ""}</div>` : ""}
     ${p.link_url ? `<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
@@ -479,7 +479,7 @@ route("settings", async () => {
     dialog(`<h2>${p.id ? "Ret printer" : "Ny printer"}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(p.name || "")}"></label>
       <label class="f">Model<input name="model" value="${esc(p.model || "")}"></label><label class="f">Værktøjer<input name="tools" type="number" min="1" value="${p.tools}"></label>
       <label class="f">Dyse (mm)<input name="nozzle_d" value="${p.nozzle_d}"></label><label class="f">Maks dyse °C<input name="max_nozzle" value="${p.max_nozzle}"></label>
-      <label class="f">Maks plade °C<input name="max_bed" value="${p.max_bed}"></label><label class="f">Filament (mm)<input name="diameter" value="${p.diameter}"></label>
+      <label class="f">Maks plade °C<input name="max_bed" value="${p.max_bed}"></label><label class="f">Maks kammer °C<input name="max_chamber" value="${p.max_chamber ?? ""}"></label><label class="f">Filament (mm)<input name="diameter" value="${p.diameter}"></label>
       <label class="row small"><input type="checkbox" name="hardened" ${p.hardened ? "checked" : ""}> Hærdet dyse</label>
       <label class="row small"><input type="checkbox" name="enclosed" ${p.enclosed ? "checked" : ""}> Lukket kabinet</label>
       <label class="row small"><input type="checkbox" name="filter" ${p.filter ? "checked" : ""}> Luftfilter</label>
@@ -492,7 +492,7 @@ route("settings", async () => {
       <label class="row small full"><input type="checkbox" name="auto_config" ${p.auto_config !== 0 ? "checked" : ""}> Hent dyse, model og værktøjer fra printeren automatisk</label></div>
       <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${p.id && p.link_url ? `<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? `<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:.5rem"></div>`,
     async (f) => {
-      const b = { name: f.name.value, model: f.model.value, tools: +f.tools.value || 1, nozzle_d: +f.nozzle_d.value || 0.4, max_nozzle: +f.max_nozzle.value, max_bed: +f.max_bed.value, diameter: +f.diameter.value || 1.75, hardened: f.hardened.checked ? 1 : 0, enclosed: f.enclosed.checked ? 1 : 0, filter: f.filter.checked ? 1 : 0, notes: f.notes.value,
+      const b = { name: f.name.value, model: f.model.value, tools: +f.tools.value || 1, nozzle_d: +f.nozzle_d.value || 0.4, max_nozzle: +f.max_nozzle.value, max_bed: +f.max_bed.value, max_chamber: f.max_chamber.value ? +f.max_chamber.value : null, diameter: +f.diameter.value || 1.75, hardened: f.hardened.checked ? 1 : 0, enclosed: f.enclosed.checked ? 1 : 0, filter: f.filter.checked ? 1 : 0, notes: f.notes.value,
         link_url: f.link_url.value, link_auth: f.link_auth.value, link_user: f.link_user.value, link_secret: f.link_secret.value, auto_config: f.auto_config.checked ? 1 : 0 };
       await run(() => (p.id ? put(`/api/printers/${p.id}`, b) : post("/api/printers", b)), "Gemt"); render();
     });

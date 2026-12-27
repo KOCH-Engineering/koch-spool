@@ -85,7 +85,8 @@ SEED_PRINTERS = [
 MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
-           ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1")]
+           ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
+           ("printers", "max_chamber", "INTEGER")]
 
 
 def db():
@@ -121,6 +122,9 @@ def init_db():
             c.executemany("INSERT INTO printers(name,model,tools,nozzle_d,hardened,max_nozzle,max_bed,enclosed,filter,notes)"
                           " VALUES(?,?,?,?,?,?,?,?,?,?)", SEED_PRINTERS)
             c.execute("INSERT INTO meta VALUES('seeded','1')")
+        if not c.execute("SELECT v FROM meta WHERE k='chamber55'").fetchone():
+            c.execute("UPDATE printers SET max_chamber=55 WHERE max_chamber IS NULL AND (model LIKE '%CORE One%' OR name LIKE '%CORE One%')")
+            c.execute("INSERT INTO meta VALUES('chamber55','1')")
 
 
 init_db()
@@ -806,7 +810,7 @@ def lookup(code: str):
 
 # ------------------------------------------------------------------ printers
 P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes",
-            "link_url", "link_auth", "link_user", "link_secret", "auto_config"]
+            "link_url", "link_auth", "link_user", "link_secret", "auto_config", "max_chamber"]
 
 
 def _printer_public(p):
@@ -999,8 +1003,8 @@ def printer_test(pid: int):
 
 # Known Prusa models: values PrusaLink does not report (from Prusa's spec sheets)
 MODELS = {
-    "COREONE": {"model": "CORE One", "max_nozzle": 290, "max_bed": 120, "enclosed": 1, "tools": 1},
-    "COREONEL": {"model": "CORE One L", "max_nozzle": 290, "max_bed": 120, "enclosed": 1, "tools": 1},
+    "COREONE": {"model": "CORE One", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1, "tools": 1},
+    "COREONEL": {"model": "CORE One L", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1, "tools": 1},
     "MK4": {"model": "MK4", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
     "MK4S": {"model": "MK4S", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
     "MK3.9": {"model": "MK3.9", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
@@ -1172,7 +1176,9 @@ def filament_vs_printer(f, p):
         out.append(("error", f"Kræver mindst {f['bed_min']} °C på pladen – printeren kan {p['max_bed']} °C"))
     if _ptags(f) & ABRASIVE and not p.get("hardened"):
         out.append(("error", "Slibende materiale (fiber) – kræver hærdet dyse"))
-    if (f.get("chamber_min") or 0) >= 40 and not p.get("enclosed"):
+    if f.get("chamber_min") and p.get("max_chamber") and f["chamber_min"] > p["max_chamber"]:
+        out.append(("warn", f"Kræver kammer på mindst {f['chamber_min']} °C – printeren kan holde {p['max_chamber']} °C"))
+    elif (f.get("chamber_min") or 0) >= 40 and not p.get("enclosed"):
         out.append(("warn", f"Kræver kammer på mindst {f['chamber_min']} °C – printeren er åben"))
     elif (f.get("chamber_min") or 0) >= 40:
         out.append(("info", f"Kammer bør være mindst {f['chamber_min']} °C"))
