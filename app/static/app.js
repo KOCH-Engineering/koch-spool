@@ -468,30 +468,35 @@ route("filaments", async (_, q) => {
   const all = q.type || q.q ? null : list;
   const types = [...new Set((all || list).map((f) => f.type))].sort();
   let P = []; try { P = JSON.parse(lsGet("filProps") || "[]"); } catch { P = []; }
-  let sort = lsGet("filSort") || "type";
+  let sort = lsGet("filSort") || "type", col = lsGet("filCol") || "";
   app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + mt(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
     <div class="row" style="margin-bottom:.6rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px">
       <select id="fSort">${[["type", L("Sortér: materiale")], ["name", L("Sortér: navn")], ["most", L("Sortér: mest på lager")], ["least", L("Sortér: mindst på lager")]].map(([k, v]) => `<option value="${k}" ${sort === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}">${esc(t || "?")}</a>`).join("")}</div>
-    <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.5rem 0 .7rem"><span class="small muted">Egenskab:</span>${PROPS.map(([k, n]) => `<button type="button" class="chip" data-prop="${k}">${esc(n)}</button>`).join("")}<button type="button" class="clearf" id="pClear" hidden>✕ Nulstil</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.5rem 0 0"><span class="small muted">Farve:</span>${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip" data-fcol="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}</div>
+    <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.35rem 0 .7rem"><span class="small muted">Egenskab:</span>${PROPS.map(([k, n]) => `<button type="button" class="chip" data-prop="${k}">${esc(n)}</button>`).join("")}<button type="button" class="clearf" id="pClear" hidden>✕ Nulstil</button></div>
     <div class="list" id="fList"></div>
     <p class="small muted" style="margin-top:.6rem">Egenskaberne er typiske for materialet (og fra filamentets egne data) – tommelfingerregler. Se <a href="#/glossary">ordlisten</a>.</p>`;
   const draw = () => {
-    lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort);
-    let rows = list.filter((f) => P.every((k) => { const p = PROPS.find((x) => x[0] === k); return !p || p[2](f); }));
+    lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort); lsSet("filCol", col);
+    // colour in broad families: the exact family first, then the rainbow neighbours (as on Spools)
+    const sc = new Map(list.map((f) => [f.id, col ? colourScore(f.color, col, f.name) : 0]));
+    let rows = list.filter((f) => sc.get(f.id) != null && P.every((k) => { const p = PROPS.find((x) => x[0] === k); return !p || p[2](f); }));
     const by = { type: (a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name), name: (a, b) => (a.brand + a.name).localeCompare(b.brand + b.name),
       most: (a, b) => (b.remaining_g || 0) - (a.remaining_g || 0), least: (a, b) => (a.remaining_g || 0) - (b.remaining_g || 0) }[sort];
-    rows.sort(by);
+    rows.sort((a, b) => (col ? sc.get(a.id) - sc.get(b.id) : 0) || by(a, b));
     $("#fList").innerHTML = rows.map((f) => { const ps = PROPS.filter((p) => p[2](f)).map((p) => p[1]);
       return L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
       <div class="small muted">${mt(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
     $$("[data-prop]").forEach((b) => b.classList.toggle("on", P.includes(b.dataset.prop)));
-    $("#pClear").hidden = !P.length;
+    $$("[data-fcol]").forEach((b) => b.classList.toggle("on", b.dataset.fcol === col));
+    $("#pClear").hidden = !P.length && !col;
   };
   $$("[data-prop]").forEach((b) => (b.onclick = () => { const k = b.dataset.prop; P = P.includes(k) ? P.filter((x) => x !== k) : [...P, k]; draw(); }));
-  $("#pClear").onclick = () => { P = []; draw(); };
+  $("#pClear").onclick = () => { P = []; col = ""; draw(); };
+  $$("[data-fcol]").forEach((b) => (b.onclick = () => { col = col === b.dataset.fcol ? "" : b.dataset.fcol; draw(); }));
   $("#fSort").onchange = (e) => { sort = e.target.value; draw(); };
   $("#fq").onchange = (e) => go(`#/filaments?q=${encodeURIComponent(e.target.value)}${q.type ? "&type=" + encodeURIComponent(q.type) : ""}`);
   $("#newF").onclick = () => editFilament(null);
