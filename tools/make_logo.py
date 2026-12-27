@@ -174,3 +174,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 2:
         open(os.path.join(out, "logo-round.svg"), "w").write(logo(round_px=float(sys.argv[2])))
     print("ok")
+
+# The current logo was made with:
+#   LOGO_BOLD=4.5 LOGO_TAIL=1 LOGO_FONT=OPTIVagRound-Bold.otf LOGO_SUBFONT=OPTIVagRound-Bold.otf python3 tools/make_logo.py app/static
+# (the font file is not kept in this repo)
