@@ -489,6 +489,105 @@ route("location", async ([id]) => {
   $("#delL").onclick = async () => { if (await confirmDlg(`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), "Slettet"); await locs(true); go("#/locations"); } };
 });
 
+
+// ------------------------------------------------------------------ scan with the camera: put spools where you are standing
+let scanner = null, scanBusy = false, lastCode = "", lastAt = 0;
+function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; }
+window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
+function loadZXing() {
+  return window.ZXing ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "/static/vendor/zxing.min.js"; sc.onload = res; sc.onerror = rej; document.head.append(sc); });
+}
+const lsGet = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+
+route("scan", async () => {
+  const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
+  let room = lsGet("scanRoom"), loc = lsGet("scanLoc");
+  app.innerHTML = `<h1>📷 Scan ruller ind</h1>
+  <div class="card"><div class="form">
+    <label class="f">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+    <label class="f">Placering<select id="sLoc"></select></label></div>
+    <p class="small muted" style="margin:.6rem 0 0">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken, eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p></div>
+  <div class="card" style="margin-top:.8rem;padding:.5rem">
+    <video id="sVid" playsinline muted style="width:100%;max-height:55vh;border-radius:10px;background:#111;display:none"></video>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button>
+      <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
+  </div>
+  <div id="sRes" style="margin-top:.8rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>`;
+  const fillLocs = () => {
+    const rid = $("#sRoom").value;
+    const opts = ls.filter((l) => !rid || String(l.room_id) === rid);
+    $("#sLoc").innerHTML = `<option value="">(ingen placering)</option>` + opts.map((l) => `<option value="${l.id}" ${String(l.id) === loc ? "selected" : ""}>${esc(rid ? l.name : l.label || l.name)}</option>`).join("");
+  };
+  fillLocs();
+  $("#sRoom").onchange = () => { lsSet("scanRoom", $("#sRoom").value); loc = ""; fillLocs(); lsSet("scanLoc", $("#sLoc").value); };
+  $("#sLoc").onchange = () => { loc = $("#sLoc").value; lsSet("scanLoc", loc); };
+  const locId = () => ($("#sLoc").value ? +$("#sLoc").value : null);
+  const locName = () => { const l = ls.find((x) => x.id === locId()); return l ? l.label || l.name : "ingen placering"; };
+  const logLine = (html) => $("#sLog").insertAdjacentHTML("afterbegin", `<div class="card small" style="padding:.5rem .7rem">${html}</div>`);
+
+  async function handle(code) {
+    if (scanBusy || (code === lastCode && Date.now() - lastAt < 4000)) return;
+    scanBusy = true; lastCode = code; lastAt = Date.now();
+    try { navigator.vibrate && navigator.vibrate(60); } catch {}
+    const res = $("#sRes");
+    res.innerHTML = `<div class="card muted">Slår ${esc(code)} op…</div>`;
+    let r;
+    try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
+    const add = async (b, label) => {
+      const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
+      logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? " (fandtes – flyttet)" : ""}`);
+      res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b>${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}. Scan næste rulle.</div>`;
+    };
+    if (r.kind === "spool") {
+      const s = r.spool;
+      res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || "ingen placering")} · ${gr(s.remaining_g)}</div></div>
+        <div class="row"><button class="pri" id="mv">Flyt hertil</button><a class="btn" href="#/spool/${s.id}">Åbn</a></div></div></div>`;
+      $("#mv").onclick = async () => { await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), "Flyttet"); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = ""; };
+    } else if (r.kind === "filament") {
+      const f = r.filament;
+      res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${esc(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
+      $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
+    } else if (r.kind === "catalog" || r.kind === "prusament") {
+      const pr = r.prusament || {};
+      const cs = r.candidates || [];
+      res.innerHTML = `<div class="card">${r.kind === "prusament" ? `<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? ` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? ` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}<div style="margin:.3rem 0"><b>${esc(pr.name || "")}</b></div>` : ""}
+        ${cs.length ? `<div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
+          <div class="row" style="margin-top:.6rem"><label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label><button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>`
+        : `<div class="small muted" style="margin-bottom:.4rem">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
+          <div class="row" style="margin-top:.6rem"><label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label></div>`}</div>`;
+      if ($("#sFind")) {
+        const find = async (e) => {
+          e && e.preventDefault();
+          const q = await api(`/api/catalog?q=${encodeURIComponent($("#sQ").value)}&limit=8`);
+          $("#sHits").innerHTML = q.items.map((m, i) => `<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || `<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+          $$("[data-h]").forEach((b) => (b.onclick = () => { const m = q.items[+b.dataset.h]; add({ catalog_slug: m.slug, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" }, `${m.brand} ${m.name}`); }));
+        };
+        $("#sFind").onsubmit = find;
+        if ($("#sQ").value) find();
+      }
+      if ($("#ad")) $("#ad").onclick = () => {
+        const m = cs[+(($("[name=cand]:checked") || {}).value || 0)];
+        add({ catalog_slug: m.slug, package: m._package || 0, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" }, `${m.brand} ${m.name}`);
+      };
+    } else {
+      res.innerHTML = `<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
+    }
+    setTimeout(() => (scanBusy = false), 800);
+  }
+  $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c); $("#sCode").value = ""; } };
+  $("#sStart").onclick = async () => {
+    try {
+      await loadZXing();
+      const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]);
+      scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
+      $("#sVid").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = "";
+      await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result) handle(result.getText()); });
+    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sVid").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; }
+  };
+  $("#sStop").onclick = () => { stopScanner(); $("#sVid").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; };
+});
+
 // ------------------------------------------------------------------ settings
 route("settings", async () => {
   const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);

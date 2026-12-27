@@ -87,7 +87,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
-           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER")]
+           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT")]
 
 
 def db():
@@ -854,6 +854,132 @@ def lookup(code: str):
     if hit:
         return {"kind": "catalog", "slug": hit[0], "package": hit[1]}
     raise HTTPException(404, "Koden passer ikke til noget")
+
+
+# ------------------------------------------------------------------ scanning with the phone camera (EAN, QR)
+def _prusament_id(code):
+    m = (re.search(r"prusa\.io/s/([0-9a-fA-F]{6,})", code) or re.search(r"spoolId=([0-9a-fA-F]{6,})", code)
+         or re.search(r"prusament\.com/spool/(\d+/\d+)", code))
+    return m.group(1) if m else None
+
+
+def _prusament_lookup(pid):
+    """Fetch the spool's page on prusament.com and pull out what we can (name, weight, date)."""
+    url = f"https://prusament.com/spool/{pid}/" if "/" in pid else f"https://prusament.com/spool/?spoolId={pid}"
+    out = {"id": pid, "url": url}
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": f"Mozilla/5.0 ({APP_NAME})"})
+        html = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", "replace")
+    except Exception as e:  # noqa: BLE001
+        out["error"] = f"Kunne ikke hente prusament.com: {e}"
+        return out
+    m = re.search(r"spoolData\s*=\s*'(\{.*?\})'\s*;", html, re.S) or re.search(r"spoolData\s*=\s*(\{.*?\})\s*;", html, re.S)
+    data = {}
+    if m:
+        try:
+            data = json.loads(m.group(1).encode().decode("unicode_escape") if "\\u" in m.group(1) else m.group(1))
+        except Exception:  # noqa: BLE001
+            data = {}
+    out["raw"] = data
+    name = None
+    for k in ("name", "product_name", "title"):
+        v = _find(data, k) if data else None
+        if isinstance(v, str) and v.strip():
+            name = v.strip()
+            break
+    if not name:
+        t = re.search(r"<title>(.*?)</title>", html, re.S | re.I)
+        h = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I)
+        name = re.sub(r"<[^>]+>|\s+", " ", (h or t).group(1)).strip() if (h or t) else ""
+        name = re.sub(r"\s*[|–-]\s*Prusament.*$", "", name, flags=re.I).strip()
+    out["name"] = name
+    w = _find(data, "weight") if data else None
+    try:
+        out["weight_g"] = float(w) if w not in (None, "") else None
+    except (TypeError, ValueError):
+        out["weight_g"] = None
+    for k in ("ean", "gtin"):
+        v = _find(data, k) if data else None
+        if v:
+            out["gtin"] = str(v)
+    d = _find(data, "manufacture_date", "date") if data else None
+    if d:
+        out["made"] = str(d)
+    return out
+
+
+def _catalog_by_name(name):
+    toks = [t for t in re.split(r"\W+", name.lower()) if t]
+    if not toks:
+        return []
+    hits = []
+    for m in catalog()["materials"]:
+        sc = sum(1 for t in toks if t in m["_s"])
+        if sc >= max(2, len(toks) - 1):
+            hits.append((sc, m))
+    hits.sort(key=lambda x: (-x[0], len(x[1]["_s"])))
+    return [cat_public(m) for _, m in hits[:5]]
+
+
+@app.post("/api/scan/resolve")
+def scan_resolve(body: dict = Body(...)):
+    """What did the camera see? Returns a spool, a filament, catalog candidates or a Prusament spool."""
+    code = str(body.get("code", "")).strip()
+    if not code:
+        raise HTTPException(400, "Tom kode")
+    with tx() as c:
+        m = re.fullmatch(r"(?i)s-?0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
+        if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):
+            return {"kind": "spool", "spool": spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (int(m.group(1)),)).fetchone())}
+        pid = _prusament_id(code)
+        if pid:
+            ex = one(c, "SELECT * FROM spools WHERE ext_id=?", f"prusament:{pid}")
+            if ex:
+                return {"kind": "spool", "spool": spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (ex["id"],)).fetchone()), "known": True}
+    if pid:
+        pr = _prusament_lookup(pid)
+        cands = []
+        if pr.get("gtin") and catalog()["by_gtin"].get(pr["gtin"]):
+            slug, pk = catalog()["by_gtin"][pr["gtin"]]
+            cands = [dict(cat_public(catalog()["by_slug"][slug]), _package=pk)]
+        if not cands and pr.get("name"):
+            cands = _catalog_by_name(pr["name"] if "prusament" in pr["name"].lower() else "Prusament " + pr["name"])
+        return {"kind": "prusament", "prusament": {k: v for k, v in pr.items() if k != "raw"}, "candidates": cands}
+    digits = re.sub(r"\D", "", code)
+    with tx() as c:
+        if digits and len(digits) >= 8:
+            f = one(c, "SELECT * FROM filaments WHERE gtin=?", digits)
+            if f:
+                return {"kind": "filament", "filament": filament_out(c, f)}
+    hit = catalog()["by_gtin"].get(digits) if digits else None
+    if hit:
+        return {"kind": "catalog", "candidates": [dict(cat_public(catalog()["by_slug"][hit[0]]), _package=hit[1])]}
+    return {"kind": "unknown", "code": code}
+
+
+@app.post("/api/scan/add")
+def scan_add(body: dict = Body(...)):
+    """Put a scanned spool where the user is: {filament_id | catalog_slug+package, location_id, remaining_g, ext_id}."""
+    ext = body.get("ext_id") or None
+    with tx() as c:
+        if ext:
+            ex = one(c, "SELECT id FROM spools WHERE ext_id=?", ext)
+            if ex:
+                c.execute("UPDATE spools SET location_id=COALESCE(?,location_id), updated=? WHERE id=?", (body.get("location_id") or None, now(), ex["id"]))
+                _log(c, ex["id"], "move", None, None, f"Scannet ind på {loc_label(c, body.get('location_id')) or '(ingen placering)'}")
+                return {"id": ex["id"], "code": spool_code(ex["id"]), "existing": True}
+    fid = body.get("filament_id")
+    if not fid:
+        if not body.get("catalog_slug"):
+            raise HTTPException(400, "Vælg et filament")
+        fid = filament_create({"catalog_slug": body["catalog_slug"], "from_catalog": True, "package": body.get("package") or 0})["id"]
+    r = spool_add({"filament_id": fid, "location_id": body.get("location_id") or None, "remaining_g": body.get("remaining_g"),
+                   "notes": body.get("notes", "")})
+    sid = r["ids"][0]
+    if ext:
+        with tx() as c:
+            c.execute("UPDATE spools SET ext_id=? WHERE id=?", (ext, sid))
+    return {"id": sid, "code": spool_code(sid), "filament_id": fid}
 
 
 # ------------------------------------------------------------------ printers
