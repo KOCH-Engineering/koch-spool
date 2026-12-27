@@ -432,7 +432,24 @@ route("overview", async () => {
   })()}
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
-  <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table class="rt">${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
+  <h2>Seneste</h2>${(() => {
+    if (!o.recent.length) return L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`;
+    // the same thing done to many spools at once (e.g. an import) becomes one line
+    const g = [];
+    for (const e of o.recent) {
+      const last = g[g.length - 1];
+      if (last && last.kind === e.kind && last.note === e.note && Math.abs(last.ts - e.ts) < 600) last.items.push(e);
+      else g.push({ kind: e.kind, note: e.note, ts: e.ts, items: [e] });
+    }
+    const line = (x) => {
+      const e = x.items[0], many = x.items.length > 1;
+      const what = many ? `<b>${L`${x.items.length} ruller`}</b> <span class="muted small">${x.items.slice(0, 4).map((i) => `<a href="#/spool/${i.spool_id}">${esc(i.code)}</a>`).join(", ")}${x.items.length > 4 ? " …" : ""}</span>`
+        : `${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}`;
+      const when = new Date(e.ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      return `<div class="lrow latest"><span class="muted small nowrap when">${esc(when)}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${what}</span><span class="small nowrap what">${esc(KIND[e.kind] || e.kind)}${e.note ? ` <span class="muted">– ${esc(e.note)}</span>` : ""}${!many && e.delta_g ? " · " + gr(e.delta_g) : ""}</span></div>`;
+    };
+    return `<div class="card" style="padding:.3rem .8rem">${g.slice(0, 6).map(line).join("")}</div>`;
+  })()}`;
   const hook = () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
     $$("[data-rate]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rate, +b.dataset.v, refresh)));
