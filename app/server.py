@@ -10,7 +10,7 @@ from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Requ
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-APP_NAME = os.environ.get("APP_NAME", "KOCH Spool")
+APP_NAME = os.environ.get("APP_NAME", "KOCH Spool Tracker")
 APP_REPO = os.environ.get("APP_REPO", "KOCH-Engineering/koch-spool")
 ACCESS_CODE = os.environ.get("ACCESS_CODE", "").strip()
 PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")

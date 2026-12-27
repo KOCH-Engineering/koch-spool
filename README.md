@@ -1,6 +1,8 @@
-<p align="center"><img src="app/static/logo-white.svg" width="340" alt="KOCH Spool"></p>
+<p align="center"><img src="app/static/logo-white.svg" width="340" alt="KOCH Spool Tracker"></p>
 
-Filamentlager til 3D-print – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
+<h1 align="center">KOCH Spool Tracker</h1>
+
+Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
 - **Filamenter** (produkter) med temperaturer, tørring, densitet, egenskaber, billeder (upload eller URL), produkt- og købslinks med pris
 - **Ruller** (fysiske spoler) med restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt

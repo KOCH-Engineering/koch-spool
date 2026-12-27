@@ -40,7 +40,7 @@ async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); retu
 
 function login() {
   return new Promise((res) => {
-    dialog(`<h2>Adgangskode</h2><p class="muted">Skriv adgangskoden til KOCH Spool.</p>
+    dialog(`<h2>Adgangskode</h2><p class="muted">Skriv adgangskoden til KOCH Spool Tracker.</p>
       <input name="code" type="password" autofocus style="width:100%"><div class="row" style="margin-top:1rem"><button class="pri">Log ind</button></div>`,
     async (f) => { try { await api("/api/login", { method: "POST", body: { code: f.code.value } }); res(); return true; } catch (e) { toast(e.message, true); return false; } }, true);
   });
@@ -444,7 +444,7 @@ route("settings", async () => {
 
   <h2>Sikkerhedskopi</h2><div class="card"><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div>
 
-  <h2>Om</h2><div class="card small"><img src="/static/logo.svg" class="logo-big" alt="KOCH Spool">
+  <h2>Om</h2><div class="card small"><img src="/static/logo.svg" class="logo-big" alt="KOCH Spool Tracker"><p style="text-align:center;margin-top:-.4rem"><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</p>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString("da-DK") + " filamenter · " + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>`;
   const editP = (p) => {
@@ -496,7 +496,7 @@ route("settings", async () => {
 // ------------------------------------------------------------------ start
 async function boot() {
   try { VERSION = await api("/api/version"); } catch { VERSION = {}; }
-  $("#foot").innerHTML = `KOCH Spool · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar</b>` : VERSION.checked ? " · ✓ nyeste" : ""}`;
+  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar</b>` : VERSION.checked ? " · ✓ nyeste" : ""}`;
   render();
 }
 boot();
