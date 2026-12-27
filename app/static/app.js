@@ -924,26 +924,48 @@ async function newJob(q = {}) {
 let ROOMS = null;
 async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms"); return ROOMS; }
 route("locations", async () => {
-  const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
+  const [ls, rs, as] = await Promise.all([locs(true), rooms(true), api("/api/areas")]);
   const tp = () => lsGet("tape") || 24;
   const card = (l) => L`<div class="card loccard"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
     <a class="btn sm lbtn" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="Print label til kassen/hylden (${tp()} mm tape)">🏷️</a></div>`;
-  const groups = rs.map((r) => ({ r, ls: ls.filter((l) => l.room_id === r.id) }));
+  const lbls = (list) => list.length ? L`<a class="btn sm" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="Labels til alle ${list.length}">🏷️ ${list.length}</a>` : "";
+  // room → areas (Gulv, Reol 1 …) → places
+  const roomBlock = (r) => {
+    const rl = ls.filter((l) => l.room_id === r.id), ra = as.filter((a) => a.room_id === r.id);
+    const free = rl.filter((l) => !l.area_id || !ra.some((a) => a.id === l.area_id));
+    return L`<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}${r.notes ? " · " + esc(r.notes) : ""}</span></h2>
+      <div class="row">${lbls(rl)}<button class="sm" data-addarea="${r.id}">+ Område</button><button class="sm" data-addloc="${r.id}">+ Placering</button><button class="sm" data-er="${r.id}">Ret rum</button></div></div>
+      ${ra.map((a) => { const al = rl.filter((l) => l.area_id === a.id);
+        return L`<div class="area"><div class="row sp"><h3 style="margin:0">${esc(a.name)} <span class="muted small" style="font-weight:400">${a.spools} ruller · ${gr(a.grams)}${a.notes ? " · " + esc(a.notes) : ""}</span></h3>
+          <div class="row">${lbls(al)}<button class="sm" data-addloc="${r.id}" data-area="${a.id}">+ Placering</button><button class="sm" data-ea="${a.id}">Ret</button></div></div>
+          <div class="grid" style="margin-top:.4rem">${al.map(card).join("") || L`<div class="small muted">Ingen placeringer i ${esc(a.name)} endnu.</div>`}</div></div>`; }).join("")}
+      ${free.length ? `<div class="grid" style="margin-top:.6rem">${free.map(card).join("")}</div>` : !ra.length ? L`<div class="small muted" style="margin-top:.4rem">Ingen placeringer i ${esc(r.name)} endnu.</div>` : ""}`;
+  };
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
   app.innerHTML = L`<div class="row sp"><h1>Placeringer</h1><div class="row"><select id="locTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select><span class="small muted">mm</span><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
-  ${groups.map(({ r, ls }) => L`<div class="row sp" style="margin-top:1.2rem"><h2 style="margin:0">${esc(r.name)} <span class="muted small" style="font-weight:400">${r.spools} ruller · ${gr(r.grams)}</span></h2>
-      <div class="row">${ls.length ? L`<a class="btn sm" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${ls.map((l) => l.id).join(",")}">🏷️ Labels til alle ${ls.length}</a>` : ""}<button class="sm" data-addloc="${r.id}">+ Placering her</button><button class="sm" data-er="${r.id}">Ret rum</button></div></div>
-    <div class="grid" style="margin-top:.6rem">${ls.map(card).join("") || L`<div class="card muted small">Ingen placeringer i ${esc(r.name)} endnu.</div>`}</div>`).join("")}
+  ${rs.map(roomBlock).join("")}
   ${loose.length ? `<h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2><div class="grid">${loose.map(card).join("")}</div>` : ""}
-  ${!ls.length && !rs.length ? L`<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), og læg placeringer i det (fx "Reol A, hylde 2" eller "Tørreboks 1").</div>` : ""}`;
+  ${!ls.length && !rs.length ? L`<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), giv det områder (fx Gulv, Reol 1, Reol 2), og læg placeringer i dem (fx "Hylde 2" eller "Under skrivebordet").</div>` : ""}`;
   $("#addLoc").onclick = () => editLoc(null);
   $("#locTape").onchange = (e) => { lsSet("tape", e.target.value); render(); };
   const tBefore = String(tp());
   tapeFromPrinter($("#locTape"), () => { if (String(lsGet("tape")) !== tBefore) render(); });
   $("#addRoom").onclick = () => editRoom(null);
-  $$("[data-addloc]").forEach((b) => (b.onclick = () => editLoc({ room_id: +b.dataset.addloc })));
+  $$("[data-addloc]").forEach((b) => (b.onclick = () => editLoc({ room_id: +b.dataset.addloc, area_id: b.dataset.area ? +b.dataset.area : null })));
+  $$("[data-addarea]").forEach((b) => (b.onclick = () => editArea({ room_id: +b.dataset.addarea })));
+  $$("[data-ea]").forEach((b) => (b.onclick = () => editArea(as.find((a) => a.id === +b.dataset.ea))));
   $$("[data-er]").forEach((b) => (b.onclick = () => editRoom(rs.find((r) => r.id === +b.dataset.er))));
 });
+function editArea(a) {
+  a = a || {};
+  dialog(L`<h2>${a.id ? L("Ret område") : L("Nyt område")}</h2><div class="form">
+    <label class="f full">Navn<input name="name" required value="${esc(a.name || "")}" placeholder="fx Gulv, Reol 1, Skab" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+    <label class="f full">Noter<input name="notes" value="${esc(a.notes || "")}"></label></div>
+    <p class="small muted">Et område samler flere placeringer i et rum – fx Gulv med "Ved vinduet" og "Under skrivebordet", eller Reol 2 med hylderne.</p>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${a.id ? L`<button type="button" class="del" id="delA">Slet område</button>` : ""}</div>`,
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value, room_id: a.room_id }; await run(() => (a.id ? put(`/api/areas/${a.id}`, b) : post("/api/areas", b)), L("Gemt")); await locs(true); render(); });
+  if (a.id) $("#delA").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet området ${esc(a.name)}? Placeringerne bliver i rummet.`)) { await run(() => del(`/api/areas/${a.id}`), L("Slettet")); await locs(true); render(); } };
+}
 function editRoom(r) {
   r = r || {};
   dialog(L`<h2>${r.id ? L("Ret rum") : L("Nyt rum")}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
@@ -955,17 +977,18 @@ function editRoom(r) {
 }
 async function editLoc(l) {
   l = l || {};
-  const [rs, ls] = await Promise.all([rooms(), locs()]);
+  const [rs, ls, as] = await Promise.all([rooms(), locs(), api("/api/areas")]);
   const names = [...new Set(ls.filter((x) => x.id !== l.id).map((x) => x.name))].sort((a, b) => a.localeCompare(b, "da"));
   dialog(L`<h2>${l.id ? L("Ret placering") : L("Ny placering")}</h2><div class="form">
     <label class="f full">Rum<select name="room_id"><option value="">(intet rum)</option>${rs.map((r) => `<option value="${r.id}" ${l.room_id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
+    <label class="f full">Område<select name="area_id"></select></label>
     <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2" list="locNames" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <datalist id="locNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <div class="full small muted" id="locSame"></div>
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
     <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="http://10.0.0.50"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
-  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), L("Gemt")); await locs(true); render(); });
+  async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null, area_id: f.area_id.value ? +f.area_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), L("Gemt")); await locs(true); render(); });
   // show what the other places in the chosen room are called, so new names follow the same pattern
   const f = $("#dlgForm"), same = $("#locSame");
   const showSame = () => {
@@ -975,8 +998,10 @@ async function editLoc(l) {
     same.innerHTML = inRoom.length ? L`Allerede ${room ? "i " + esc(room.name) : L("uden rum")}: ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? L`Ingen placeringer i ${esc(room.name)} endnu.` : "");
     $$("[data-nm]", same).forEach((a) => (a.onclick = (e) => { e.preventDefault(); f.name.value = a.dataset.nm; f.name.focus(); }));
   };
-  f.room_id.onchange = showSame;
-  showSame();
+  const fillAreas = () => { const rid = f.room_id.value ? +f.room_id.value : null; const cur = f.area_id.value || l.area_id;
+    f.area_id.innerHTML = L`<option value="">(intet område)</option>` + as.filter((a) => a.room_id === rid).map((a) => `<option value="${a.id}" ${String(a.id) === String(cur) ? "selected" : ""}>${esc(a.name)}</option>`).join(""); };
+  f.room_id.onchange = () => { fillAreas(); showSame(); };
+  fillAreas(); showSame();
 }
 route("location", async ([id]) => {
   const ls = await locs(true), l = ls.find((x) => x.id === +id);
@@ -1034,7 +1059,7 @@ route("scan", async () => {
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
-    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen – én gang">Læs én gang</button>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs det kameraet ser lige nu: stregkode/QR i fuld opløsning, ellers tallene under stregerne, ellers et håndskrevet K-nummer">Læs nu</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
   <div id="kStat" class="card small" style="display:none;margin-top:.5rem;padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
@@ -1228,6 +1253,14 @@ route("scan", async () => {
   $("#sOcr").onclick = async () => {
     const res = $("#sRes");
     $("#sCam").classList.add("kmode"); setTimeout(() => { if (!kOn) $("#sCam").classList.remove("kmode"); }, 2500);
+    // first the barcode/QR in the full-resolution frame, then the digits under the bars, and only then a handwritten K-number
+    const v = $("#sVid");
+    if (v.videoWidth && !kOn) {
+      try { await loadZXing(); const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t); } } catch {}
+      res.innerHTML = L`<div class="card muted">🔢 Læser tallene under stregkoden…</div>`;
+      try { await loadOCR(); const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d").drawImage(v, 0, 0);
+        const d = await KochOCR.digits(cv); if (d) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(d); } } catch {}
+    }
     res.innerHTML = L`<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
     try {
       await loadOCR();

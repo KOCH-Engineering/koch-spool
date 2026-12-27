@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS print_runs(
   id INTEGER PRIMARY KEY, printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL, ts REAL, file TEXT DEFAULT '',
   state TEXT DEFAULT 'done', progress REAL, duration_s REAL, grams TEXT DEFAULT '[]', settings TEXT DEFAULT '{}', meta TEXT DEFAULT '{}',
   spools TEXT DEFAULT '[]', job_id INTEGER, rating INTEGER, issues TEXT DEFAULT '[]', note TEXT DEFAULT '', photo TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY, room_id INTEGER, name TEXT NOT NULL, notes TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS trusted(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, token TEXT DEFAULT '', share_counts INTEGER DEFAULT 1, share_locations INTEGER DEFAULT 0,
   their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
@@ -114,7 +115,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
-           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -182,6 +183,20 @@ def init_db():
             c.executemany("INSERT INTO printers(name,model,tools,nozzle_d,hardened,max_nozzle,max_bed,enclosed,filter,notes)"
                           " VALUES(?,?,?,?,?,?,?,?,?,?)", SEED_PRINTERS)
             c.execute("INSERT INTO meta VALUES('seeded','1')")
+        if not c.execute("SELECT v FROM meta WHERE k='areas1'").fetchone():
+            groups = {}
+            for l in c.execute("SELECT id, name, notes, room_id FROM locations WHERE room_id IS NOT NULL AND area_id IS NULL"):
+                groups.setdefault((l["room_id"], re.sub(r"\s+", " ", l["name"]).strip().lower()), []).append(dict(l))
+            for (rid, _), ls in groups.items():
+                if len(ls) < 2:
+                    continue
+                area = re.sub(r"^(på|i|ved|under)\s+", "", ls[0]["name"].strip(), flags=re.I)
+                area = area[:1].upper() + area[1:]
+                aid = c.execute("INSERT INTO areas(room_id,name) VALUES(?,?)", (rid, area)).lastrowid
+                for n, l in enumerate(ls, 1):
+                    nm = (l["notes"] or "").strip() or f"{area} {n}"
+                    c.execute("UPDATE locations SET area_id=?, name=?, notes=? WHERE id=?", (aid, nm[:1].upper() + nm[1:], "", l["id"]))
+            c.execute("INSERT INTO meta VALUES('areas1','1')")
         if not c.execute("SELECT v FROM meta WHERE k='pairs2'").fetchone():
             for a, b, rel, note in SEED_PAIRS_2:
                 if not c.execute("SELECT 1 FROM pairs WHERE (type_a=? AND type_b=?) OR (type_a=? AND type_b=?)", (a, b, b, a)).fetchone():
@@ -857,7 +872,7 @@ def link_delete(lid: int):
 # ------------------------------------------------------------------ rooms and locations (Kontor > Reol A, hylde 2)
 def _loc_extra(c, l):
     """'På gulv' can be several places in one room: then the note tells them apart (or the number if there is no note)."""
-    d = _loc_dupe(c, l["name"], l.get("room_id"), l["id"])
+    d = _loc_dupe(c, l["name"], l.get("room_id"), l["id"], l.get("area_id"))
     if not d:
         return ""
     return (l.get("notes") or "").strip()[:40] or f"#{l['id']}"
@@ -866,12 +881,13 @@ def _loc_extra(c, l):
 def loc_label(c, lid):
     if not lid:
         return ""
-    l = one(c, "SELECT l.id, l.name, l.notes, l.room_id, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
+    l = one(c, """SELECT l.id, l.name, l.notes, l.room_id, l.area_id, r.name room, a.name area FROM locations l LEFT JOIN rooms r ON r.id=l.room_id
+                  LEFT JOIN areas a ON a.id=l.area_id WHERE l.id=?""", lid)
     if not l:
         return ""
     x = _loc_extra(c, l)
     name = f"{l['name']} ({x})" if x else l["name"]
-    return f"{l['room']} · {name}" if l.get("room") else name
+    return " · ".join(v for v in (l.get("room"), l.get("area"), name) if v)
 
 
 @app.get("/api/rooms")
@@ -909,24 +925,66 @@ def room_delete(rid: int):
 @app.get("/api/locations")
 def locations():
     with tx() as c:
-        out = rows(c.execute("""SELECT l.*, r.name room, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM locations l
-            LEFT JOIN rooms r ON r.id=l.room_id
-            LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY r.name IS NULL, r.name, l.name"""))
+        out = rows(c.execute("""SELECT l.*, r.name room, a.name area, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM locations l
+            LEFT JOIN rooms r ON r.id=l.room_id LEFT JOIN areas a ON a.id=l.area_id
+            LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY r.name IS NULL, r.name, a.name IS NOT NULL, a.name, l.name"""))
         for l in out:
             x = _loc_extra(c, l)
             l["same_name"] = bool(x)
             name = f"{l['name']} ({x})" if x else l["name"]
-            l["label"] = f"{l['room']} · {name}" if l.get("room") else name
+            l["label"] = " · ".join(v for v in (l.get("room"), l.get("area"), name) if v)
         return out
 
 
-def _loc_dupe(c, name, room_id, not_id=0):
-    """Another location with the same name (case and spaces ignored) in the same room?"""
+def _loc_dupe(c, name, room_id, not_id=0, area_id=None):
+    """Another location with the same name (case and spaces ignored) in the same room and area?"""
     n = re.sub(r"\s+", " ", str(name or "")).strip().lower()
-    for r in c.execute("SELECT id, name FROM locations WHERE COALESCE(room_id,0)=COALESCE(?,0) AND id<>?", (room_id or None, not_id)):
+    for r in c.execute("SELECT id, name FROM locations WHERE COALESCE(room_id,0)=COALESCE(?,0) AND COALESCE(area_id,0)=COALESCE(?,0) AND id<>?",
+                       (room_id or None, area_id or None, not_id)):
         if re.sub(r"\s+", " ", r["name"]).strip().lower() == n:
             return r
     return None
+
+
+def _area_ok(c, aid, room_id):
+    """An area only counts if it belongs to the location's room."""
+    if not aid:
+        return None
+    a = one(c, "SELECT room_id FROM areas WHERE id=?", int(aid))
+    return int(aid) if a and (a["room_id"] or None) == (int(room_id) if room_id else None) else None
+
+
+@app.get("/api/areas")
+def areas():
+    with tx() as c:
+        return rows(c.execute("""SELECT a.*, COUNT(DISTINCT l.id) locations, COUNT(s.id) spools, COALESCE(SUM(s.remaining_g),0) grams FROM areas a
+            LEFT JOIN locations l ON l.area_id=a.id LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY a.id ORDER BY a.name"""))
+
+
+@app.post("/api/areas")
+def area_add(body: dict = Body(...)):
+    name = str(body.get("name", "")).strip()
+    if not name or not body.get("room_id"):
+        raise HTTPException(400, "Navn og rum mangler")
+    with tx() as c:
+        return {"id": c.execute("INSERT INTO areas(room_id,name,notes) VALUES(?,?,?)", (int(body["room_id"]), name, str(body.get("notes") or ""))).lastrowid}
+
+
+@app.put("/api/areas/{aid}")
+def area_update(aid: int, body: dict = Body(...)):
+    with tx() as c:
+        c.execute("UPDATE areas SET name=COALESCE(?,name), notes=COALESCE(?,notes) WHERE id=?",
+                  (str(body["name"]).strip() if body.get("name") else None, body.get("notes"), aid))
+    return {"ok": True}
+
+
+@app.delete("/api/areas/{aid}")
+def area_delete(aid: int):
+    """The places stay in the room – they just aren't grouped under the area any more."""
+    with tx() as c:
+        c.execute("UPDATE locations SET area_id=NULL WHERE area_id=?", (aid,))
+        c.execute("DELETE FROM areas WHERE id=?", (aid,))
+    return {"ok": True}
 
 
 @app.post("/api/locations")
@@ -935,8 +993,9 @@ def location_add(body: dict = Body(...)):
     if not name:
         raise HTTPException(400, "Navn mangler")
     with tx() as c:
-        return {"id": c.execute("INSERT INTO locations(name,notes,room_id) VALUES(?,?,?)",
-                                (name, body.get("notes", ""), body.get("room_id") or None)).lastrowid}
+        aid = _area_ok(c, body.get("area_id"), body.get("room_id"))
+        return {"id": c.execute("INSERT INTO locations(name,notes,room_id,area_id) VALUES(?,?,?,?)",
+                                (name, body.get("notes", ""), body.get("room_id") or None, aid)).lastrowid}
 
 
 @app.put("/api/locations/{lid}")
@@ -946,6 +1005,9 @@ def location_update(lid: int, body: dict = Body(...)):
                   (body.get("name"), body.get("notes"), body.get("wled_url"), lid))
         if "room_id" in body:
             c.execute("UPDATE locations SET room_id=? WHERE id=?", (body.get("room_id") or None, lid))
+        if "area_id" in body or "room_id" in body:
+            rid = one(c, "SELECT room_id FROM locations WHERE id=?", lid)["room_id"]
+            c.execute("UPDATE locations SET area_id=? WHERE id=?", (_area_ok(c, body.get("area_id"), rid), lid))
     return {"ok": True}
 
 
@@ -2976,11 +3038,12 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
     maxw = W - 2 * m - q - 3 * mm
     with tx() as c:
         extra = _loc_extra(c, loc)
+        area = (one(c, "SELECT name FROM areas WHERE id=?", loc.get("area_id")) or {}).get("name") if loc.get("area_id") else ""
     lines = [("Helvetica-Bold", loc["name"])]
     if extra and not extra.startswith("#"):          # same name as another place in the room: the note tells them apart
         lines.append(("Helvetica", extra))
-    if loc.get("room") and tape >= 12:
-        lines.append(("Helvetica", loc["room"]))
+    if (area or loc.get("room")) and tape >= 12:
+        lines.append(("Helvetica", " · ".join(v for v in (area, loc.get("room")) if v)))
     n = len(lines)
     big = min((H - 2 * m) * (0.62 if n > 1 else 0.8) / (mm / 2.835), 26)
     sizes = []
@@ -3504,7 +3567,7 @@ def partdb_import(body: dict = Body(...)):
 def export():
     with tx() as c:
         out = {"app": APP_NAME, "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "version": SHA}
-        for t in ("filaments", "images", "links", "rooms", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs", "print_runs", "mounted"):
+        for t in ("filaments", "images", "links", "rooms", "areas", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs", "print_runs", "mounted"):
             out[t] = rows(c.execute(f"SELECT * FROM {t}"))
         for p in out["printers"]:
             p.pop("link_secret", None)      # never put printer passwords/keys in a backup file
