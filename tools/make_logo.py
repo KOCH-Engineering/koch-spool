@@ -42,7 +42,7 @@ class Font:
         return [v * s for v in bp.bounds]
 
 
-def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=6):
+def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=3):
     k = R / 38
     def win(a0, a1, r1, r2):
         p = lambda r, a: (cx + r * k * math.cos(math.radians(a)), cy + r * k * math.sin(math.radians(a)))
@@ -51,11 +51,11 @@ def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=6):
                 f'L{x3:.2f} {y3:.2f}A{r1*k:.2f} {r1*k:.2f} 0 0 0 {x4:.2f} {y4:.2f}Z" fill="{hole}"/>')
     g = f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{R:.2f}" fill="{dark}"/>'
     g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{34.5*k:.2f}" fill="{fil}"/>'
-    # filament layers: thin winding lines between the hub and the rim
-    r_in, r_out = 22.0, 33.6
+    # filament layers: a few clear grooves between the hub and the rim (more just blurs at small sizes)
+    r_in, r_out = 21.0, 34.5
     for i in range(1, layers + 1):
         r = r_in + (r_out - r_in) * i / (layers + 1)
-        g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r*k:.2f}" fill="none" stroke="{ring}" stroke-width="{1.05*k:.2f}"/>'
+        g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r*k:.2f}" fill="none" stroke="{ring}" stroke-width="{1.5*k:.2f}"/>'
     g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{21*k:.2f}" fill="{dark}"/>'
     g += "".join(win(a + 18, a + 102, 10.5, 17) for a in (-90, 30, 150))
     g += f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{7*k:.2f}" fill="{hole}"/>'
