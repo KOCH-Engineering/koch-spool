@@ -541,8 +541,9 @@ route("scan", async () => {
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
-    <video id="sVid" class="camview" playsinline muted style="display:none"></video>
-    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button>
+    <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
+      <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div></div>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen">🔤 Læs K-nummer</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
@@ -640,11 +641,46 @@ route("scan", async () => {
       await loadZXing();
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
-      $("#sVid").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = "";
+      $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = "";
       await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result) handle(result.getText()); });
-    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sVid").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; }
+    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; }
   };
-  $("#sStop").onclick = () => { stopScanner(); $("#sVid").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; };
+  // hand-written K-number: OCR + examples of the handwriting that grow every time a reading is confirmed or corrected
+  $("#sOcr").onclick = async () => {
+    const res = $("#sRes");
+    res.innerHTML = `<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
+    try {
+      if (!window.KochOCR) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "/static/ocr.js?v=" + (VERSION.short || ""); sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+      const r = await KochOCR.read($("#sVid"));
+      const digits = (r.text.match(/\d+/) || [""])[0];
+      const code = digits ? "K" + digits.padStart(3, "0") : "";
+      let hit = null;
+      if (code) { try { hit = await api(`/api/lookup?code=${encodeURIComponent(code)}`); } catch {} }
+      const sp = hit && hit.kind === "spool" ? await api(`/api/spools/${hit.id}`) : null;
+      const stats = await api("/api/ocr/samples").catch(() => null);
+      const learnt = stats ? `<div class="small muted">Har lært af ${stats.items.length} tegn i din håndskrift${stats.recent ? ` · rigtig læst ${stats.recent_ok} af de sidste ${stats.recent}` : ""}.</div>` : "";
+      res.innerHTML = `<div class="card"><div class="row" style="gap:.7rem;align-items:center"><img src="${r.preview}" alt="" style="height:46px;border:1px solid var(--line);border-radius:6px;max-width:45%">
+          <div>Læste: <b style="font-size:1.5rem;letter-spacing:.05em">${esc(code || r.text || "?")}</b></div></div>
+        ${sp ? `<div class="item" style="margin:.5rem 0">${sw(sp.filament.color)}<div class="grow"><b>${esc(sp.code)}</b> ${esc(sp.filament.brand)} ${esc(sp.filament.name)}<div class="small muted">${esc(sp.location || "ingen placering")}</div></div></div>`
+          : `<div class="issue warn" style="margin:.5rem 0">${code ? `Der er ingen rulle med nummeret ${esc(code)}.` : "Kunne ikke læse et nummer – hold det inden for rammen i godt lys."}</div>`}
+        <form id="oFix" class="row"><input id="oVal" value="${esc(code)}" placeholder="Hvad står der? fx K012" style="flex:1;min-width:8rem;text-transform:uppercase">
+          ${sp ? `<button type="button" class="pri" id="oOk">✓ Rigtigt</button>` : ""}<button>Ret til dette</button></form>${learnt}</div>`;
+      const go = async (answer) => {
+        const a = answer.toUpperCase().replace(/\s/g, "");
+        const ad = (a.match(/\d+/) || [""])[0];
+        if (!ad) return toast("Skriv nummeret, fx K012", true);
+        const full = "K" + ad.padStart(3, "0");
+        // learn from the characters exactly as written (with the digits that were seen), and record the hit rate
+        const seen = (r.text.match(/K?\d+/) || [""])[0];
+        const written = (seen.startsWith("K") ? "K" : "") + (ad.length === seen.replace("K", "").length ? ad : ad.padStart(seen.replace("K", "").length, "0"));
+        await KochOCR.learn({ ...r, tess: code }, written.length === r.glyphs.length ? written : (r.glyphs.length === full.length ? full : written));
+        lastCode = ""; handle(full);
+      };
+      if ($("#oOk")) $("#oOk").onclick = () => go(code);
+      $("#oFix").onsubmit = (e) => { e.preventDefault(); go($("#oVal").value); };
+    } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">Kunne ikke læse: ${esc(e.message || e)}</div></div>`; }
+  };
+  $("#sStop").onclick = () => { stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; };
 });
 
 
@@ -820,7 +856,7 @@ route("labels", async () => {
 
 // ------------------------------------------------------------------ start
 function footer() {
-  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar – kommer inden for 5 min</b>` : VERSION.building ? ` · ⏳ ny ændring på GitHub (<a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a>: ${esc(VERSION.pending_msg || "")}) – bygges, ikke installeret endnu` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
+  $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc(VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
   try { VERSION = await api("/api/version"); } catch { VERSION = {}; }

@@ -63,6 +63,8 @@ CREATE TABLE IF NOT EXISTS job_lines(
 CREATE TABLE IF NOT EXISTS pairs(
   id INTEGER PRIMARY KEY, type_a TEXT NOT NULL, type_b TEXT NOT NULL, relation TEXT NOT NULL, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS ocr_samples(id INTEGER PRIMARY KEY, ch TEXT NOT NULL, vec TEXT NOT NULL, created TEXT);
+CREATE TABLE IF NOT EXISTS ocr_reads(id INTEGER PRIMARY KEY, read TEXT, answer TEXT, ok INTEGER, created TEXT);
 CREATE TABLE IF NOT EXISTS rooms(id INTEGER PRIMARY KEY, name TEXT NOT NULL, notes TEXT DEFAULT '');
 """
 
@@ -958,6 +960,32 @@ def lookup(code: str):
     if hit:
         return {"kind": "catalog", "slug": hit[0], "package": hit[1]}
     raise HTTPException(404, "Koden passer ikke til noget")
+
+
+# ------------------------------------------------------------------ reading hand-written spool IDs (K012): examples of the handwriting
+@app.get("/api/ocr/samples")
+def ocr_samples():
+    with tx() as c:
+        items = [{"ch": r["ch"], "v": json.loads(r["vec"])} for r in c.execute("SELECT ch, vec FROM ocr_samples ORDER BY id DESC LIMIT 3000")]
+        last = c.execute("SELECT ok FROM ocr_reads ORDER BY id DESC LIMIT 20").fetchall()
+        return {"items": items, "reads": one(c, "SELECT COUNT(*) n FROM ocr_reads")["n"],
+                "recent": len(last), "recent_ok": sum(r["ok"] for r in last)}
+
+
+@app.post("/api/ocr/samples")
+def ocr_learn(body: dict = Body(...)):
+    """{"items": [{"ch": "K", "v": [256 numbers]}], "read": what OCR said, "answer": what it really says}"""
+    with tx() as c:
+        n = 0
+        for it in (body.get("items") or [])[:12]:
+            ch, v = str(it.get("ch", ""))[:1].upper(), it.get("v")
+            if re.fullmatch(r"[K0-9]", ch) and isinstance(v, list) and len(v) == 256:
+                c.execute("INSERT INTO ocr_samples(ch,vec,created) VALUES(?,?,?)", (ch, json.dumps([round(float(x), 2) for x in v]), now()))
+                n += 1
+        if body.get("answer"):
+            c.execute("INSERT INTO ocr_reads(read,answer,ok,created) VALUES(?,?,?,?)",
+                      (str(body.get("read", ""))[:20], str(body["answer"])[:20], int(str(body.get("read", "")).upper() == str(body["answer"]).upper()), now()))
+        return {"saved": n}
 
 
 # ------------------------------------------------------------------ scanning with the phone camera (EAN, QR)

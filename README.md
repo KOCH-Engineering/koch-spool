@@ -14,6 +14,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fx INDX: fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
 - **Print-log**: forbruget pr. værktøj trækkes fra de rigtige ruller
 - **Labels** til Brother P-touch (TZe 12/18/24/36 mm): rullelabel og placeringslabel (navn, rum og QR-kode – uden indholdsliste, så den passer, når ruller flyttes). Rullelabelen har ingen placering, så den passer altid. Valgfri stor hyldelabel med indholdsliste til Zebra 4×6"
+- **🔤 Læs håndskrevne K-numre** med kameraet (OCR med [Tesseract.js](https://github.com/naptha/tesseract.js), Apache-2.0, kører i browseren): hold nummeret inden for rammen og tryk *Læs K-nummer*. Hver gang en læsning bekræftes eller rettes, gemmes billedet af hvert tegn som eksempel, og en lille lærende model (nærmeste nabo) bruger eksemplerne – så den bliver bedre til netop din håndskrift. Appen viser, hvor mange af de sidste læsninger der var rigtige
 - **Flyt ruller med scanning**: scan placeringens label for at vælge placeringen, og scan derefter rullerne, der ligger der
 - **Label-kø**: nye ruller lægges selv i køen (kan slås fra); flueben til/fra pr. label, og **Print valgte** giver én PDF med én label pr. side til Brother P-touch. Bagefter fjernes de printede fra køen
 - **Import fra Part-DB**: indsæt kategoriens link eller nummer, se listen med katalog-match og vælg hvad der skal med
