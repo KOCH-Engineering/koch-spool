@@ -383,6 +383,29 @@ def _changes_since(sha):
 _started = time.time()
 
 
+def _disk_kind(path):
+    """Which kind of disk the data lives on, from the mount's device numbers (also seen inside a container):
+    major 8 = SATA/USB disk (SSD), 259 = NVMe, 179 = SD card."""
+    best = None
+    try:
+        with open("/proc/self/mountinfo") as fh:
+            for line in fh:
+                f = line.split()
+                mp, dev = f[4], f[2]
+                src = f[f.index("-") + 2] if "-" in f else ""
+                if (path == mp or path.startswith(mp.rstrip("/") + "/")) and (best is None or len(mp) > len(best[0])):
+                    best = (mp, dev, src)
+    except (OSError, ValueError, IndexError):
+        return {}
+    if not best:
+        return {}
+    major = best[1].split(":")[0]
+    src = best[2]
+    kind = ("SD" if major == "179" or "mmcblk" in src else "NVMe" if major == "259" or "nvme" in src
+            else "SSD/USB" if major == "8" or src.startswith("/dev/sd") else "")
+    return {"disk_kind": kind, "disk_dev": src if src.startswith("/dev/") else ""}
+
+
 def _read(path):
     try:
         with open(path) as fh:
@@ -433,6 +456,7 @@ def system_status():
         out["disk_total"], out["disk_used"] = du.total, du.used
     except OSError:
         pass
+    out.update(_disk_kind(DATA))
     up = _read("/proc/uptime")
     out["uptime_s"] = int(float(up.split()[0])) if up else None
     out["app_uptime_s"] = int(time.time() - _started)
@@ -512,6 +536,9 @@ def catalog():
         try:
             with gzip.open(CATALOG_PATH, "rt", encoding="utf-8") as fh:
                 d = json.load(fh)
+        except FileNotFoundError:
+            d = {"count": 0, "built": "", "materials": []}
+        if True:
             d["opt_count"] = len(d["materials"])
             if os.path.exists(SHOPS_PATH):          # filaments from shops (e.g. 3D Eksperten's own brands) that OpenPrintTag doesn't have
                 try:
@@ -532,8 +559,6 @@ def catalog():
                     if p.get("gtin"):
                         d["by_gtin"][p["gtin"]] = (m["slug"], i)
             _cat = d
-        except FileNotFoundError:
-            _cat = {"count": 0, "built": "", "materials": [], "by_slug": {}, "by_gtin": {}}
     return _cat
 
 

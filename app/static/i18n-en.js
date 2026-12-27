@@ -1085,4 +1085,5 @@ window.I18N_EN = {
   "~{}: {} filamenter fundet, {} nye, {} produktsider læst for EAN{}": "{}: {} filaments found, {} new, {} product pages read for EAN{}",
   "~Part-DB: {} parter for kategori {}": "Part-DB: {} parts for category {}",
   "~Kategori {} med underkategorier: {} kategorier": "Category {} with sub-categories: {} categories",
+  "SD-kort": "SD card",
 };

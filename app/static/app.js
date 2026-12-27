@@ -17,6 +17,14 @@ const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
 const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer") };
 const money = (v, cur) => v == null ? "" : `${Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || "DKK"}`;
+// a material name with its explanation on hover (PLA, PETG, PC Blend, PA12-CF …)
+const mt = (type, fallback = "") => {
+  const t = String(type || ""); if (!t) return esc(fallback);
+  const i = window.materialInfo && materialInfo(t);
+  if (!i) return esc(t);
+  const tip = [i.main && `${i.main.k} – ${i.main.n}: ${i.main.t}`, i.fibre && `${i.fibre.n}: ${i.fibre.t}`].filter(Boolean).join("\n\n");
+  return `<span class="mt" title="${esc(tip)}">${esc(t)}</span>`;
+};
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
@@ -115,7 +123,7 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {
   const f = s.filament || {};
   return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted">${esc(s.code)} · ${esc(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">🤝 hos ${esc(s.loan_to)}</span>` : ""}</div>
+    <div class="small muted">${esc(s.code)} · ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">🤝 hos ${esc(s.loan_to)}</span>` : ""}</div>
     ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
@@ -194,7 +202,7 @@ route("trusted", async () => {
       if (st.error) { el.innerHTML = `<span style="color:var(--err)">${esc(st.error)}</span>`; continue; }
       const rows = st.items.filter((it) => !words.length || words.every((w) => [it.brand, it.name, it.type, ...(it.locations || [])].join(" ").toLowerCase().includes(w)));
       el.classList.toggle("muted", !rows.length);
-      el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${esc(it.type || "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
+      el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${mt(it.type, "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
         <div class="muted" style="margin-top:.3rem">${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : L("Lageret er tomt.");
     }
   };
@@ -216,7 +224,7 @@ async function pairFinder(type) {
   const show = async () => {
     const r = await api(`/api/pairs/for?type=${encodeURIComponent(f.t.value)}`);
     const have = (x) => x.stock ? L`<span class="pill ok">du har ${gr(x.stock.grams)} · ${x.stock.spools} ruller</span>` : L`<span class="pill">ikke på lager</span>`;
-    const block = (title, list, empty) => `<h3 style="margin:.6rem 0 .3rem">${title}</h3>` + (list.length ? `<div class="list">${list.map((x) => `<div class="item" style="padding:.35rem .6rem"><div class="grow"><b>${esc(x.type)}</b> <span class="small muted">${esc(PAIR_REL[x.relation] || x.relation)}</span><div class="small">${esc(x.note || "")}</div></div>${have(x)}</div>`).join("")}</div>` : `<div class="small muted">${empty}</div>`);
+    const block = (title, list, empty) => `<h3 style="margin:.6rem 0 .3rem">${title}</h3>` + (list.length ? `<div class="list">${list.map((x) => `<div class="item" style="padding:.35rem .6rem"><div class="grow"><b>${mt(x.type)}</b> <span class="small muted">${esc(PAIR_REL[x.relation] || x.relation)}</span><div class="small">${esc(x.note || "")}</div></div>${have(x)}</div>`).join("")}</div>` : `<div class="small muted">${empty}</div>`);
     $("#pfRes").innerHTML = block(L("Støtte og slip-lag (hæfter ikke / opløses)"), r.support, L("Ingen kendte – tilføj et materialepar under Indstillinger."))
       + block(L("Hæfter godt (til dele, der skal sidde sammen)"), r.bonds, L("Ingen kendte."))
       + (r.avoid.length ? block(L("Bør ikke kombineres"), r.avoid, "") : "");
@@ -287,7 +295,7 @@ async function shareRun(id, done) {
     if (w) w.close();
     dialog(L`<h2>Del printet med andre</h2>
       <p class="small">Indstillingerne og resultatet deles anonymt som åbent data (CC0) i <a href="https://github.com/KOCH-Engineering/koch-spool-profiles" target="_blank" rel="noopener">koch-spool-profiles</a> på GitHub, så andre med samme filament og printer kan lære af det.</p>
-      <div class="card small"><b>${esc(rec.filament.brand)} ${esc(rec.filament.name)}</b> (${esc(rec.filament.type)}) · ${esc(rec.printer.model)} · ${rec.printer.nozzle_d} mm<br>${settingsLine(st)}<br>${rec.result.rating > 0 ? L("👍 Godt") : L("👎 Dårligt")}${rec.result.issues.length ? " · " + rec.result.issues.map((i) => esc(ISSUE_NAMES[i] || i)).join(", ") : ""}</div>
+      <div class="card small"><b>${esc(rec.filament.brand)} ${esc(rec.filament.name)}</b> (${mt(rec.filament.type)}) · ${esc(rec.printer.model)} · ${rec.printer.nozzle_d} mm<br>${settingsLine(st)}<br>${rec.result.rating > 0 ? L("👍 Godt") : L("👎 Dårligt")}${rec.result.issues.length ? " · " + rec.result.issues.map((i) => esc(ISSUE_NAMES[i] || i)).join(", ") : ""}</div>
       <p class="small muted">Deles ikke: filnavn, foto, note, dine K-numre og serverens adresse. Det kræver en GitHub-konto: GitHub åbner en udfyldt formular – tryk <b>Submit</b> dér.</p>
       <div class="row" style="margin-top:1rem"><a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener" id="shGo">Åbn på GitHub</a><button type="button" data-close>Fortryd</button></div>`, null);
     $("#shGo").onclick = () => setTimeout(() => { $("#dlg").close(); if (done) done(); }, 300);
@@ -334,7 +342,7 @@ function serverLine(x) {
   const pct = (u, t) => (t ? Math.round((u / t) * 100) + " %" : "–");
   const warn = x.warnings.length;
   return L`<span class="dot ${warn ? "bad" : ""}"></span>🖥 ${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
-    · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""} <span class="muted">›</span>`;
+    · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${x.disk_kind ? ` (${esc(x.disk_kind === "SD" ? L("SD-kort") : x.disk_kind)}${x.disk_total ? " " + Math.round(x.disk_total / 1e9) + " GB" : ""})` : ""}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""} <span class="muted">›</span>`;
 }
 route("system", async () => {
   const [x, b] = await Promise.all([api("/api/system").catch(() => null), brotherInfo(true)]);
@@ -418,7 +426,7 @@ route("overview", async () => {
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
-      <div class="muted small">${esc(t.type || L("Ukendt type"))}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools === 1 ? L`1 rulle` : L`${t.spools} ruller`} · ${t.filaments === 1 ? L`1 filament` : L`${t.filaments} filamenter`}</div></a>`).join("")}
+      <div class="muted small">${mt(t.type, L("Ukendt type"))}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools === 1 ? L`1 rulle` : L`${t.spools} ruller`} · ${t.filaments === 1 ? L`1 filament` : L`${t.filaments} filamenter`}</div></a>`).join("")}
   </div>
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
@@ -461,7 +469,7 @@ route("filaments", async (_, q) => {
   const types = [...new Set((all || list).map((f) => f.type))].sort();
   let P = []; try { P = JSON.parse(lsGet("filProps") || "[]"); } catch { P = []; }
   let sort = lsGet("filSort") || "type";
-  app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + esc(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + mt(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
     <div class="row" style="margin-bottom:.6rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px">
       <select id="fSort">${[["type", L("Sortér: materiale")], ["name", L("Sortér: navn")], ["most", L("Sortér: mest på lager")], ["least", L("Sortér: mindst på lager")]].map(([k, v]) => `<option value="${k}" ${sort === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}">${esc(t || "?")}</a>`).join("")}</div>
@@ -476,7 +484,7 @@ route("filaments", async (_, q) => {
     rows.sort(by);
     $("#fList").innerHTML = rows.map((f) => { const ps = PROPS.filter((p) => p[2](f)).map((p) => p[1]);
       return L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
-      <div class="small muted">${esc(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
+      <div class="small muted">${mt(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
     $$("[data-prop]").forEach((b) => b.classList.toggle("on", P.includes(b.dataset.prop)));
@@ -520,7 +528,7 @@ route("filament", async ([id]) => {
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
-    <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type || "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     ${matLine(f.type, f.name)}
     <div class="card facts">
       <div><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
@@ -712,7 +720,7 @@ route("spool", async ([id]) => {
   const [s] = await Promise.all([api(`/api/spools/${id}`), locs()]);
   const f = s.filament;
   app.innerHTML = L`<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
-  <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type)}</a></div>
+  <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type)}</a></div>
   <div class="row actions"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">🤝 Lån ud</button>`}</div>
   ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>🤝 Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="grid wide nostretch">
@@ -807,7 +815,7 @@ route("spool", async ([id]) => {
       <div id="swHits" class="list" style="margin-top:.5rem"></div>`, null);
     const find = async () => {
       const q = await api(`/api/catalog?q=${encodeURIComponent($("#swQ").value)}&limit=8`);
-      $("#swHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+      $("#swHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
       $$("[data-w]").forEach((b) => (b.onclick = async () => {
         const m = q.items[+b.dataset.w];
         const nf = await run(() => post("/api/filaments", { catalog_slug: m.slug, from_catalog: true, package: 0 }));
@@ -861,12 +869,12 @@ route("catalog", async (_, q) => {
       qq ? api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => []) : []]);
     $("#cres").className = "";
     // the catalogue only holds the brands in OpenPrintTag – your own filaments of other brands are shown too, and one can be made from here
-    const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${esc(f.type || "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div></a>`).join("")}</div>` : "";
+    const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type, "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div></a>`).join("")}</div>` : "";
     const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
     const look = r.looking && r.looking.length ? L`<div class="small muted">🔎 Leder igen hos ${r.looking.map((u) => esc(new URL(u).host)).join(", ")} – søg igen om et øjeblik.</div>` : "";
     $("#cres").innerHTML = ownHtml + none + look + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
-      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${esc(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
+      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${mt(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
       <span class="small muted">${m.packages.length === 1 ? L("1 pakning") : L`${m.packages.length} pakninger`}</span></a>`).join("")}</div>`;
     if ($("#cNew")) $("#cNew").onclick = () => { const w = qq.split(/\s+/); const known = own[0] && own[0].brand; editFilament({ diameter: 1.75, color: "#888888", brand: known || (b || w[0] || "").toUpperCase(), name: known ? qq : w.slice(1).join(" "), type: t || "" }); };
   };
@@ -882,7 +890,7 @@ async function catalogItem(slug, pk) {
   app.innerHTML = L`<p class="small"><a href="javascript:history.back()">← Tilbage</a></p>
   <div class="hero"><div>${m.photos[0] ? `<img class="main" src="${esc(m.photos[0])}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(m.color || "#ccc")}"></div></div>`}</div>
   <div><h1>${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</h1>
-    <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${esc(m.type)}</span>${m.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${mt(m.type)}</span>${m.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
     <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">${x.price ? esc(money(x.price, x.currency)) + " · " : ""}EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">${m.source ? esc(m.source) : L("produktside")} ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
@@ -906,7 +914,7 @@ route("jobs", async (_, q) => {
   app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Støtte og partnere</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
   <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
     <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
-    <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${esc(l.type || "")} ${gr(l.grams)}</span>`).join("")}</div>
+    <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${mt(l.type, "")} ${gr(l.grams)}</span>`).join("")}</div>
     <div class="small muted">I alt ${gr(j.grams)}</div></div>`).join("") || L`<div class="card muted">Ingen print registreret endnu.</div>`}</div>`;
   $$("[data-done]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/jobs/${b.dataset.done}/complete`), L("Trukket fra rullerne")); render(); }));
   $$("[data-dj]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Slet printet? Filamentet lægges tilbage på rullerne."))) { await run(() => del(`/api/jobs/${b.dataset.dj}`), L("Slettet")); render(); } }));
@@ -914,7 +922,7 @@ route("jobs", async (_, q) => {
 
 async function newJob(q = {}) {
   const [ps, spools] = await Promise.all([printers(true), api("/api/spools?status=active")]);
-  const opt = (sel) => L`<option value="">– vælg rulle –</option>` + spools.map((s) => `<option value="${s.id}" ${+sel === s.id ? "selected" : ""}>${esc(s.code)} · ${esc(s.filament.type)} · ${esc(s.filament.brand)} ${esc(s.filament.name)} (${gr(s.remaining_g)})</option>`).join("");
+  const opt = (sel) => L`<option value="">– vælg rulle –</option>` + spools.map((s) => `<option value="${s.id}" ${+sel === s.id ? "selected" : ""}>${esc(s.code)} · ${mt(s.filament.type)} · ${esc(s.filament.brand)} ${esc(s.filament.name)} (${gr(s.remaining_g)})</option>`).join("");
   app.innerHTML = L`<p class="small"><a href="#/jobs">← Print</a></p><h1>Nyt print</h1>
   <form id="jf" class="card"><div class="form"><label class="f">Navn<input name="name" placeholder="fx Beslag v3"></label>
     <label class="f">Printer<select name="printer">${ps.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.tools > 1 ? L`${p.tools} værktøjer` : L`${p.tools} værktøj`})</option>`).join("")}</select></label></div>
@@ -935,7 +943,7 @@ async function newJob(q = {}) {
   const check = async () => {
     const r = await run(() => post("/api/compat", { printer_id: +$("[name=printer]").value, tools: lines() }));
     $("#cres").innerHTML = L`<div class="card" style="background:#fafbfc"><div class="row sp"><b>Resultat</b>${{ ok: L`<span class="pill ok">Ser fint ud</span>`, warn: L`<span class="pill warn">Bemærk</span>`, error: L`<span class="pill err">Problem</span>` }[r.result]}</div>
-      ${issues(r.issues)}${r.items.map((i) => `<div style="margin-top:.5rem"><b>T${i.tool}</b> ${sw(i.filament.color)} ${esc(i.filament.type)} ${esc(i.filament.brand)} ${esc(i.filament.name)}${issues(i.issues) || `<div class="issue ok">OK</div>`}</div>`).join("")}</div>`;
+      ${issues(r.issues)}${r.items.map((i) => `<div style="margin-top:.5rem"><b>T${i.tool}</b> ${sw(i.filament.color)} ${mt(i.filament.type)} ${esc(i.filament.brand)} ${esc(i.filament.name)}${issues(i.issues) || `<div class="issue ok">OK</div>`}</div>`).join("")}</div>`;
     return r;
   };
   $("#chk").onclick = check;
@@ -1197,7 +1205,7 @@ route("scan", async () => {
       if (seen) $("#kWrong").onclick = (e) => { e.preventDefault(); kFix(seen); };
     } else if (r.kind === "filament") {
       const f = r.filament;
-      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${esc(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
+      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${mt(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
       $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
@@ -1208,7 +1216,7 @@ route("scan", async () => {
         if (exact && cs.length) {
           const m = cs[0];
           res.innerHTML = L`<div class="card">${head}
-            <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)} · fundet ud fra QR-koden</div></div></div>
+            <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)} · fundet ud fra QR-koden</div></div></div>
             <div class="row">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>
             <div style="margin-top:.5rem"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
           $("#ad").onclick = () => add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`);
@@ -1216,7 +1224,7 @@ route("scan", async () => {
           return;
         }
         if (cs.length) {
-          res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></label>`).join("")}</div>
+          res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></label>`).join("")}</div>
             <div class="row" style="margin-top:.6rem">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
           $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`); };
           return;
@@ -1226,7 +1234,7 @@ route("scan", async () => {
         const find = async (e) => {
           e && e.preventDefault();
           const q = await api(`/api/catalog?q=${encodeURIComponent($("#sQ").value)}&limit=8`);
-          $("#sHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+          $("#sHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div><button class="sm pri" data-h="${i}">Tilføj</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
           $$("[data-h]").forEach((b) => (b.onclick = () => { const m = q.items[+b.dataset.h]; add({ catalog_slug: m.slug, ...extra() }, `${m.brand} ${m.name}`); }));
         };
         $("#sFind").onsubmit = find;
@@ -1239,7 +1247,7 @@ route("scan", async () => {
       res.innerHTML = L`<div class="card"><div class="issue warn">Stregkoden <b>${esc(r.code)}</b> er ikke i kataloget endnu.</div>
         ${r.online ? L`<div style="margin-top:.4rem">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
         ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
-        ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></a>`).join("")}</div>` : ""}
+        ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>` : ""}
         <div class="row" style="margin-top:.6rem"><button class="pri" id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
         <div id="eanTxt" class="small muted" style="margin-top:.4rem"></div>
         <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
@@ -1409,7 +1417,7 @@ route("stock", async (_, q) => {
     <div class="tabs">${[["room", L("Rum/placering")], ["type", L("Materiale")], ["grams", L("Mindst tilbage")], ["value", L("Værdi")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>
     <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Rulle</th><th>Filament</th><th>Rum · placering</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Værdi</th></tr>
     ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}">${esc(x.code)}</a></td>
-      <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a> <span class="pill">${esc(x.type)}</span></td>
+      <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a> <span class="pill">${mt(x.type)}</span></td>
       <td class="small">${x.room ? `<b>${esc(x.room)}</b> · ` : ""}${esc(x.location || "–")}</td>
       <td style="text-align:right;white-space:nowrap">${gr(x.grams)}${x.pct != null ? `<div class="bar ${x.pct < 15 ? "low" : ""}" style="min-width:4rem"><i style="width:${Math.min(100, x.pct)}%"></i></div>` : ""}</td>
       <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
@@ -1418,7 +1426,7 @@ route("stock", async (_, q) => {
     const items = [...d.items].filter((i) => q.all || i.spools).sort((a, b) => sort === "value" ? b.value - a.value : sort === "grams" ? b.grams - a.grams : (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
     body = L`<div class="tabs">${[["type", L("Materiale")], ["value", L("Værdi")], ["grams", L("Mængde")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>
     <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Filament</th><th style="text-align:right">Ruller</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Listepris</th><th style="text-align:right">Pr. kg</th><th style="text-align:right">Værdi</th></tr>
-    ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a> <span class="pill">${esc(i.type)}</span>${i.low ? ` <span class="pill err">lavt</span>` : ""}</td>
+    ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a> <span class="pill">${mt(i.type)}</span>${i.low ? ` <span class="pill err">lavt</span>` : ""}</td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
       <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
@@ -1428,7 +1436,7 @@ route("stock", async (_, q) => {
   <div class="grid">
     <div class="card"><div class="muted small">Lagerværdi</div><div class="big">${kr(d.total.value)}</div><div class="small muted">ud fra listepris eller købspris</div></div>
     <div class="card"><div class="muted small">På lager</div><div class="big">${gr(d.total.grams)}</div><div class="small muted">${d.total.spools} aktive ruller</div></div>
-    ${d.types.map((t) => L`<div class="card"><div class="muted small">${esc(t.type)}</div><div class="big" style="font-size:1.4rem">${kr(t.value)}</div><div class="small muted">${gr(t.grams)} · ${t.spools} ruller</div></div>`).join("")}
+    ${d.types.map((t) => L`<div class="card"><div class="muted small">${mt(t.type)}</div><div class="big" style="font-size:1.4rem">${kr(t.value)}</div><div class="small muted">${gr(t.grams)} · ${t.spools} ruller</div></div>`).join("")}
   </div>
   ${d.missing_price ? L`<div class="upd small" style="margin-top:1rem">${d.missing_price} ruller har ingen pris og tæller ikke med i lagerværdien. Tilføj et købslink med pris på filamentet, eller en købspris på rullen.</div>` : ""}
   <div class="tabs" style="margin-top:1rem"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>
@@ -1579,7 +1587,7 @@ route("settings", async () => {
     if (!r.count) { $("#pdbRes").innerHTML = L`<p class="issue warn">Ingen dele fundet i den kategori. <a href="#/log?area=partdb">📋 Se log</a> – den viser, hvad Part-DB sendte, og hvorfor dele blev sorteret fra.</p>`; return; }
     const other = r.items.filter((it) => !it.filament_like).length;
     $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres. <a href="#/log?area=partdb">📋 Log</a></p>${other ? L`<label class="row small"><input type="checkbox" id="pdbOnly" checked> Vis kun det, der ligner filament (${other} andre skjult)</label>` : ""}<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
-      ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" ${it.filament_like ? "" : "hidden"}><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${esc(it.type)}</td>
+      ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" ${it.filament_like ? "" : "hidden"}><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${mt(it.type)}</td>
         <td class="small">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">intet</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
       <label class="row small" style="margin-top:.5rem"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
       <label class="row small"><input type="checkbox" id="pdbSp" checked> Opret ruller ud fra lots</label>
@@ -1611,7 +1619,7 @@ route("labels", async () => {
     app.innerHTML = L`<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
     <div class="card">${q.items.length ? L`<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
-      <div class="list qgrid">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
+      <div class="list qgrid">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${mt(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
         <img class="lprev sm" loading="lazy" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${x.id}.pdf?tape=${tape}`)}"></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
       <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
