@@ -224,3 +224,5 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .ib .ic{width:1em;height:1em}
 nav a .ic{width:1.1em;height:1.1em;vertical-align:-.2em}
 .issue .ic{vertical-align:-.2em}
+
+.tabbar{display:flex;flex-wrap:wrap;gap:.2rem 1.4rem;align-items:center;margin:1rem 0 .6rem}.tabbar .tabs{margin:0}

@@ -1503,40 +1503,40 @@ route("stock", async (_, q) => {
   const view = q.view || "spools", sort = q.sort || "room";
   const rooms = [...new Set(d.spools.map((x) => x.room || ""))];
   const link = (o) => "#/stock?" + new URLSearchParams({ view, sort, ...(q.room != null ? { room: q.room } : {}), ...o }).toString();
-  let body;
+  let body, bar;
   if (view === "spools") {
     let sp = d.spools.filter((x) => q.room == null || q.room === "*" || (x.room || "") === q.room);
     if (sort === "value") sp.sort((a, b) => (b.value || 0) - (a.value || 0));
     else if (sort === "grams") sp.sort((a, b) => a.grams - b.grams);
     else if (sort === "type") sp.sort((a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
     const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value || 0), 0);
-    body = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>
-    <div class="tabs">${[["room", L("Rum/placering")], ["type", L("Materiale")], ["grams", L("Mindst tilbage")], ["value", L("Værdi")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>
-    <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Rulle</th><th>Filament</th><th>Rum · placering</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Værdi</th></tr>
+    bar = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>
+    <div class="tabs">${[["room", L("Rum/placering")], ["type", L("Materiale")], ["grams", L("Mindst tilbage")], ["value", L("Værdi")]].filter(([k]) => k !== "value" || sumV).map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>`;
+    body = L`<div class="card" style="overflow-x:auto"><table><tr><th></th><th>Rulle</th><th>Filament</th><th>Rum · placering</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Værdi</th></tr>
     ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}">${esc(x.code)}</a></td>
       <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a> <span class="pill">${mt(x.type)}</span></td>
       <td class="small">${x.room ? `<b>${esc(x.room)}</b> · ` : ""}${esc(x.location || "–")}</td>
       <td style="text-align:right;white-space:nowrap">${gr(x.grams)}${x.pct != null ? `<div class="bar ${x.pct < 15 ? "low" : ""}" style="min-width:4rem"><i style="width:${Math.min(100, x.pct)}%"></i></div>` : ""}</td>
       <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
-    <tr><th></th><th>${sp.length} ruller</th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${kr(sumV)}</th></tr></table></div>`;
+    <tr><th></th><th>${sp.length} ruller</th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${sumV ? kr(sumV) : "–"}</th></tr></table></div>`;
   } else {
     const items = [...d.items].filter((i) => q.all || i.spools).sort((a, b) => sort === "value" ? b.value - a.value : sort === "grams" ? b.grams - a.grams : (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
-    body = L`<div class="tabs">${[["type", L("Materiale")], ["value", L("Værdi")], ["grams", L("Mængde")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>
-    <div class="card" style="overflow-x:auto"><table><tr><th></th><th>Filament</th><th style="text-align:right">Ruller</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Listepris</th><th style="text-align:right">Pr. kg</th><th style="text-align:right">Værdi</th></tr>
+    bar = L`<div class="tabs">${[["type", L("Materiale")], ["value", L("Værdi")], ["grams", L("Mængde")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>`;
+    body = L`<div class="card" style="overflow-x:auto"><table><tr><th></th><th>Filament</th><th style="text-align:right">Ruller</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Listepris</th><th style="text-align:right">Pr. kg</th><th style="text-align:right">Værdi</th></tr>
     ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a> <span class="pill">${mt(i.type)}</span>${i.low ? ` <span class="pill err">lavt</span>` : ""}</td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
       <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
     <tr><th></th><th>I alt</th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
   }
+  // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
+  const types = d.types.filter((t) => t.spools), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
   app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
-  <div class="grid">
-    <div class="card"><div class="muted small">Lagerværdi</div><div class="big">${kr(d.total.value)}</div><div class="small muted">ud fra listepris eller købspris</div></div>
-    <div class="card"><div class="muted small">På lager</div><div class="big">${gr(d.total.grams)}</div><div class="small muted">${d.total.spools} aktive ruller</div></div>
-    ${d.types.map((t) => L`<div class="card"><div class="muted small">${mt(t.type)}</div><div class="big" style="font-size:1.4rem">${kr(t.value)}</div><div class="small muted">${gr(t.grams)} · ${t.spools} ruller</div></div>`).join("")}
-  </div>
-  ${d.missing_price ? L`<div class="upd small" style="margin-top:1rem">${d.missing_price} ruller har ingen pris og tæller ikke med i lagerværdien. Tilføj et købslink med pris på filamentet, eller en købspris på rullen.</div>` : ""}
-  <div class="tabs" style="margin-top:1rem"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>
+  <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
+    <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
+    <div class="srows">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
+    ${d.missing_price ? L`<div class="small muted" style="margin-top:.45rem">${d.missing_price} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.</div>` : ""}</div>
+  <div class="tabbar"><div class="tabs"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>${bar}</div>
   ${body}`;
 });
 
