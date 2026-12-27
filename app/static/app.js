@@ -118,10 +118,11 @@ function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 36
 function printerCard(p) {
   const pill = !p.linked ? `<span class="pill">ikke forbundet</span>` : !p.ok ? `<span class="pill err">offline</span>`
     : `<span class="pill ${p.state === "PRINTING" ? "acc" : p.state === "ERROR" || p.state === "ATTENTION" ? "err" : p.state === "PAUSED" ? "warn" : "ok"}">${esc(p.state_da || p.state)}</span>`;
-  const t = (a, b) => (a == null ? "–" : Math.round(a) + " °C") + (b ? ` / ${Math.round(b)} °C` : "");
+  // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
+  const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
   return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
     ${p.ok && p.state === "PRINTING" ? `<div class="small" style="margin-top:.4rem">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
-    ${p.ok ? `<div class="small muted" style="margin-top:.3rem">Dyse ${t(p.temp_nozzle, p.target_nozzle)} · Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || "Venter på første svar…")}</div>` : `<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
+    ${p.ok ? `<div class="small muted" style="margin-top:.3rem">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : `Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || "Venter på første svar…")}</div>` : `<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${p.finished ? `<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? "stoppet" : "færdigt"}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
       <div class="row" style="margin-top:.4rem"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div></div>` : ""}
   </div>`;
