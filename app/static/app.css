@@ -133,3 +133,15 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .tstock table td:first-child{width:1.6rem;padding-right:.2rem}.tstock table{width:100%}
 .kc { white-space: nowrap; }
 .kc .logok { height: .72em; width: auto; vertical-align: baseline; margin-right: .06em; overflow: visible; }
+/* INDX tool tiles: compact, two per row */
+.slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; margin-top: .25rem; }
+.slot { display: flex; align-items: center; gap: .3rem; padding: .2rem .4rem; font-size: .8rem; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; min-width: 0; cursor: pointer; }
+.slot .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot.empty { border-style: dashed; background: transparent; }
+.slot:hover { border-color: var(--acc); }
+/* cards in a row keep their own height instead of stretching to the tallest */
+.grid.nostretch { align-items: start; }
+.clearf { background: var(--acc); color: #fff; border: 0; border-radius: 999px; padding: .35rem .8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.clearf:hover { filter: brightness(.92); }
+.grid.nostretch { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.clearf[hidden]{display:none}

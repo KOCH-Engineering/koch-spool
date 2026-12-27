@@ -311,10 +311,11 @@ function mountedBlock(p) {
   const m = p.mounted || [], multi = (p.tools || 1) > 1;
   const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><b>${esc(x.code)}</b></a> ${esc(x.name)} <span class="muted">· ${gr(x.remaining_g)}</span></div><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
   if (multi) {
-    // INDX (4 or 8 tools): one slot per tool, each chosen from the stock – until the printer can read the spools itself
+    // INDX (4 or 8 tools): one small tile per tool, chosen from the stock – until the printer can read the spools itself. Tap a tile to change it.
     const slot = (t) => { const x = m.find((y) => +y.tool === t);
-      return x ? line(x) : L`<div class="item" style="padding:.3rem .4rem"><span class="sw" style="background:transparent;border-style:dashed"></span><div class="grow small"><b>T${t}</b> · <span class="muted">tom</span></div><button class="sm" data-mnt="${p.id}" data-tool="${t}">Vælg</button></div>`; };
-    return L`<div style="margin-top:.5rem"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}):</div><div class="list tools">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
+      return x ? `<button type="button" class="slot" data-mnt="${p.id}" data-tool="${t}" title="${esc(x.code + " " + x.name)}"><b>T${t}</b>${sw(x.color)}<span class="kcode">${esc(x.code)}</span><span class="nm">${esc(x.name)}</span><span class="muted">${gr(x.remaining_g)}</span></button>`
+        : L`<button type="button" class="slot empty" data-mnt="${p.id}" data-tool="${t}"><b>T${t}</b><span class="muted">+ vælg rulle</span></button>`; };
+    return L`<div style="margin-top:.5rem"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
   }
   return `<div style="margin-top:.5rem">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
     ${!m.length || multi ? L`<button class="sm" style="margin-top:.35rem" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
@@ -428,7 +429,7 @@ route("filament", async ([id]) => {
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
     <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type || "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     ${matLine(f.type, f.name)}
-    <div class="grid">
+    <div class="grid nostretch">
       <div class="card"><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
       <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(f.nozzle_min, f.nozzle_max)}</dd><dt>Plade</dt><dd>${range(f.bed_min, f.bed_max)}</dd>
         <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : range(f.chamber_min, f.chamber_max)}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : "–"}</dd></dl></div>
@@ -572,10 +573,11 @@ route("spools", async (_, q) => {
         <select id="fCond"><option value="">Ny og brugt</option>
           ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        <button type="button" class="clearf" id="fClear" hidden>✕ Nulstil filtre</button>
       </div>
       <div class="row colours" style="gap:.3rem;flex-wrap:wrap;margin-top:.5rem"><span class="small muted">Farve:</span>
         ${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip ${F.colour === k ? "on" : ""}" data-col="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}
-        <button type="button" class="chip" id="fClear">Nulstil filtre</button></div>
+</div>
     </details>
     <div class="list" id="fList"></div>`;
   const draw = () => {
@@ -600,6 +602,9 @@ route("spools", async (_, q) => {
     $("#fList").innerHTML = rows.map((x) => spoolItem(x.s)).join("") || L`<div class="card muted">Ingen ruller passer til filtrene.</div>`;
     $("#fCount").textContent = rows.length === list.length ? L`${list.length} ruller` : L`${rows.length} af ${list.length} ruller`;
     $$("[data-col]").forEach((b) => b.classList.toggle("on", b.dataset.col === F.colour));
+    const active = ["q", "type", "brand", "loc", "cond", "colour"].filter((k) => F[k]).length;
+    $("#fClear").hidden = !active;
+    $("#fClear").textContent = active > 1 ? L`✕ Nulstil ${active} filtre` : L("✕ Nulstil filter");
   };
   $("#fQ").oninput = (e) => { F.q = e.target.value; draw(); };
   for (const [id, k] of [["#fType", "type"], ["#fBrand", "brand"], ["#fLoc", "loc"], ["#fCond", "cond"], ["#fSort", "sort"]]) $(id).onchange = (e) => { F[k] = e.target.value; draw(); };
@@ -613,7 +618,7 @@ route("spool", async ([id]) => {
   const f = s.filament;
   app.innerHTML = L`<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
   <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${esc(f.type)}</a></div>
-  <div class="grid">
+  <div class="grid nostretch">
     <div class="card"><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div>
       <div class="row" style="margin-top:.6rem"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret</button></div></div>
     <div class="card"><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>

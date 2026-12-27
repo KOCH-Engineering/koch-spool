@@ -849,4 +849,9 @@ window.I18N_EN = {
   "~Kunne ikke hente lageret: {}": "Could not fetch the stock: {}",
   "~Kunne ikke nå {}: {}": "Could not reach {}: {}",
   "Skriv det på rullen med tusch – eller print labelen ·": "Write it on the spool with a marker – or print the label ·",
+  "+ vælg rulle": "+ choose spool",
+  "Ruller i værktøjerne ({} af {}) – tryk for at skifte:": "Spools in the tools ({} of {}) – tap to change:",
+  "✕ Nulstil filtre": "✕ Clear filters",
+  "✕ Nulstil {} filtre": "✕ Clear {} filters",
+  "✕ Nulstil filter": "✕ Clear filter",
 };
