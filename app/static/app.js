@@ -1742,7 +1742,7 @@ async function tapeFromPrinter(sel, after) {
     [...sel.parentElement.childNodes].forEach((n) => { if (/^\s*mm\s*$/.test(n.textContent || "") && n !== sel) { if (n.nodeType === 3) n.textContent = ""; else n.hidden = true; } });
     let chip = sel.parentElement.querySelector(".tapechip");
     if (!chip) { chip = Object.assign(document.createElement("span"), { className: "tapechip" }); sel.after(chip); }
-    chip.textContent = L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
+    chip.textContent = "🏷️ " + L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
     lsSet("tape", String(w)); after && after();
   }
   else if (b.configured) note.textContent = b.error ? L("Brother svarer ikke") : b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
