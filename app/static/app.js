@@ -562,9 +562,10 @@ route("scan", async () => {
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div></div>
-    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen">🔤 Læs K-nummer</button>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><button id="sOcr" style="display:none" title="Læs et håndskrevet K-nummer inden for rammen – én gang">Læs én gang</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
+  <div id="kStat" class="card small" style="display:none;margin-top:.5rem;padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
   <p class="small muted" style="margin-top:1rem"><a href="#/ocr">✍️ Øveark til håndskrevne K-numre</a> – lær appen din håndskrift på én gang.</p>
   <p class="small muted" style="margin-top:.4rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
@@ -613,7 +614,13 @@ route("scan", async () => {
       const s = r.spool;
       res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || "ingen placering")} · ${gr(s.remaining_g)}</div></div>
         <div class="row"><button class="pri" id="mv">Flyt hertil</button><a class="btn" href="#/spool/${s.id}">Åbn</a></div></div></div>`;
-      $("#mv").onclick = async () => { await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), "Flyttet"); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = ""; };
+      const seen = kSeen && kSeen.code === s.code ? kSeen : null;   // found by the K-scanner: say what it read, and let it be corrected
+      if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", `<div class="small muted" style="margin-top:.4rem">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
+      $("#mv").onclick = async () => {
+        await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), "Flyttet"); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = "";
+        if (seen && window.KochOCR) KochOCR.learn({ ...seen.r, tess: seen.raw }, seen.raw);   // moving it confirms the reading
+      };
+      if (seen) $("#kWrong").onclick = (e) => { e.preventDefault(); kFix(seen); };
     } else if (r.kind === "filament") {
       const f = r.filament;
       res.innerHTML = `<div class="card"><div class="row sp"><div>${sw(f.color)} <b>${esc(f.brand)} ${esc(f.name)}</b><div class="small muted">${esc(f.type)} · du har ${f.spools_active} ruller</div></div><button class="pri" id="ad">+ Ny rulle hertil</button></div></div>`;
@@ -663,16 +670,61 @@ route("scan", async () => {
       await loadZXing();
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
-      $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = "";
-      await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result) handle(result.getText()); });
-    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; }
+      $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
+      await scanner.decodeFromConstraints({ video: { facingMode: "environment" } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
+    } catch (e) { toast("Kameraet kunne ikke startes: " + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
+  // K-scanner: keeps reading the frame for a hand-written K-number only (QR/barcodes are ignored meanwhile).
+  // A number counts when it is read the same twice in a row and the spool exists.
+  let kOn = false, kSeen = null, kPrev = "", kPause = 0;
+  const kStatus = (t) => { const e = $("#kStat"); if (e) e.innerHTML = t; };
+  async function kLoop() {
+    while (kOn && $("#sVid")) {
+      if (scanBusy || Date.now() < kPause) { await new Promise((ok) => setTimeout(ok, 300)); continue; }
+      try {
+        const r = await KochOCR.read($("#sVid"));
+        const m = r.text.match(/K?(\d{1,4})/);
+        const raw = m ? (r.text.includes("K") ? "K" : "") + m[1] : "";
+        const code = m ? "K" + String(parseInt(m[1], 10)).padStart(3, "0") : "";
+        kStatus(raw ? `🔤 Ser: <b>${esc(raw)}</b>${code === kPrev ? " – tjekker…" : ""}` : "🔤 Leder efter et K-nummer i rammen…");
+        if (code && code === kPrev) {
+          let hit = null; try { hit = await api(`/api/lookup?code=${encodeURIComponent(code)}`); } catch {}
+          if (hit && hit.kind === "spool") {
+            kSeen = { code, raw: raw || code, r }; kPrev = ""; kPause = Date.now() + 3500;
+            kStatus(`🔤 Fundet: <b>${esc(code)}</b>`);
+            lastCode = ""; await handle(code);
+          } else kStatus(`🔤 Ser <b>${esc(raw)}</b> – men der er ingen rulle ${esc(code)}`);
+        }
+        kPrev = code;
+      } catch (e) { kStatus("🔤 " + esc(e.message || e)); await new Promise((ok) => setTimeout(ok, 1000)); }
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+  }
+  const kSet = async (on) => {
+    kOn = on; $("#sK").classList.toggle("pri", on); $("#sK").textContent = on ? "🔤 K-scanner til" : "🔤 K-scanner";
+    $("#kStat").style.display = on ? "" : "none"; kStatus("🔤 Henter læseren… (første gang ca. 6 MB)");
+    if (on) { try { await loadOCR(); kLoop(); } catch (e) { kStatus("Kunne ikke hente læseren: " + esc(e.message || e)); } }
+  };
+  $("#sK").onclick = () => kSet(!kOn);
+  // wrong number read: type the right one, learn it, and look that spool up instead
+  function kFix(seen) {
+    const res = $("#sRes");
+    res.innerHTML = `<div class="card"><div class="small muted">Læst som <b>${esc(seen.raw)}</b>. Hvad står der?</div><form id="kF" class="row" style="margin-top:.4rem"><input id="kV" placeholder="fx K012" style="flex:1;text-transform:uppercase"><button class="pri">Ret</button></form></div>`;
+    $("#kV").focus();
+    $("#kF").onsubmit = async (e) => {
+      e.preventDefault();
+      const d = ($("#kV").value.match(/\d+/) || [""])[0]; if (!d) return;
+      const written = (seen.raw.startsWith("K") ? "K" : "") + String(parseInt(d, 10)).padStart(Math.max(seen.raw.replace("K", "").length, String(parseInt(d, 10)).length), "0");
+      await KochOCR.learn({ ...seen.r, tess: seen.raw }, written);
+      kSeen = null; kPause = Date.now() + 2500; lastCode = ""; handle("K" + d);
+    };
+  }
   // hand-written K-number: OCR + examples of the handwriting that grow every time a reading is confirmed or corrected
   $("#sOcr").onclick = async () => {
     const res = $("#sRes");
     res.innerHTML = `<div class="card muted">🔤 Læser K-nummeret… (første gang hentes læseren, ca. 6 MB)</div>`;
     try {
-      if (!window.KochOCR) await new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "/static/ocr.js?v=" + (VERSION.short || ""); sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+      await loadOCR();
       const r = await KochOCR.read($("#sVid"));
       const digits = (r.text.match(/\d+/) || [""])[0];
       const code = digits ? "K" + digits.padStart(3, "0") : "";
@@ -703,7 +755,7 @@ route("scan", async () => {
       $("#oFix").onsubmit = (e) => { e.preventDefault(); go($("#oVal").value); };
     } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">Kunne ikke læse: ${esc(e.message || e)}</div></div>`; }
   };
-  $("#sStop").onclick = () => { stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; };
+  $("#sStop").onclick = () => { stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; $("#kStat").style.display = "none"; };
 });
 
 
