@@ -2400,8 +2400,11 @@ def partdb_import(body: dict = Body(...)):
                     else:
                         n, rem = max(0, int(round(amt))), f.get("nominal_g") or 1000
                     for _ in range(n):
-                        sid = c.execute("""INSERT INTO spools(filament_id,location_id,remaining_g,status,notes,created,updated)
-                            VALUES(?,?,?,?,?,?,?)""", (fid, loc_id, rem, "active", "Importeret fra Part-DB", now(), now())).lastrowid
+                        nid = next_spool_id(c)
+                        _set_meta(c, "spool_hw", str(nid))
+                        sid = c.execute("""INSERT INTO spools(id,filament_id,location_id,remaining_g,status,notes,created,updated,label_q)
+                            VALUES(?,?,?,?,?,?,?,?,?)""", (nid, fid, loc_id, rem, "active", "Importeret fra Part-DB", now(), now(),
+                                                         1 if (_meta(c, "label_auto") or "1") == "1" else 0)).lastrowid
                         _log(c, sid, "create", None, rem, "Importeret fra Part-DB")
         made.append(fid)
     return {"ids": made}
