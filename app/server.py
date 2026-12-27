@@ -736,6 +736,9 @@ def spool_update(sid: int, body: dict = Body(...)):
             raise HTTPException(404, "Rullen findes ikke")
         if "location_id" in body and (body["location_id"] or None) != s["location_id"]:
             _log(c, sid, "move", None, s["remaining_g"], f"Flyttet til {loc_label(c, body['location_id']) or '(ingen placering)'}")
+        if body.get("filament_id") and int(body["filament_id"]) != s["filament_id"]:
+            old = one(c, "SELECT brand, name FROM filaments WHERE id=?", s["filament_id"])
+            _log(c, sid, "adjust", None, s["remaining_g"], f"Filament skiftet (før: {old['brand']} {old['name']})" if old else "Filament skiftet")
         if "dried_at" in body and body["dried_at"] and body["dried_at"] != s["dried_at"]:
             _log(c, sid, "dry", None, s["remaining_g"], "Tørret")
         upd = {}

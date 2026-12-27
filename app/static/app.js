@@ -286,7 +286,7 @@ route("spool", async ([id]) => {
     <div class="card"><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: "Aktiv", empty: "Tom", archived: "Arkiveret" }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? " (rulle)" : " (filament)"}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString("da-DK") : "–"}</dd></dl>
-      <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
+      <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
     <div class="card"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Åbnes som PDF – print med Brother-driveren.</p>
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" target="_blank" href="/label/spool/${s.id}.pdf?tape=24">🏷️ Label</a></div></div>
@@ -322,6 +322,25 @@ route("spool", async ([id]) => {
     b.location_id = b.location_id ? +b.location_id : null;
     await run(() => put(`/api/spools/${s.id}`, b), "Gemt"); render();
   });
+  $("#swapF").onclick = () => {
+    dialog(`<h2>Skift filament på ${esc(s.code)}</h2><p class="small muted">Nu: ${esc(f.brand)} ${esc(f.name)}. Vægt, placering og historik bliver på rullen.</p>
+      <div class="row"><input id="swQ" placeholder="fx prusament pc blend light grey" style="flex:1"><button type="button" id="swGo">Søg</button></div>
+      <div id="swHits" class="list" style="margin-top:.5rem"></div>`, null);
+    const find = async () => {
+      const q = await api(`/api/catalog?q=${encodeURIComponent($("#swQ").value)}&limit=8`);
+      $("#swHits").innerHTML = q.items.map((m, i) => `<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || `<div class="muted small">Intet fundet – prøv færre ord.</div>`;
+      $$("[data-w]").forEach((b) => (b.onclick = async () => {
+        const m = q.items[+b.dataset.w];
+        const nf = await run(() => post("/api/filaments", { catalog_slug: m.slug, from_catalog: true, package: 0 }));
+        if (!nf) return;
+        await run(() => put(`/api/spools/${s.id}`, { filament_id: nf.id }), `Skiftet til ${m.brand} ${m.name}`);
+        $("#dlg").close(); render();
+      }));
+    };
+    $("#swGo").onclick = find;
+    $("#swQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); find(); } };
+    $("#swQ").focus();
+  };
   $("#delS").onclick = async () => { if (await confirmDlg(`Slet ${esc(s.code)} og dens historik? Brug hellere "Arkiveret", hvis rullen bare er brugt op.`)) { await run(() => del(`/api/spools/${s.id}`), "Slettet"); go(`#/filament/${f.id}`); } };
 });
 
