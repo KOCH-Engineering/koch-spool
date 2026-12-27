@@ -159,6 +159,13 @@ def now():
     return time.time()
 
 
+def next_spool_id(c):
+    """The next spool number. Never reuses a number, even if the newest spool was deleted – it may already be
+    written on a spool by hand."""
+    top = c.execute("SELECT COALESCE(MAX(id),0) FROM spools").fetchone()[0]
+    return max(top, int(_meta(c, "spool_hw") or 0)) + 1
+
+
 def spool_code(i):
     """Short spool id that is easy to write on a spool by hand: K001, K002 … (older labels say S-0001 – both are understood)."""
     return f"K{int(i):03d}"
@@ -258,6 +265,85 @@ def _changes_since(sha):
             return out
         out.append({"sha": c[:7], "msg": msg})
     return []   # running version is older than the feed reaches – don't guess
+
+
+# ------------------------------------------------------------------ the machine the app runs on (Raspberry Pi 5)
+_started = time.time()
+
+
+def _read(path):
+    try:
+        with open(path) as fh:
+            return fh.read().strip().strip("\x00")
+    except OSError:
+        return None
+
+
+def system_status():
+    """Health of the host as seen from the container: model, CPU temperature, fan, load, memory, disk, uptime,
+    and the Pi's under-voltage alarm. /proc and /sys show the host's values, so no extra rights are needed."""
+    import glob, shutil
+    out = {"model": _read("/sys/firmware/devicetree/base/model") or _read("/proc/device-tree/model") or ""}
+    temps = []
+    for z in glob.glob("/sys/class/thermal/thermal_zone*"):
+        t, kind = _read(z + "/temp"), (_read(z + "/type") or "")
+        if t and t.lstrip("-").isdigit():
+            temps.append((0 if "cpu" in kind.lower() else 1, int(t) / 1000))
+    out["temp_c"] = round(sorted(temps)[0][1], 1) if temps else None
+    for h in glob.glob("/sys/class/hwmon/hwmon*"):
+        name = _read(h + "/name") or ""
+        if _read(h + "/fan1_input") and out.get("fan_rpm") is None:
+            try:
+                out["fan_rpm"] = int(_read(h + "/fan1_input"))
+            except ValueError:
+                pass
+        if name == "rpi_volt":
+            out["undervoltage"] = _read(h + "/in0_lcrit_alarm") == "1"
+    try:
+        l1, l5, l15 = os.getloadavg()
+        n = os.cpu_count() or 1
+        out.update(load=[round(l1, 2), round(l5, 2), round(l15, 2)], cpus=n, cpu_pct=min(100, round(l1 / n * 100)))
+    except OSError:
+        pass
+    mem = {}
+    for line in (_read("/proc/meminfo") or "").splitlines():
+        k, _, v = line.partition(":")
+        if v.strip().split()[:1] and v.strip().split()[0].isdigit():
+            mem[k] = int(v.split()[0]) * 1024
+    if mem.get("MemTotal"):
+        out["mem_total"], out["mem_used"] = mem["MemTotal"], mem["MemTotal"] - mem.get("MemAvailable", mem.get("MemFree", 0))
+    try:
+        du = shutil.disk_usage(DATA)
+        out["disk_total"], out["disk_used"] = du.total, du.used
+    except OSError:
+        pass
+    up = _read("/proc/uptime")
+    out["uptime_s"] = int(float(up.split()[0])) if up else None
+    out["app_uptime_s"] = int(time.time() - _started)
+    warn = []
+    if out["temp_c"] is not None and out["temp_c"] >= 80:
+        warn.append("CPU'en er meget varm – den skruer ned for farten")
+    elif out["temp_c"] is not None and out["temp_c"] >= 70:
+        warn.append("CPU'en er varm")
+    if out.get("undervoltage"):
+        warn.append("For lav spænding – tjek strømforsyningen / PoE")
+    if out.get("disk_total") and out["disk_used"] / out["disk_total"] > 0.9:
+        warn.append("Disken er næsten fuld")
+    if out.get("mem_total") and out["mem_used"] / out["mem_total"] > 0.9:
+        warn.append("Hukommelsen er næsten brugt op")
+    out["warnings"] = warn
+    return out
+
+
+@app.get("/api/next-code")
+def next_code():
+    with tx() as c:
+        return {"code": spool_code(next_spool_id(c))}
+
+
+@app.get("/api/system")
+def system_api():
+    return system_status()
 
 
 @app.get("/api/version")
@@ -841,8 +927,10 @@ def spool_add(body: dict = Body(...)):
             uid = (body.get("nfc_uid") or "").strip().upper() or None if n == 1 else None
             if uid and one(c, "SELECT id FROM spools WHERE nfc_uid=?", uid):
                 raise HTTPException(409, "Det NFC-tag er allerede koblet til en anden rulle")
-            cur = c.execute("""INSERT INTO spools(filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,created,updated)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?)""", (fid, body.get("location_id") or None, uid, rem,
+            nid = next_spool_id(c)
+            _set_meta(c, "spool_hw", str(nid))
+            cur = c.execute("""INSERT INTO spools(id,filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,created,updated)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", (nid, fid, body.get("location_id") or None, uid, rem,
                 clean_field("density", body.get("empty_g")), "active", body.get("opened_at") or None,
                 clean_field("density", body.get("price")), body.get("notes", ""), now(), now()))
             ids.append(cur.lastrowid)

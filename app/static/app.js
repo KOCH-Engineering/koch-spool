@@ -118,6 +118,21 @@ function issues(list) { return (list || []).map((i) => `<div class="issue ${i.le
 
 // ------------------------------------------------------------------ overview
 function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? `${h} t ${m} min` : `${m} min`; }
+const GB = (b) => (b / 1073741824).toLocaleString("da-DK", { maximumFractionDigits: 1 }) + " GB";
+const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60); return d ? `${d} d ${h} t` : h ? `${h} t ${m} min` : `${m} min`; };
+function serverCard(x) {
+  if (!x) return "";
+  const pct = (u, t) => (t ? Math.round((u / t) * 100) : null);
+  const hot = x.temp_c != null && x.temp_c >= 70;
+  return `<div class="card"><div class="row sp"><b>Server</b><span class="pill ${x.warnings.length ? "err" : "ok"}">${x.warnings.length ? "Se her" : "OK"}</span></div>
+    <div class="small muted" style="margin:.15rem 0 .5rem">${esc((x.model || "Server").replace(/ Rev [\d.]+$/, ""))}</div>
+    <dl class="kv"><dt>CPU-temp.</dt><dd ${hot ? 'style="color:var(--err);font-weight:600"' : ""}>${x.temp_c != null ? x.temp_c.toLocaleString("da-DK") + " °C" : "–"}${x.fan_rpm != null ? ` · blæser ${x.fan_rpm} o/min` : ""}</dd>
+      <dt>CPU</dt><dd>${x.cpu_pct != null ? x.cpu_pct + " %" : "–"}${x.load ? ` <span class="muted">(belastning ${x.load[0].toLocaleString("da-DK")})</span>` : ""}</dd>
+      <dt>RAM</dt><dd>${x.mem_total ? `${GB(x.mem_used)} af ${GB(x.mem_total)} (${pct(x.mem_used, x.mem_total)} %)` : "–"}</dd>
+      <dt>Disk</dt><dd>${x.disk_total ? `${GB(x.disk_used)} af ${GB(x.disk_total)} (${pct(x.disk_used, x.disk_total)} %)` : "–"}</dd>
+      <dt>Oppe</dt><dd>${upTxt(x.uptime_s)} <span class="muted">· appen ${upTxt(x.app_uptime_s)}</span></dd></dl>
+    ${x.warnings.map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(w)}</div>`).join("")}</div>`;
+}
 function printerCard(p) {
   const pill = !p.linked ? `<span class="pill">ikke forbundet</span>` : !p.ok ? `<span class="pill err">offline</span>`
     : `<span class="pill ${p.state === "PRINTING" ? "acc" : p.state === "ERROR" || p.state === "ATTENTION" ? "err" : p.state === "PAUSED" ? "warn" : "ok"}">${esc(p.state_da || p.state)}</span>`;
@@ -132,12 +147,14 @@ function printerCard(p) {
 }
 let statusTimer = null;
 route("overview", async () => {
-  const [o, ps] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => [])]);
+  const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = `${VERSION.update ? `<div class="upd">Ny version (${esc(VERSION.latest)}) er bygget. Portainer henter den selv inden for 5 minutter, eller tryk <b>Pull and redeploy</b> på stakken.</div>` : ""}
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div><h2>Lager</h2>` : ""}
+  ${ps.length ? `<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
+  ${sys ? `<h2>Server</h2><div class="grid wide"><div id="scard">${serverCard(sys)}</div></div>` : ""}<h2>Lager</h2>
   <div class="grid">
     <a class="card" href="#/stock" style="color:inherit;text-decoration:none"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div><div class="small" style="margin-top:.3rem;color:var(--acc2)">Lagerstatus og værdi →</div></a>
+    ${nx.code ? `<div class="card"><div class="muted small">Næste rulle får nummer</div><div class="big" style="letter-spacing:.05em">${esc(nx.code)}</div><div class="muted small">Skriv det på rullen, før du lægger den ind</div></div>` : ""}
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
       <div class="muted small">${esc(t.type || "Ukendt type")}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools} rulle${t.spools === 1 ? "" : "r"} · ${t.filaments} filament${t.filaments === 1 ? "" : "er"}</div></a>`).join("")}
   </div>
@@ -145,7 +162,7 @@ route("overview", async () => {
   ${o.nearly_empty.length ? `<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
   <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table>${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : `<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
   const hook = () => $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
-  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { el.innerHTML = (await api("/api/printers/status")).map(printerCard).join(""); hook(); } catch {} };
+  const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const [p2, s2] = await Promise.all([api("/api/printers/status"), api("/api/system").catch(() => null)]); el.innerHTML = p2.map(printerCard).join(""); if ($("#scard") && s2) $("#scard").innerHTML = serverCard(s2); hook(); } catch {} };
   hook();
   clearInterval(statusTimer);
   if (ps.some((p) => p.linked)) statusTimer = setInterval(() => (location.hash.replace(/^#\/?/, "") === "" ? refresh() : clearInterval(statusTimer)), 10000);
@@ -260,8 +277,9 @@ function editLink(fid, l) {
   });
 }
 
-function addSpools(f) {
-  dialog(`<h2>Tilføj rulle(r)</h2><p class="muted small">${esc(f.brand)} ${esc(f.name)}</p><div class="form">
+async function addSpools(f) {
+  const nx = await api("/api/next-code").catch(() => ({}));
+  dialog(`<h2>Tilføj rulle(r)</h2><p class="muted small">${esc(f.brand)} ${esc(f.name)}${nx.code ? ` · næste nummer: <b>${esc(nx.code)}</b>` : ""}</p><div class="form">
     <label class="f">Antal<input name="count" type="number" min="1" max="50" value="1"></label>
     <label class="f">Filament pr. rulle (g)<input name="remaining_g" inputmode="decimal" value="${esc(f.nominal_g ?? 1000)}"></label>
     <label class="f">Placering<select name="location_id">${locOptions()}</select></label>
@@ -539,7 +557,8 @@ route("scan", async () => {
   let room = lsGet("scanRoom"), loc = lsGet("scanLoc");
   app.innerHTML = `<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-    <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div></div>
+    <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
+    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div></div>
@@ -548,6 +567,8 @@ route("scan", async () => {
   </div>
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
   <p class="small muted" style="margin-top:1rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
+  const showNext = async () => { try { $("#sNext").textContent = (await api("/api/next-code")).code; } catch {} };
+  showNext();
   const fillLocs = () => {
     const rid = $("#sRoom").value;
     const opts = ls.filter((l) => !rid || String(l.room_id) === rid);
@@ -583,7 +604,7 @@ route("scan", async () => {
     try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
     const add = async (b, label) => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
-      labelBadge();
+      labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? " (fandtes – flyttet)" : ""}`);
       res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : `<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? ", eller print labelen fra 🏷️ Labels" : " – Prusament-QR'en virker også"}.</div>`} Scan næste rulle.</div>`;
     };
