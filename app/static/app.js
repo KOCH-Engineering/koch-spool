@@ -116,6 +116,81 @@ function spoolItem(s) {
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
+// ------------------------------------------------------------------ print results: learn from your own prints
+const ISSUE_NAMES = { stringing: L("Tråde (stringing)"), warping: L("Slår sig / løfter sig"), adhesion: L("Dårlig hæftning til pladen"), layer_shift: L("Lagforskydning"),
+  under_extrusion: L("For lidt materiale"), over_extrusion: L("For meget materiale"), rough_surface: L("Ru overflade"), supports: L("Støtte svær at fjerne"),
+  blobs: L("Klatter / bumser"), weak_layers: L("Svage lag (knækker)"), failed: L("Fejlede helt") };
+function settingsLine(st) {
+  st = st || {};
+  return [st.nozzle_temp != null && L`Dyse ${st.nozzle_temp} °C`, st.bed_temp != null && L`Plade ${st.bed_temp} °C`, st.layer_height != null && L`Lag ${st.layer_height} mm`,
+    st.nozzle_d != null && L`${st.nozzle_d} mm dyse`, st.infill_pct != null && L`Fyld ${st.infill_pct} %`, st.supports && L("med støtte"), st.brim_mm ? L`brim ${st.brim_mm} mm` : ""]
+    .filter(Boolean).join(" · ") || L("Ingen indstillinger i filen");
+}
+function runCard(r) {
+  const fil = (r.spools || []).map((x) => `${x.tool > 1 || (r.spools || []).length > 1 ? "T" + x.tool + " " : ""}<a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a>`).join(", ");
+  return L`<div class="card run ${r.rating === 1 ? "good" : r.rating === -1 ? "bad" : ""}"><div class="row sp" style="align-items:flex-start">
+    <div class="grow"><b>${esc(r.file || "Print")}</b> <span class="muted small">${esc(r.printer || "")} · ${dt(r.ts)}${r.state === "stopped" ? L` · stoppet ved ${Math.round(r.progress || 0)} %` : ""}</span>
+      <div class="small">${fil || L`<span class="muted">Ingen rulle var sat i printeren</span>`}</div>
+      <div class="small muted">${settingsLine(r.settings)}</div>
+      ${(r.issues || []).length ? `<div class="small" style="margin-top:.2rem">${r.issues.map((i) => `<span class="pill warn">${esc(ISSUE_NAMES[i] || i)}</span>`).join(" ")}</div>` : ""}
+      ${r.note ? `<div class="small" style="margin-top:.2rem">${esc(r.note)}</div>` : ""}</div>
+    ${r.photo_src ? `<a href="${esc(r.photo_src)}" target="_blank"><img class="thumb" src="${esc(r.photo_src)}" alt=""></a>` : ""}
+    <div class="row" style="flex:none">${r.rating ? `<span style="font-size:1.4rem">${r.rating > 0 ? "👍" : "👎"}</span>` : L`<button class="sm" data-rq="${r.id}" data-v="1">👍</button><button class="sm" data-rq="${r.id}" data-v="-1">👎</button>`}
+      <button class="sm" data-redit="${r.id}">Ret</button></div></div></div>`;
+}
+function hookRuns(list, done) {
+  $$("[data-rq]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rq, +b.dataset.v, done)));
+  $$("[data-redit]").forEach((b) => (b.onclick = () => rateDialog(list.find((r) => r.id === +b.dataset.redit), done)));
+}
+async function quickRate(id, v, done) {
+  const r = await run(() => put(`/api/runs/${id}`, { rating: v }), v > 0 ? L("Tak – gemt som godt print") : null);
+  if (v < 0) rateDialog(r, done); else if (done) done();
+}
+function rateDialog(r, done) {
+  const st = r.settings || {};
+  const num = (k, label) => `<label class="f">${label}<input name="${k}" inputmode="decimal" value="${st[k] ?? ""}"></label>`;
+  dialog(L`<h2>Hvordan blev printet?</h2><p class="small muted">${esc(r.file || "")}</p>
+    <div class="row"><label class="row small"><input type="radio" name="rating" value="1" ${r.rating === 1 ? "checked" : ""}> 👍 Godt</label>
+      <label class="row small"><input type="radio" name="rating" value="-1" ${r.rating === -1 ? "checked" : ""}> 👎 Dårligt</label>
+      <label class="row small"><input type="radio" name="rating" value="0" ${!r.rating ? "checked" : ""}> Ikke bedømt</label></div>
+    <h3>Hvad gik galt?</h3><div class="row" style="flex-wrap:wrap;gap:.3rem">${Object.entries(ISSUE_NAMES).map(([k, n]) => `<label class="chip"><input type="checkbox" name="iss" value="${k}" ${(r.issues || []).includes(k) ? "checked" : ""}> ${esc(n)}</label>`).join("")}</div>
+    <h3>Indstillinger</h3><p class="small muted">Læst fra print-filen. Ret dem, hvis du ændrede noget på printeren undervejs.</p>
+    <div class="form">${num("nozzle_temp", L("Dyse °C"))}${num("bed_temp", L("Plade °C"))}${num("layer_height", L("Lagtykkelse (mm)"))}${num("nozzle_d", L("Dyse (mm)"))}${num("infill_pct", L("Fyld (%)"))}${num("speed_pct", L("Hastighed (%)"))}${num("fan_pct", L("Køling (%)"))}</div>
+    <label class="f full">Note<input name="note" value="${esc(r.note || "")}" placeholder="fx tørret 4 t før print"></label>
+    <label class="f full">Foto af printet<input name="photo" type="file" accept="image/*" capture="environment"></label>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button><button type="button" class="del" id="rDel">Slet</button></div>`,
+  async (f) => {
+    const b = { rating: +([...f.querySelectorAll("[name=rating]")].find((x) => x.checked) || {}).value || 0, issues: $$("[name=iss]", f).filter((x) => x.checked).map((x) => x.value), note: f.note.value,
+      settings: Object.fromEntries(["nozzle_temp", "bed_temp", "layer_height", "nozzle_d", "infill_pct", "speed_pct", "fan_pct"].map((k) => [k, f[k].value])) };
+    await run(() => put(`/api/runs/${r.id}`, b), L("Gemt"));
+    if (f.photo.files[0]) { const fd = new FormData(); fd.append("file", f.photo.files[0]); await run(() => api(`/api/runs/${r.id}/photo`, { method: "POST", body: fd })); }
+    if (done) done();
+  });
+  $("#rDel").onclick = async () => { if (await confirmDlg(L("Slet dette print-resultat? Forbruget på rullerne ændres ikke."))) { await run(() => del(`/api/runs/${r.id}`), L("Slettet")); $("#dlg").close(); if (done) done(); } };
+}
+async function filamentRuns(fid) {
+  const el = $("#fRuns");
+  if (!el) return;
+  const [sum, list] = await Promise.all([api(`/api/runs/summary?filament_id=${fid}`), api(`/api/runs?filament_id=${fid}&limit=5`)]);
+  if (!list.length) { el.innerHTML = ""; return; }
+  el.innerHTML = L`<h2>Dine print med dette filament</h2>
+    ${sum.map((g) => L`<div class="card upd" style="margin-bottom:.5rem"><b>${esc(g.printer || L("Ukendt printer"))}${g.nozzle_d ? ` · ${g.nozzle_d} mm` : ""}</b>
+      <span class="muted small">${g.good} gode · ${g.bad} dårlige · ${g.runs} i alt</span>
+      ${g.good ? L`<div>Det virkede: ${settingsLine(g.worked)}${g.range.nozzle_temp && g.range.nozzle_temp[0] !== g.range.nozzle_temp[1] ? L` <span class="muted small">(dyse ${g.range.nozzle_temp[0]}–${g.range.nozzle_temp[1]} °C)</span>` : ""}</div>`
+        : L`<div class="muted small">Ingen print bedømt som gode endnu.</div>`}
+      ${Object.keys(g.issues).length ? L`<div class="small">Problemer: ${Object.entries(g.issues).map(([k, n]) => `${esc(ISSUE_NAMES[k] || k)} ×${n}`).join(", ")}</div>` : ""}</div>`).join("")}
+    ${list.map(runCard).join("")}<p class="small"><a href="#/runs?filament=${fid}">Alle print med dette filament →</a></p>`;
+  hookRuns(list, () => filamentRuns(fid));
+}
+route("runs", async (_, q) => {
+  const list = await api(`/api/runs?limit=200${q.filament ? "&filament_id=" + q.filament : ""}`);
+  const open = list.filter((r) => !r.rating).length;
+  app.innerHTML = L`<p class="small"><a href="#/jobs">← Print</a></p><div class="row sp"><h1>Print-resultater</h1><span class="muted small">${open ? L`${open} venter på bedømmelse` : ""}</span></div>
+    <p class="small muted">Hvert print gemmes med indstillingerne fra print-filen og rullen, der sad i. Giv det 👍 eller 👎 – så viser filamentets side, hvad der virkede.</p>
+    ${list.map(runCard).join("") || L`<div class="card muted">Ingen print endnu. Når en printer med PrusaLink er færdig med et print, kommer det her af sig selv.</div>`}`;
+  hookRuns(list, render);
+});
+
 // ------------------------------------------------------------------ overview
 function fmtDur(sec) { if (sec == null) return ""; const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h ? L`${h} t ${m} min` : `${m} min`; }
 const GB = (b) => (b / 1073741824).toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + " GB";
@@ -155,6 +230,12 @@ function serverCard(x) {
 function mountedBlock(p) {
   const m = p.mounted || [], multi = (p.tools || 1) > 1;
   const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><b>${esc(x.code)}</b></a> ${esc(x.name)} <span class="muted">· ${gr(x.remaining_g)}</span></div><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
+  if (multi) {
+    // INDX (4 or 8 tools): one slot per tool, each chosen from the stock – until the printer can read the spools itself
+    const slot = (t) => { const x = m.find((y) => +y.tool === t);
+      return x ? line(x) : L`<div class="item" style="padding:.3rem .4rem"><span class="sw" style="background:transparent;border-style:dashed"></span><div class="grow small"><b>T${t}</b> · <span class="muted">tom</span></div><button class="sm" data-mnt="${p.id}" data-tool="${t}">Vælg</button></div>`; };
+    return L`<div style="margin-top:.5rem"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}):</div><div class="list tools">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
+  }
   return `<div style="margin-top:.5rem">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
     ${!m.length || multi ? L`<button class="sm" style="margin-top:.35rem" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
 }
@@ -185,6 +266,8 @@ function printerCard(p) {
     ${p.ok ? L`<div class="small muted" style="margin-top:.3rem">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}
     ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
+      ${p.finished.run_id ? (p.finished.rated ? L`<div style="margin-top:.3rem">Bedømt ${+p.finished.rated > 0 ? "👍" : "👎"} · <a href="#/runs">Se print-resultater</a></div>`
+        : L`<div class="row" style="margin-top:.4rem;align-items:center"><span>Hvordan blev printet?</span><button class="sm" data-rate="${p.finished.run_id}" data-v="1">👍 Godt</button><button class="sm" data-rate="${p.finished.run_id}" data-v="-1">👎 Dårligt</button></div>`) : ""}
       ${p.finished.job_id ? L`<div style="margin-top:.3rem">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:.4rem"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
         : L`<div class="row" style="margin-top:.4rem"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div>`}</div>` : ""}
   </div>`;
@@ -207,6 +290,7 @@ route("overview", async () => {
   <h2>Seneste</h2>${o.recent.length ? `<div class="card"><table>${o.recent.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g ? gr(e.delta_g) : ""}</td></tr>`).join("")}</table></div>` : L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`}`;
   const hook = () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
+    $$("[data-rate]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rate, +b.dataset.v, refresh)));
     $$("[data-mnt]").forEach((b) => (b.onclick = () => { const pp = ps.find((x) => x.id === +b.dataset.mnt) || {}; mountDialog(+b.dataset.mnt, b.dataset.tool, pp.tools || 1); }));
     $$("[data-fundo]").forEach((b) => (b.onclick = async () => { if (!(await confirmDlg(L("Læg filamentet tilbage på rullen og slet print-loggen for dette print?"), L("Ja, fortryd")))) return;
       await run(() => del(`/api/jobs/${b.dataset.fundo}?restore=true`), L("Fortrudt")); await post(`/api/printers/${b.dataset.fp}/finished/clear`); refresh(); }));
@@ -258,6 +342,7 @@ route("filament", async ([id]) => {
   await locs();
   const links = { product: [], buy: [], datasheet: [], other: [] };
   f.links.forEach((l) => (links[l.kind] || links.other).push(l));
+  setTimeout(() => filamentRuns(f.id), 0);
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
@@ -272,6 +357,7 @@ route("filament", async ([id]) => {
     ${f.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
   </div></div>
 
+  <div id="fRuns"></div>
   <h2>Ruller</h2>
   <div class="list">${f.spools.map(spoolItem).join("") || L`<div class="card muted">Ingen ruller endnu.</div>`}</div>
   <div class="row" style="margin-top:.6rem"><button class="pri" id="addS">+ Tilføj rulle(r)</button></div>
@@ -579,7 +665,7 @@ async function catalogItem(slug, pk) {
 route("jobs", async (_, q) => {
   if (q.new) return newJob(q);
   const list = await api("/api/jobs");
-  app.innerHTML = L`<div class="row sp"><h1>Print</h1><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div>
+  app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
   <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
     <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
     <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${esc(l.type || "")} ${gr(l.grams)}</span>`).join("")}</div>

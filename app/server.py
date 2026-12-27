@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS spools(
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, spool_id INTEGER NOT NULL REFERENCES spools(id) ON DELETE CASCADE, ts REAL,
   kind TEXT, delta_g REAL, remaining_g REAL, note TEXT DEFAULT '', job_id INTEGER);
+CREATE TABLE IF NOT EXISTS print_runs(
+  id INTEGER PRIMARY KEY, printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL, ts REAL, file TEXT DEFAULT '',
+  state TEXT DEFAULT 'done', progress REAL, duration_s REAL, grams TEXT DEFAULT '[]', settings TEXT DEFAULT '{}', meta TEXT DEFAULT '{}',
+  spools TEXT DEFAULT '[]', job_id INTEGER, rating INTEGER, issues TEXT DEFAULT '[]', note TEXT DEFAULT '', photo TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
   status TEXT DEFAULT 'done', notes TEXT DEFAULT '');
@@ -1562,6 +1566,177 @@ def _auto_deduct(p, fin, prev):
     return r["id"]
 
 
+# ------------------------------------------------------------------ print results (learning from your own prints)
+def _snum(v):
+    try:
+        x = float(str(v).split(",")[0].strip().rstrip("%"))
+        return round(x, 3)
+    except (TypeError, ValueError):
+        return None
+
+
+def settings_from(meta, file_name=""):
+    """The slicer settings that matter for the result, from PrusaSlicer's file metadata (and the file name as a fallback,
+    e.g. 'Clamp_0.6n_0.2mm_PETG_COREONE_1h27m.bgcode')."""
+    m = {str(k).lower(): v for k, v in (meta or {}).items()}
+    get = lambda *ks: next((m[k] for k in ks if k in m and m[k] not in (None, "")), None)
+    out = {
+        "nozzle_temp": _snum(get("temperature", "nozzle_temperature", "first_layer_temperature")),
+        "bed_temp": _snum(get("bed_temperature", "first_layer_bed_temperature")),
+        "layer_height": _snum(get("layer_height")),
+        "nozzle_d": _snum(get("nozzle_diameter")),
+        "infill_pct": _snum(get("fill_density")),
+        "supports": (str(get("support_material")) in ("1", "True", "true")) if get("support_material") is not None else None,
+        "brim_mm": _snum(get("brim_width")),
+        "material": (str(get("filament_type", "material")).split(";")[0].split(",")[0].strip() or None) if get("filament_type", "material") else None,
+        "printer_model": get("printer_model"),
+        "print_profile": get("print_settings_id"),
+        "filament_profile": get("filament_settings_id"),
+        "est_time_s": _snum(get("estimated_print_time", "estimated printing time (normal mode)")),
+        "height_mm": _snum(get("max_layer_z", "total_height")),
+    }
+    fn = str(file_name or "")
+    if out["nozzle_d"] is None and (mm_ := re.search(r"_(\d\.\d+)n_", fn)):
+        out["nozzle_d"] = float(mm_.group(1))
+    if out["layer_height"] is None and (mm_ := re.search(r"_(\d\.\d+)mm_", fn)):
+        out["layer_height"] = float(mm_.group(1))
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _record_run(p, fin, prev):
+    """Store a finished/stopped print with its settings and the spools that were in the printer, so it can be rated."""
+    with tx() as c:
+        sp = [{"tool": r["tool"], "spool_id": r["spool_id"], "filament_id": r["filament_id"], "brand": r["brand"], "name": r["name"], "type": r["type"]}
+              for r in c.execute("""SELECT m.tool, m.spool_id, s.filament_id, f.brand, f.name, f.type FROM mounted m JOIN spools s ON s.id=m.spool_id
+                                    JOIN filaments f ON f.id=s.filament_id WHERE m.printer_id=? ORDER BY m.tool""", (p["id"],))]
+        meta = prev.get("meta") or {}
+        rid = c.execute("""INSERT INTO print_runs(printer_id,ts,file,state,progress,duration_s,grams,settings,meta,spools,job_id)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                        (p["id"], now(), fin.get("name") or "", "stopped" if fin.get("stopped") else "done", prev.get("progress"),
+                         prev.get("time_printing"), json.dumps(fin.get("grams") or []), json.dumps(settings_from(meta, fin.get("name"))),
+                         json.dumps(meta)[:20000], json.dumps(sp), fin.get("job_id"))).lastrowid
+    return rid
+
+
+ISSUES = ["stringing", "warping", "adhesion", "layer_shift", "under_extrusion", "over_extrusion", "rough_surface", "supports", "blobs", "weak_layers", "failed"]
+
+
+def _run_out(r):
+    d = dict(r)
+    for k in ("grams", "settings", "spools", "issues"):
+        try:
+            d[k] = json.loads(d.get(k) or ("{}" if k == "settings" else "[]"))
+        except ValueError:
+            d[k] = {} if k == "settings" else []
+    d.pop("meta", None)
+    d["photo_src"] = f"/img/{d['photo']}" if d.get("photo") else ""
+    return d
+
+
+@app.get("/api/runs")
+def runs_list(filament_id: int = 0, printer_id: int = 0, limit: int = 100):
+    with tx() as c:
+        rs = [_run_out(r) for r in c.execute("""SELECT r.*, p.name AS printer FROM print_runs r LEFT JOIN printers p ON p.id=r.printer_id
+                                                ORDER BY r.ts DESC LIMIT ?""", (max(1, min(1000, limit * (5 if filament_id else 1))),))]
+    if filament_id:
+        rs = [r for r in rs if any(x.get("filament_id") == filament_id for x in r["spools"])][:limit]
+    if printer_id:
+        rs = [r for r in rs if r["printer_id"] == printer_id]
+    return rs
+
+
+@app.put("/api/runs/{rid}")
+def run_update(rid: int, body: dict = Body(...)):
+    with tx() as c:
+        if not one(c, "SELECT id FROM print_runs WHERE id=?", rid):
+            raise HTTPException(404, "Printet findes ikke")
+        if "rating" in body:
+            v = body.get("rating")
+            c.execute("UPDATE print_runs SET rating=? WHERE id=?", (None if v in (None, "", 0) else (1 if int(v) > 0 else -1), rid))
+        if "issues" in body:
+            c.execute("UPDATE print_runs SET issues=? WHERE id=?", (json.dumps([i for i in body.get("issues") or [] if i in ISSUES]), rid))
+        if "note" in body:
+            c.execute("UPDATE print_runs SET note=? WHERE id=?", (str(body.get("note") or "")[:500], rid))
+
+        if "settings" in body and isinstance(body["settings"], dict):
+            cur = json.loads(one(c, "SELECT settings FROM print_runs WHERE id=?", rid)["settings"] or "{}")
+            for k, v in body["settings"].items():
+                if k in ("nozzle_temp", "bed_temp", "layer_height", "nozzle_d", "infill_pct", "brim_mm", "speed_pct", "fan_pct"):
+                    n = _snum(v)
+                    if n is None:
+                        cur.pop(k, None)
+                    else:
+                        cur[k] = n
+            c.execute("UPDATE print_runs SET settings=? WHERE id=?", (json.dumps(cur), rid))
+        out = _run_out(one(c, "SELECT r.*, p.name AS printer FROM print_runs r LEFT JOIN printers p ON p.id=r.printer_id WHERE r.id=?", rid))
+    if "rating" in body and any(f.get("run_id") == rid for f in _finished.values()):
+        for f in _finished.values():
+            if f.get("run_id") == rid:
+                f["rated"] = body.get("rating")
+        _save_finished()
+    return out
+
+
+@app.post("/api/runs/{rid}/photo")
+async def run_photo(rid: int, file: UploadFile = File(...)):
+    data = await file.read()
+    if len(data) > MAX_IMG:
+        raise HTTPException(413, "Billedet er for stort (max 15 MB)")
+    name = _store_image(data)
+    with tx() as c:
+        r = one(c, "SELECT photo FROM print_runs WHERE id=?", rid)
+        if not r:
+            raise HTTPException(404, "Printet findes ikke")
+        if r["photo"]:
+            _rm_img(r["photo"])
+        c.execute("UPDATE print_runs SET photo=? WHERE id=?", (name, rid))
+    return {"photo_src": f"/img/{name}"}
+
+
+@app.delete("/api/runs/{rid}")
+def run_delete(rid: int):
+    with tx() as c:
+        r = one(c, "SELECT photo FROM print_runs WHERE id=?", rid)
+        if r and r["photo"]:
+            _rm_img(r["photo"])
+        c.execute("DELETE FROM print_runs WHERE id=?", (rid,))
+    return {"ok": True}
+
+
+def _median(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    n = len(xs)
+    return xs[n // 2] if n % 2 else round((xs[n // 2 - 1] + xs[n // 2]) / 2, 3)
+
+
+@app.get("/api/runs/summary")
+def runs_summary(filament_id: int):
+    """What worked for this filament, per printer and nozzle: the median of the settings of prints rated good."""
+    rs = runs_list(filament_id=filament_id, limit=500)
+    groups = {}
+    for r in rs:
+        key = (r["printer_id"], r["settings"].get("nozzle_d"))
+        g = groups.setdefault(key, {"printer_id": r["printer_id"], "printer": r.get("printer") or "", "nozzle_d": r["settings"].get("nozzle_d"),
+                                    "runs": 0, "good": 0, "bad": 0, "issues": {}, "_good": []})
+        g["runs"] += 1
+        if r["rating"] == 1:
+            g["good"] += 1
+            g["_good"].append(r["settings"])
+        elif r["rating"] == -1:
+            g["bad"] += 1
+            for i in r["issues"]:
+                g["issues"][i] = g["issues"].get(i, 0) + 1
+    out = []
+    for g in groups.values():
+        good = g.pop("_good")
+        g["worked"] = {k: _median([s.get(k) for s in good]) for k in ("nozzle_temp", "bed_temp", "layer_height", "infill_pct")} if good else {}
+        g["range"] = {k: [min(v), max(v)] for k in ("nozzle_temp", "bed_temp") if (v := [s[k] for s in good if s.get(k) is not None])}
+        out.append(g)
+    return sorted(out, key=lambda g: -g["runs"])
+
+
 def poll_printer(p):
     st = {"id": p["id"], "name": p["name"], "ts": now(), "ok": False}
     try:
@@ -1583,6 +1758,7 @@ def poll_printer(p):
                 f = j.get("file") or {}
                 st["file"] = f.get("display_name") or f.get("name") or ""
                 st["grams"] = _grams_from_meta(f.get("meta"))
+                st["meta"] = f.get("meta") or {}
             except Exception:  # noqa: BLE001
                 pass
     except Exception as e:  # noqa: BLE001
@@ -1603,6 +1779,10 @@ def poll_printer(p):
                 _finished[p["id"]]["job_id"] = jid      # already taken off the mounted spools
         except Exception as e:  # noqa: BLE001
             print("auto deduct failed:", p["name"], e, flush=True)
+        try:
+            _finished[p["id"]]["run_id"] = _record_run(p, _finished[p["id"]], prev)
+        except Exception as e:  # noqa: BLE001
+            print("recording the print failed:", p["name"], e, flush=True)
         _save_finished()
     if st.get("state") == "PRINTING" and _finished.pop(p["id"], None):
         _save_finished()
@@ -2855,7 +3035,7 @@ def partdb_import(body: dict = Body(...)):
 def export():
     with tx() as c:
         out = {"app": APP_NAME, "exported": time.strftime("%Y-%m-%d %H:%M:%S"), "version": SHA}
-        for t in ("filaments", "images", "links", "rooms", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs"):
+        for t in ("filaments", "images", "links", "rooms", "locations", "printers", "spools", "events", "jobs", "job_lines", "pairs", "print_runs", "mounted"):
             out[t] = rows(c.execute(f"SELECT * FROM {t}"))
         for p in out["printers"]:
             p.pop("link_secret", None)      # never put printer passwords/keys in a backup file
