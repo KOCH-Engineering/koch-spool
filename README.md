@@ -5,7 +5,7 @@
 Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
 - **Filamenter** (produkter) med temperaturer, tørring, densitet, egenskaber, billeder (upload, URL eller hentet automatisk fra producentens side), produkt- og købslinks med pris
-- **Ruller** (fysiske spoler) med restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt. Forkert filament på en rulle rettes med **Skift filament**
+- **Ruller** (fysiske spoler) har et kort ID – **K001, K002 …** – som kan skrives på rullen med tusch som alternativ til en label (søg/scan `K7`, `K007` eller ældre `S-0007`). Prusament-ruller har deres egen QR-kode og kommer derfor ikke i label-køen. Ruller har restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt. Forkert filament på en rulle rettes med **Skift filament**
 - **Rum og placeringer** (fx Kontor · Reol A · hylde 2) – tidligere navne foreslås, mens man skriver
 - **📷 Scan med mobilen eller PC'ens webcam** (PWA): QR-koden på Prusament-ruller, EAN på æsken eller en KOCH-label – rullen lægges på det valgte rum/placering. En Prusament-QR slås op på prusament.com og giver præcis det rigtige filament og billede; samme rulle to gange bliver flyttet, ikke dubleret
 - **Lagerstatus** med samlet værdi ud fra købspris eller listepris: fuld liste over alle ruller på tværs af rum med farveikon, filter pr. rum, sortering og CSV til Excel

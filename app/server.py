@@ -158,7 +158,8 @@ def now():
 
 
 def spool_code(i):
-    return f"S-{int(i):04d}"
+    """Short spool id that is easy to write on a spool by hand: K001, K002 … (older labels say S-0001 – both are understood)."""
+    return f"K{int(i):03d}"
 
 
 # ------------------------------------------------------------------ access
@@ -941,10 +942,10 @@ def station_scan(body: dict = Body(...)):
 
 @app.get("/api/lookup")
 def lookup(code: str):
-    """What does this code point at? Spool code (S-0007), NFC tag id, or GTIN/EAN from the box."""
+    """What does this code point at? Spool code (K007, or S-0007 on older labels), NFC tag id, or GTIN/EAN from the box."""
     code = code.strip()
     with tx() as c:
-        m = re.fullmatch(r"(?i)s-?0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
+        m = re.fullmatch(r"(?i)[sk]\s*-?\s*0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
         if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):
             return {"kind": "spool", "id": int(m.group(1))}
         s = one(c, "SELECT id FROM spools WHERE nfc_uid=?", code.upper())
@@ -1068,7 +1069,7 @@ def scan_resolve(body: dict = Body(...)):
     if not code:
         raise HTTPException(400, "Tom kode")
     with tx() as c:
-        m = re.fullmatch(r"(?i)s-?0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
+        m = re.fullmatch(r"(?i)[sk]\s*-?\s*0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
         if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):
             return {"kind": "spool", "spool": spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (int(m.group(1)),)).fetchone())}
         pid = _prusament_id(code)
@@ -1125,7 +1126,9 @@ def scan_add(body: dict = Body(...)):
             _add_online_image(fid, body["image"])
         except Exception:  # noqa: BLE001
             pass
+    # a Prusament spool already carries its own QR code, which the app knows – it needs no extra label
     r = spool_add({"filament_id": fid, "location_id": body.get("location_id") or None, "remaining_g": body.get("remaining_g"),
+                   "label": not (ext or "").startswith("prusament:"),
                    "notes": body.get("notes", "")})
     sid = r["ids"][0]
     if ext:

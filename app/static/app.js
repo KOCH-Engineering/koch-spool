@@ -584,7 +584,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? " (fandtes – flyttet)" : ""}`);
-      res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b>${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}. Scan næste rulle.</div>`;
+      res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b style="font-size:1.6rem;letter-spacing:.05em">${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : `<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? ", eller print labelen fra 🏷️ Labels" : " – Prusament-QR'en virker også"}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
