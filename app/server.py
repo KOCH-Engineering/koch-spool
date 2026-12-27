@@ -2043,20 +2043,22 @@ def _dry(f):
     return f"Tørres {f['dry_temp']} °C" + (f" i {t/60:.0f} t" if t and t >= 60 else (f" i {t} min" if t else ""))
 
 
+# Brother P-touch can't print right to the edges of the tape: vertical margin (mm) per tape width,
+# from the printable height of a PT-P900W (12 mm tape ≈ 9.9 mm printable, 24 mm ≈ 18 mm, 36 mm ≈ 32 mm)
+TAPE_MARGIN = {12: 1.4, 18: 1.6, 24: 3.2, 36: 2.3}
+
+
 def _draw_spool_label(cv, s, f, request, tape, length):
     """One spool label on the current page of `cv` (the page size must already be set)."""
     from reportlab.lib.units import mm
     sid = s["id"]
     H, W = tape * mm, max(40, min(150, length)) * mm
-    m = 1.2 * mm
+    m = TAPE_MARGIN.get(tape, 1.4) * mm     # top/bottom: what the printer can't print
     q = min(H - 2 * m, 24 * mm)             # on wide tape a bigger QR only takes room from the text
-    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - m - q, (H - q) / 2, q, q)
-    cv.setFillColor(_hex(f.get("color")))
-    cv.setStrokeColorRGB(0, 0, 0)
-    sw = 4 * mm if tape >= 18 else 2.5 * mm
-    cv.rect(m, m, sw, H - 2 * m, stroke=1, fill=1)
+    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - 1.5 * mm - q, (H - q) / 2, q, q)
     cv.setFillColorRGB(0, 0, 0)
-    x, maxw = m + sw + 1.6 * mm, W - 2 * m - q - sw - 3 * mm
+    # (no colour box: the tape printer only prints black, so it came out as an empty frame)
+    x, maxw = 1.5 * mm, W - 3 * mm - q - 2 * mm
     from reportlab.pdfbase.pdfmetrics import stringWidth
     # (font, text, weight): the two top lines are bigger; print settings in English, one per line
     lines = [("Helvetica-Bold", f"{f['brand']} {f['name']}".strip(), 1.35),
@@ -2196,7 +2198,7 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
         if not loc:
             raise HTTPException(404)
     tape, length, (W, H) = _label_size(tape, length)
-    m = 1.2 * mm
+    m = TAPE_MARGIN.get(tape, 1.4) * mm
     buf = io.BytesIO()
     cv = canvas.Canvas(buf, pagesize=(W, H))
     cv.setTitle(f"{loc.get('room') or ''} {loc['name']}".strip())
@@ -2224,6 +2226,46 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
     cv.save()
     return Response(buf.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
+
+
+@app.get("/label/print")
+def label_print(request: Request, src: str):
+    """A print page for one of the label PDFs above: each label as a picture on a page of exactly the label's size,
+    with no page break after the last one. Printing this from the browser gives exactly one label per label –
+    printing the PDF itself made the browser send an extra, empty page to the tape printer."""
+    import base64
+    import pypdfium2 as pdfium
+    u = urllib.parse.urlparse(src)
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+    tape, length = int(q.get("tape", 24) or 24), int(q.get("length", 70) or 70)
+    m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/queue\.pdf", u.path)
+    if not m:
+        raise HTTPException(400, "Ukendt label")
+    if u.path.startswith("/label/spool/"):
+        pdf = label_spool(int(m.group(1)), request, tape, length).body
+    elif u.path.startswith("/label/location/"):
+        pdf = label_location_tape(int(m.group(1)), request, tape, length).body
+    else:
+        pdf = label_queue_pdf(request, tape, length, q.get("ids", "")).body
+    doc = pdfium.PdfDocument(pdf)
+    pages = []
+    for page in doc:
+        w, h = page.get_size()                                   # points
+        img = page.render(scale=360 / 72, grayscale=True).to_pil()
+        b = io.BytesIO()
+        img.save(b, "PNG")
+        pages.append((w * 25.4 / 72, h * 25.4 / 72, base64.b64encode(b.getvalue()).decode()))
+    W, H = pages[0][0], pages[0][1]
+    body = "".join(f'<div class="p"><img src="data:image/png;base64,{d}"></div>' for _, _, d in pages)
+    html_doc = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><title>Labels</title><style>
+@page {{ size: {W:.2f}mm {H:.2f}mm; margin: 0; }}
+html, body {{ margin: 0; padding: 0; }}
+.p {{ width: {W:.2f}mm; height: {H:.2f}mm; overflow: hidden; break-after: page; }}
+.p:last-child {{ break-after: auto; }}
+.p img {{ width: {W:.2f}mm; height: {H:.2f}mm; display: block; }}
+@media screen {{ body {{ background: #888; }} .p {{ background: #fff; margin: 4mm; }} }}
+</style></head><body>{body}</body></html>"""
+    return Response(html_doc, media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/label/location/{lid}.pdf")

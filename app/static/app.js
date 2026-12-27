@@ -956,10 +956,11 @@ document.addEventListener("click", (e) => {
   e.preventDefault(); printPdf(a.getAttribute("href"));
 });
 function printPdf(url) {
-  // print through the browser's own print dialog (default printer pre-selected, any other can be chosen)
+  // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).
+  // Label PDFs go through a print page with one page per label of exactly the label's size – no blank extra label.
   const f = document.createElement("iframe");
   f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
-  f.src = url;
+  f.src = url.startsWith("/label/") ? "/label/print?src=" + encodeURIComponent(url) : url;
   f.onload = () => { setTimeout(() => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { window.open(url, "_blank"); } setTimeout(() => f.remove(), 60000); }, 400); };
   document.body.append(f);
 }
