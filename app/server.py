@@ -122,6 +122,9 @@ def init_db():
             c.executemany("INSERT INTO printers(name,model,tools,nozzle_d,hardened,max_nozzle,max_bed,enclosed,filter,notes)"
                           " VALUES(?,?,?,?,?,?,?,?,?,?)", SEED_PRINTERS)
             c.execute("INSERT INTO meta VALUES('seeded','1')")
+        if not c.execute("SELECT v FROM meta WHERE k='indxfix'").fetchone():
+            c.execute("UPDATE printers SET tools=8 WHERE tools=1 AND (name LIKE '%INDX%' OR model LIKE '%INDX%')")
+            c.execute("INSERT INTO meta VALUES('indxfix','1')")
         if not c.execute("SELECT v FROM meta WHERE k='chamber55'").fetchone():
             c.execute("UPDATE printers SET max_chamber=55 WHERE max_chamber IS NULL AND (model LIKE '%CORE One%' OR name LIKE '%CORE One%')")
             c.execute("INSERT INTO meta VALUES('chamber55','1')")
@@ -928,6 +931,7 @@ def poll_printer(p):
         st.update(ok=True, state=state, state_da=STATE_DA.get(state, state.title()),
                   temp_nozzle=pr.get("temp_nozzle"), target_nozzle=pr.get("target_nozzle"),
                   temp_bed=pr.get("temp_bed"), target_bed=pr.get("target_bed"),
+                  temp_chamber=pr.get("temp_chamber", _find(pr, "chamber")),
                   progress=jb.get("progress"), time_remaining=jb.get("time_remaining"), time_printing=jb.get("time_printing"))
         if jb.get("id"):
             try:
@@ -1003,12 +1007,12 @@ def printer_test(pid: int):
 
 # Known Prusa models: values PrusaLink does not report (from Prusa's spec sheets)
 MODELS = {
-    "COREONE": {"model": "CORE One", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1, "tools": 1},
-    "COREONEL": {"model": "CORE One L", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1, "tools": 1},
-    "MK4": {"model": "MK4", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
-    "MK4S": {"model": "MK4S", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
-    "MK3.9": {"model": "MK3.9", "max_nozzle": 290, "max_bed": 120, "enclosed": 0, "tools": 1},
-    "MINI": {"model": "MINI", "max_nozzle": 280, "max_bed": 100, "enclosed": 0, "tools": 1},
+    "COREONE": {"model": "CORE One", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1},
+    "COREONEL": {"model": "CORE One L", "max_nozzle": 290, "max_bed": 120, "max_chamber": 55, "enclosed": 1},
+    "MK4": {"model": "MK4", "max_nozzle": 290, "max_bed": 120, "enclosed": 0},
+    "MK4S": {"model": "MK4S", "max_nozzle": 290, "max_bed": 120, "enclosed": 0},
+    "MK3.9": {"model": "MK3.9", "max_nozzle": 290, "max_bed": 120, "enclosed": 0},
+    "MINI": {"model": "MINI", "max_nozzle": 280, "max_bed": 100, "enclosed": 0},
     "XL": {"model": "XL", "max_nozzle": 290, "max_bed": 120, "enclosed": 0},
 }
 
@@ -1057,7 +1061,7 @@ def sync_printer_config(p):
     for k in sorted(MODELS, key=len, reverse=True):
         if k.replace(".", "") in code.replace(".", ""):
             upd.update({kk: vv for kk, vv in MODELS[k].items() if kk != "model"})
-            upd["model"] = MODELS[k]["model"] + (" INDX" if "INDX" in code else "")
+            upd["model"] = MODELS[k]["model"] + (" INDX" if "INDX" in code or "INDX" in (p.get("model") or "").upper() else "")
             break
     tools = _find(info, "tool_count", "tools_count", "number_of_tools")
     if isinstance(tools, int) and tools > 0:

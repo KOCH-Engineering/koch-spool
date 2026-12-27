@@ -453,11 +453,19 @@ route("location", async ([id]) => {
 
 // ------------------------------------------------------------------ settings
 route("settings", async () => {
-  const [ps, pairs] = await Promise.all([printers(true), api("/api/pairs")]);
+  const [ps, pairs, live] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => [])]);
+  const now = (id) => {
+    const l = live.find((x) => x.id === id);
+    if (!l || !l.ok) return l && l.linked ? `<span class="muted">ikke forbundet lige nu</span>` : "–";
+    const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
+    return [`<span class="pill ${l.state === "PRINTING" ? "acc" : "ok"}">${esc(l.state_da || l.state)}</span>`,
+      t(l.temp_nozzle) && "dyse " + t(l.temp_nozzle), t(l.temp_bed) && "plade " + t(l.temp_bed), t(l.temp_chamber) && "kammer " + t(l.temp_chamber)].filter(Boolean).join(" · ");
+  };
   const REL = { bonds: "Hæfter godt", weak: "Hæfter dårligt / slip-lag", soluble: "Opløselig støtte", avoid: "Bør ikke kombineres" };
   app.innerHTML = `<h1>Indstillinger</h1>
   <h2>Printere</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
-    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Maks</dt><dd>dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? ` · kammer ${p.max_chamber} °C` : ""}</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
+    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? " · hærdet" : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? "lukket" : "åben"}${p.filter ? " · filter" : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : " (mangler nøgle)") : "–"}</dd></dl>
+    <div class="small muted" style="margin-top:.3rem">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? ` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
     ${p.link_info && p.link_info.summary ? `<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? " · serienr. " + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? "til" : "fra") : ""}</div>` : ""}
     ${p.link_url ? `<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
