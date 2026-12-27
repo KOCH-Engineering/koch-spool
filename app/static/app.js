@@ -298,13 +298,16 @@ route("spool", async ([id]) => {
       <div class="row" style="margin-top:.6rem"><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? `<button id="find">💡 Find</button>` : ""}</div></div>
     <div class="card"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Åbnes som PDF – print med Brother-driveren.</p>
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
-      <a class="btn pri" id="lbl" target="_blank" href="/label/spool/${s.id}.pdf?tape=24">🏷️ Label</a></div></div>
+      <a class="btn pri" id="lbl" target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🏷️ Label</a></div>
+      <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
   ${s.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(s.notes)}</div>` : ""}
   <h2>Historik</h2><div class="card"><table><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button class="del" id="delS">Slet rulle</button></div>`;
-  $("#tape").onchange = (e) => ($("#lbl").href = `/label/spool/${s.id}.pdf?tape=${e.target.value}`);
+  $("#tape").value = lsGet("tape") || "24";
+  $("#tape").onchange = (e) => { lsSet("tape", e.target.value); $("#lbl").href = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; };
+  $("#toQ").onclick = async () => { await run(() => post("/api/labels/queue", { add: [s.id] }), "Lagt i label-køen"); labelBadge(); };
   $("#weigh").onclick = () => dialog(`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
     <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label><div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
     async (form) => { await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value }), "Vejet"); render(); });
@@ -564,6 +567,7 @@ route("scan", async () => {
     try { r = await post("/api/scan/resolve", { code }); } catch (e) { res.innerHTML = `<div class="card"><div class="issue error">${esc(e.message)}</div></div>`; scanBusy = false; return; }
     const add = async (b, label) => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
+      labelBadge();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? " (fandtes – flyttet)" : ""}`);
       res.innerHTML = `<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? "Flyttet" : "Tilføjet"}: <b>${esc(out.code)}</b> ${esc(label)} → ${esc(locName())}. Scan næste rulle.</div>`;
     };
@@ -763,6 +767,42 @@ route("settings", async () => {
   };
 });
 
+// ------------------------------------------------------------------ label print queue
+async function labelBadge() {
+  try {
+    const q = await api("/api/labels/queue");
+    const a = $('nav a[href="#/labels"]'); if (!a) return;
+    const n = q.items.length;
+    a.innerHTML = `🏷️ Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
+  } catch {}
+}
+route("labels", async () => {
+  let q = await api("/api/labels/queue");
+  const draw = () => {
+    const sel = q.items.filter((x) => x.sel);
+    const tape = lsGet("tape") || "24";
+    app.innerHTML = `<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
+    <div class="card">${q.items.length ? `<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
+        <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
+      <div class="list">${q.items.map((x) => `<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}>${sw(x.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${esc(x.type)}${x.location ? " · " + esc(x.location) : ""}</div></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
+      <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
+        <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
+      <p class="small muted" style="margin:.6rem 0 0">Print åbner én PDF med én label pr. side – print den på Brother P-touch med Brother-driveren (tapebredde ${tape} mm).</p>`
+      : `<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? " automatisk" : ", når du trykker “Læg i label-køen” på rullen"}.</span>`}</div>`;
+    const save = async (b) => { q = await post("/api/labels/queue", b); draw(); labelBadge(); };
+    $("#qAuto").onchange = (e) => save({ auto: e.target.checked });
+    if (!q.items.length) return;
+    $$("[data-q]").forEach((c) => (c.onchange = () => save({ sel: { [c.dataset.q]: c.checked } })));
+    $$("[data-rm]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); save({ remove: [+b.dataset.rm] }); }));
+    $("#qAll").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, true])) });
+    $("#qNone").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, false])) });
+    $("#qTape").onchange = (e) => { lsSet("tape", e.target.value); draw(); };
+    $("#qPrint").onclick = (e) => { if (!sel.length) e.preventDefault(); };
+    $("#qDone").onclick = () => save({ remove: sel.map((x) => x.id) });
+  };
+  draw();
+});
+
 // ------------------------------------------------------------------ start
 function footer() {
   $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b>ny version ${esc(VERSION.latest)} klar – kommer inden for 5 min</b>` : VERSION.building ? ` · ⏳ ny ændring på GitHub (<a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a>: ${esc(VERSION.pending_msg || "")}) – bygges, ikke installeret endnu` : VERSION.checked ? " · ✓ nyeste" : ""}`;
@@ -771,6 +811,7 @@ async function boot() {
   try { VERSION = await api("/api/version"); } catch { VERSION = {}; }
   footer();
   render();
+  labelBadge();
   // keep an eye on new versions while the page is open; reload by itself once the new version is running
   setInterval(async () => {
     try {

@@ -7,13 +7,14 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Filamenter** (produkter) med temperaturer, tørring, densitet, egenskaber, billeder (upload, URL eller hentet automatisk fra producentens side), produkt- og købslinks med pris
 - **Ruller** (fysiske spoler) med restvægt, placering og plads, NFC-tag, historik – vej rullen, og restvægten regnes ud fra spolens tomvægt. Forkert filament på en rulle rettes med **Skift filament**
 - **Rum og placeringer** (fx Kontor · Reol A · hylde 2) – tidligere navne foreslås, mens man skriver
-- **📷 Scan med mobilen** (PWA): QR-koden på Prusament-ruller, EAN på æsken eller en KOCH-label – rullen lægges på det valgte rum/placering. En Prusament-QR slås op på prusament.com og giver præcis det rigtige filament og billede; samme rulle to gange bliver flyttet, ikke dubleret
+- **📷 Scan med mobilen eller PC'ens webcam** (PWA): QR-koden på Prusament-ruller, EAN på æsken eller en KOCH-label – rullen lægges på det valgte rum/placering. En Prusament-QR slås op på prusament.com og giver præcis det rigtige filament og billede; samme rulle to gange bliver flyttet, ikke dubleret
 - **Lagerstatus** med samlet værdi ud fra købspris eller listepris: fuld liste over alle ruller på tværs af rum med farveikon, filter pr. rum, sortering og CSV til Excel
 - **Katalog** med 16.000+ filamenter fra [OpenPrintTag-databasen](https://github.com/OpenPrintTag/openprinttag-database) – opret et filament med et klik, eller scan EAN-koden fra æsken. Kataloget opdateres automatisk hver mandag
 - **Printere via PrusaLink**: live status, aktuelle temperaturer og job på forsiden; printerens model, dyse og værktøjer læses automatisk. Når et print er færdigt, foreslås forbruget trukket fra rullerne
 - **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fx INDX: fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
 - **Print-log**: forbruget pr. værktøj trækkes fra de rigtige ruller
 - **Labels**: rullelabel til Brother P-touch (TZe 12/18/24/36 mm) og hyldelabel til Zebra 4×6" – med QR-kode til rullen/hylden
+- **Label-kø**: nye ruller lægges selv i køen (kan slås fra); flueben til/fra pr. label, og **Print valgte** giver én PDF med én label pr. side til Brother P-touch. Bagefter fjernes de printede fra køen
 - **Import fra Part-DB**: indsæt kategoriens link eller nummer, se listen med katalog-match og vælg hvad der skal med
 - **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)
 

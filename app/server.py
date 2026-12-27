@@ -87,7 +87,17 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
-           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT")]
+           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
+           ("spools", "label_q", "INTEGER DEFAULT 0")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+
+
+def _meta(c, k):
+    r = c.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+    return r[0] if r else None
+
+
+def _set_meta(c, k, v):
+    c.execute("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (k, v))
 
 
 def db():
@@ -799,6 +809,8 @@ def spool_add(body: dict = Body(...)):
                 clean_field("density", body.get("price")), body.get("notes", ""), now(), now()))
             ids.append(cur.lastrowid)
             _log(c, cur.lastrowid, "create", None, rem, "Rulle oprettet")
+            if body.get("label", True) and (_meta(c, "label_auto") or "1") == "1":
+                c.execute("UPDATE spools SET label_q=1 WHERE id=?", (cur.lastrowid,))
         return {"ids": ids, "codes": [spool_code(i) for i in ids]}
 
 
@@ -1792,22 +1804,12 @@ def _dry(f):
     return f"Tørres {f['dry_temp']} °C" + (f" i {t/60:.0f} t" if t and t >= 60 else (f" i {t} min" if t else ""))
 
 
-@app.get("/label/spool/{sid}.pdf")
-def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
-    """Label for one spool, sized for Brother P-touch TZe tape (tape = width in mm: 12, 18, 24 or 36)."""
+def _draw_spool_label(cv, s, f, request, tape, length):
+    """One spool label on the current page of `cv` (the page size must already be set)."""
     from reportlab.lib.units import mm
-    from reportlab.pdfgen import canvas
-    with tx() as c:
-        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
-        if not s:
-            raise HTTPException(404)
-        f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
-    tape = tape if tape in (12, 18, 24, 36) else 24
+    sid = s["id"]
     H, W = tape * mm, max(40, min(150, length)) * mm
     m = 1.2 * mm
-    buf = io.BytesIO()
-    cv = canvas.Canvas(buf, pagesize=(W, H))
-    cv.setTitle(f"{spool_code(sid)} {f['brand']} {f['name']}")
     q = H - 2 * m
     cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - m - q, m, q, q)
     cv.setFillColor(_hex(f.get("color")))
@@ -1837,10 +1839,90 @@ def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
         y = H - m - lh * (i + 1) + lh * 0.25
         t = _fit(cv, text, font, small if (small and i >= 2) else sizes[i], maxw)
         cv.drawString(x, y, t)
+
+
+def _label_size(tape, length):
+    from reportlab.lib.units import mm
+    tape = tape if tape in (12, 18, 24, 36) else 24
+    return tape, max(40, min(150, length)), (max(40, min(150, length)) * mm, tape * mm)
+
+
+@app.get("/label/spool/{sid}.pdf")
+def label_spool(sid: int, request: Request, tape: int = 24, length: int = 70):
+    """Label for one spool, sized for Brother P-touch TZe tape (tape = width in mm: 12, 18, 24 or 36)."""
+    from reportlab.pdfgen import canvas
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404)
+        f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
+    tape, length, size = _label_size(tape, length)
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=size)
+    cv.setTitle(f"{spool_code(sid)} {f['brand']} {f['name']}")
+    _draw_spool_label(cv, s, f, request, tape, length)
     cv.showPage()
     cv.save()
     return Response(buf.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{spool_code(sid)}.pdf"'})
+
+
+# ------------------------------------------------------------------ label print queue (new spools wait here)
+def _queue_rows(c):
+    out = []
+    for r in c.execute("""SELECT s.id, s.label_q, s.remaining_g, s.created, f.brand, f.name, f.type, f.color, s.location_id
+                          FROM spools s JOIN filaments f ON f.id=s.filament_id WHERE s.label_q>0 ORDER BY s.id"""):
+        d = dict(r)
+        out.append({"id": d["id"], "code": spool_code(d["id"]), "sel": d["label_q"] == 1, "brand": d["brand"], "name": d["name"],
+                    "type": d["type"], "color": d["color"], "location": loc_label(c, d["location_id"]) or "", "created": d["created"]})
+    return out
+
+
+@app.get("/api/labels/queue")
+def label_queue():
+    with tx() as c:
+        return {"items": _queue_rows(c), "auto": (_meta(c, "label_auto") or "1") == "1"}
+
+
+@app.post("/api/labels/queue")
+def label_queue_change(body: dict = Body(...)):
+    """{"add": [ids]} put spools in the queue, {"sel": {id: true/false}} tick/untick, {"remove": [ids]} take out
+    (also after printing), {"auto": true/false} new spools go in the queue by themselves."""
+    with tx() as c:
+        for i in body.get("add", []):
+            c.execute("UPDATE spools SET label_q=1 WHERE id=?", (int(i),))
+        for i, on in (body.get("sel") or {}).items():
+            c.execute("UPDATE spools SET label_q=? WHERE id=? AND label_q>0", (1 if on else 2, int(i)))
+        for i in body.get("remove", []):
+            c.execute("UPDATE spools SET label_q=0 WHERE id=?", (int(i),))
+        if "auto" in body:
+            _set_meta(c, "label_auto", "1" if body["auto"] else "0")
+        return {"items": _queue_rows(c), "auto": (_meta(c, "label_auto") or "1") == "1"}
+
+
+@app.get("/label/queue.pdf")
+def label_queue_pdf(request: Request, tape: int = 24, length: int = 70, ids: str = ""):
+    """All ticked labels in the queue (or the given ids) as one PDF, one label per page – print it in one go."""
+    from reportlab.pdfgen import canvas
+    tape, length, size = _label_size(tape, length)
+    with tx() as c:
+        want = [int(x) for x in ids.split(",") if x.strip().isdigit()] or [r["id"] for r in c.execute("SELECT id FROM spools WHERE label_q=1 ORDER BY id")]
+        pairs = []
+        for sid in want:
+            s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+            if s:
+                pairs.append((s, one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])))
+    if not pairs:
+        raise HTTPException(404, "Ingen labels valgt i køen")
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=size)
+    cv.setTitle(f"KOCH Spool labels ({len(pairs)})")
+    for s, f in pairs:
+        _draw_spool_label(cv, s, f, request, tape, length)
+        cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="labels-{len(pairs)}.pdf"'})
 
 
 @app.get("/label/location/{lid}.pdf")

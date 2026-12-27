@@ -101,3 +101,5 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
   main{padding-top:.6rem}
   body.r-scan .scan{display:none}
 }
+
+.btn.disabled{opacity:.45;pointer-events:none}
