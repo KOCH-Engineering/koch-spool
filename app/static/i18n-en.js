@@ -411,6 +411,8 @@ window.I18N_EN = {
   "Lagerstatus": "Stock",
   "⬇️ Regneark (CSV)": "⬇️ Spreadsheet (CSV)",
   "Lagerværdi": "Stock value",
+  "Batch / lot-nr.": "Batch / lot no.",
+  "fra mærkaten på rullen": "from the sticker on the spool",
   "Lagerværdi <b>{}</b>": "Stock value <b>{}</b>",
   "Ingen priser endnu": "No prices yet",
   "{} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.": "{} spools without a price are not counted in the value – add a buy link with a price to the filament, or a purchase price to the spool.",

@@ -115,7 +115,7 @@ MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEX
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
-           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER"), ("trusted", "invited", "REAL")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER"), ("trusted", "invited", "REAL"), ("spools", "batch", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -1594,10 +1594,10 @@ def spool_add(body: dict = Body(...)):
                 raise HTTPException(409, "Det NFC-tag er allerede koblet til en anden rulle")
             nid = next_spool_id(c)
             _set_meta(c, "spool_hw", str(nid))
-            cur = c.execute("""INSERT INTO spools(id,filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,created,updated)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""", (nid, fid, body.get("location_id") or None, uid, rem,
+            cur = c.execute("""INSERT INTO spools(id,filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,batch,created,updated)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (nid, fid, body.get("location_id") or None, uid, rem,
                 clean_field("density", body.get("empty_g")), "active", body.get("opened_at") or None,
-                clean_field("density", body.get("price")), body.get("notes", ""), now(), now()))
+                clean_field("density", body.get("price")), body.get("notes", ""), str(body.get("batch") or "").strip()[:60], now(), now()))
             ids.append(cur.lastrowid)
             _log(c, cur.lastrowid, "create", None, rem, "Rulle oprettet")
             if body.get("label", True) and (_meta(c, "label_auto") or "1") == "1":
@@ -1619,9 +1619,9 @@ def spool_update(sid: int, body: dict = Body(...)):
         if "dried_at" in body and body["dried_at"] and body["dried_at"] != s["dried_at"]:
             _log(c, sid, "dry", None, s["remaining_g"], "Tørret")
         upd = {}
-        for k in ("location_id", "status", "opened_at", "dried_at", "notes", "filament_id", "slot"):
+        for k in ("location_id", "status", "opened_at", "dried_at", "notes", "filament_id", "slot", "batch"):
             if k in body:
-                upd[k] = body[k] or (None if k != "notes" else "")
+                upd[k] = (str(body[k]).strip()[:60] if k == "batch" else body[k]) or (None if k not in ("notes", "batch") else "")
         for k in ("empty_g", "price"):
             if k in body:
                 upd[k] = clean_field("density", body[k])
@@ -1854,7 +1854,7 @@ def search_all(q: str = ""):
         for srow in c.execute("SELECT * FROM spools WHERE status<>'deleted' ORDER BY id"):
             f = fby.get(srow["filament_id"]) or {}
             l = locs_.get(srow["location_id"]) or {}
-            txt = f"{spool_code(srow['id'])} {f.get('brand', '')} {f.get('name', '')} {f.get('type', '')} {l.get('label', '')} {srow['notes'] or ''} {srow['loan_to'] or ''}".lower()
+            txt = f"{spool_code(srow['id'])} {f.get('brand', '')} {f.get('name', '')} {f.get('type', '')} {l.get('label', '')} {srow['notes'] or ''} {srow['loan_to'] or ''} {srow['batch'] or ''}".lower()
             if hit(txt):
                 sp.append(spool_out(c, srow))
         fl_out = [filament_out(c, c.execute("SELECT * FROM filaments WHERE id=?", (f["id"],)).fetchone()) for f in fl[:40]]
