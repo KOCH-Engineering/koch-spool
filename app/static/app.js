@@ -918,34 +918,44 @@ route("spool", async ([id]) => {
 });
 
 // ------------------------------------------------------------------ catalog
+function catScope() { try { return localStorage.catScope || ""; } catch { return ""; } }
 route("catalog", async (_, q) => {
   if (q.slug) return catalogItem(q.slug, +q.package || 0);
   const facets = await api("/api/catalog/facets");
   app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? (VERSION.catalog.opt || VERSION.catalog.count).toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) + (VERSION.catalog.shops ? L` · ${VERSION.catalog.shops.toLocaleString(LOCALE)} fra butikker` : "") : ""}</span></div>
     <div class="row" style="margin-bottom:.8rem"><input id="cq" placeholder="Søg, fx prusament petg galaxy" value="${esc(q.q || "")}" style="flex:1;min-width:200px">
       <select id="ct"><option value="">Alle materialer</option>${facets.types.slice(0, 80).map(([t, n]) => `<option ${q.type === t ? "selected" : ""} value="${esc(t)}">${esc(t)} (${n})</option>`).join("")}</select>
-      <select id="cb"><option value="">Alle brands</option>${facets.brands.map(([b, n]) => `<option ${q.brand === b ? "selected" : ""} value="${esc(b)}">${esc(b)} (${n})</option>`).join("")}</select></div>
+      <select id="cb"><option value="">Alle brands</option>${facets.brands.map(([b, n]) => `<option ${q.brand === b ? "selected" : ""} value="${esc(b)}">${esc(b)} (${n})</option>`).join("")}</select>
+      <select id="cs"><option value="">Hele kataloget</option><option value="mine" ${catScope() === "mine" ? "selected" : ""}>Kun dem jeg har</option></select></div>
     <div id="cres" class="muted">Søg efter et filament – eller scan EAN-koden fra æsken i feltet øverst.</div>`;
   const doSearch = async () => {
     const qq = $("#cq").value.trim(), t = $("#ct").value, b = $("#cb").value;
     history.replaceState(null, "", `#/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}`);
-    if (!qq && !t && !b) return;
-    const [r, own] = await Promise.all([api(`/api/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}&limit=60`),
-      qq ? api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => []) : []]);
+    if (!qq && !t && !b && $("#cs").value !== "mine") return;
+    const mine = $("#cs").value === "mine";
+    const [r, own0] = await Promise.all([mine ? { total: 0, items: [] } : api(`/api/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}&limit=60`),
+      api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => [])]);
+    const own = own0.filter((f) => !b || (f.brand || "").toLowerCase() === b.toLowerCase());
+    // catalogue rows you already own are marked and come first, so "do I have it?" is answered right here
+    const ownBy = {}; own0.forEach((f) => { if (f.catalog_slug) ownBy[f.catalog_slug] = f; });
+    r.items.sort((x, y) => (ownBy[y.slug] ? 1 : 0) - (ownBy[x.slug] ? 1 : 0));
+    const has = (f) => f.spools_active ? L`<span class="pill ok">✓ ${f.spools_active === 1 ? L("1 rulle") : L`${f.spools_active} ruller`} · ${gr(f.remaining_g)}</span>` : L`<span class="pill">ingen ruller</span>`;
     $("#cres").className = "";
     // the catalogue only holds the brands in OpenPrintTag – your own filaments of other brands are shown too, and one can be made from here
-    const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type, "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div></a>`).join("")}</div>` : "";
+    const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, mine ? 200 : 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type, "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div>${has(f)}</a>`).join("")}</div>` : (mine ? L`<p class="muted">Du har ingen filamenter, der passer til søgningen.</p>` : "");
+    if (mine) { $("#cres").innerHTML = ownHtml; return; }
     const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
     const look = r.looking && r.looking.length ? L`<div class="small muted">🔎 Leder igen hos ${r.looking.map((u) => esc(new URL(u).host)).join(", ")} – søg igen om et øjeblik.</div>` : "";
     $("#cres").innerHTML = ownHtml + none + look + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
-      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${mt(m.type)} · Dyse ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · Plade ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
-      <span class="small muted">${m.packages.length === 1 ? L("1 pakning") : L`${m.packages.length} pakninger`}</span></a>`).join("")}</div>`;
+      <div class="grow"><div class="t">${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${m.source && m.packages[0] && m.packages[0].price ? esc(money(m.packages[0].price, m.packages[0].currency)) + " · " : ""}${mt(m.type)} · ${L("Dyse")} ${range(m.props.min_print_temperature, m.props.max_print_temperature)} · ${L("Plade")} ${range(m.props.min_bed_temperature, m.props.max_bed_temperature)}</div></div>
+      ${ownBy[m.slug] ? has(ownBy[m.slug]) : m.packages.length ? `<span class="small muted">${m.packages.length === 1 ? L("1 pakning") : L`${m.packages.length} pakninger`}</span>` : ""}</a>`).join("")}</div>`;
     if ($("#cNew")) $("#cNew").onclick = () => { const w = qq.split(/\s+/); const known = own[0] && own[0].brand; editFilament({ diameter: 1.75, color: "#888888", brand: known || (b || w[0] || "").toUpperCase(), name: known ? qq : w.slice(1).join(" "), type: t || "" }); };
   };
   let h; $("#cq").oninput = () => { clearTimeout(h); h = setTimeout(doSearch, 300); };
   $("#ct").onchange = doSearch; $("#cb").onchange = doSearch;
-  if (q.q || q.type || q.brand) doSearch();
+  $("#cs").onchange = () => { try { localStorage.catScope = $("#cs").value; } catch {} doSearch(); };
+  if (q.q || q.type || q.brand || catScope() === "mine") doSearch();
   $("#cq").focus();
 });
 
