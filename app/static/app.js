@@ -1051,7 +1051,37 @@ route("location", async ([id]) => {
 
 
 // ------------------------------------------------------------------ scan with the camera: put spools where you are standing
-let scanner = null, scanBusy = false, lastCode = "", lastAt = 0;
+let scanner = null, scanBusy = false, lastCode = "", lastAt = 0, lastPic = null;
+// a copy of the picture a code was read from (for reading the label's text when the barcode is unknown)
+function snapPic(src, w, h) { try { const k = Math.min(1, 1800 / w); const cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k); cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height); lastPic = cv; } catch { lastPic = null; } }
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// brand, material, colour, weight and diameter from a label's text
+function parseLabel(txt, brands) {
+  const lines = String(txt || "").split(/\n/).map((l) => l.replace(/[|_~"“”]+/g, " ").replace(/\s+/g, " ").trim()).filter((l) => l.length > 1);
+  const all = lines.join(" ");
+  const g = {};
+  const bl = [...brands].sort((a, b) => b.length - a.length);
+  g.brand = bl.find((b) => b.length > 2 && new RegExp(`(^|[^a-z0-9])${reEsc(b)}([^a-z0-9]|$)`, "i").test(all)) || (lines.find((l) => /^[A-Z0-9][A-Z0-9 &.-]{2,}$/.test(l) && !/\d{4,}/.test(l)) || "").trim();
+  const TY = ["PETG-CF", "PLA-CF", "PA-CF", "PCTG", "PETG", "PLA+", "PLA", "ABS", "ASA", "TPU", "PC", "PA12", "PA6", "PA", "PBT", "PP", "PVA", "HIPS", "NYLON"];
+  const has = (l, t) => new RegExp(`(^|[^A-Za-z])${reEsc(t)}([^A-Za-z]|$)`, "i").test(l);
+  const tl = lines.find((l) => TY.some((t) => has(l, t))) || "";
+  const ty = TY.find((t) => has(tl, t));
+  if (ty) g.type = ty.replace("+", "").replace("NYLON", "PA");
+  const w = all.match(/(\d+(?:[.,]\d+)?)\s*(kg|gr?)\b/i);
+  if (w) g.nominal_g = Math.round(parseFloat(w[1].replace(",", ".")) * (/kg/i.test(w[2]) ? 1000 : 1));
+  if (/2[.,]85/.test(all)) g.diameter = 2.85; else if (/1[.,]75/.test(all)) g.diameter = 1.75;
+  if (tl) {
+    let n = (g.brand ? tl.replace(new RegExp(reEsc(g.brand), "i"), " ") : tl)
+      .replace(/\b\d+(?:[.,]\d+)?\s*(mm|kg|gr?)\b/gi, " ").replace(/batch:?\s*\S+/i, " ").replace(/\s+/g, " ").trim();
+    if (n.split(" ").length < 2) { const nx = lines[lines.indexOf(tl) + 1] || ""; if (nx && !/\d/.test(nx)) n = `${n} ${nx}`; }
+    g.name = n.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9+]+$/g, "");
+    const CW = [["white", "#f4f4f4"], ["black", "#1a1a1a"], ["light grey", "#c8c8c8"], ["light gray", "#c8c8c8"], ["grey", "#808080"], ["gray", "#808080"], ["silver", "#c0c0c0"], ["gold", "#d4af37"], ["yellow", "#f2d21b"],
+      ["orange", "#f28c1b"], ["red", "#d22b2b"], ["pink", "#f28cb8"], ["purple", "#7b3fa0"], ["violet", "#7b3fa0"], ["green", "#2e9b45"], ["blue", "#2a5fd2"], ["brown", "#7a4a26"], ["beige", "#d8c8a0"], ["natural", "#efe8d8"], ["transparent", "#e8eef0"], ["clear", "#e8eef0"]];
+    const c = CW.find(([w]) => new RegExp(`\\b${w}\\b`, "i").test(g.name));
+    if (c) g.color = c[1];
+  }
+  return g;
+}
 function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
 // read a barcode/QR from a picture: the whole picture and enlarged bands across the middle, with two ways of turning it black and white
@@ -1194,8 +1224,22 @@ route("scan", async () => {
         ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
         ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${esc(m.type)}</div></div></a>`).join("")}</div>` : ""}
         <div class="row" style="margin-top:.6rem"><button class="pri" id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
+        <div id="eanTxt" class="small muted" style="margin-top:.4rem"></div>
         <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
-      $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g });
+      let fromLabel = {};
+      $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code });
+      // read the label's text from the same picture: brand, material, colour and weight fill in the new filament
+      if (lastPic) {
+        const pic = lastPic; $("#eanTxt").textContent = L("🔤 Læser teksten på etiketten…");
+        (async () => { try {
+          await loadOCR();
+          const [txt, fac, fl] = await Promise.all([KochOCR.text(pic), api("/api/catalog/facets").catch(() => ({ brands: [] })), api("/api/filaments").catch(() => [])]);
+          fromLabel = Object.fromEntries(Object.entries(parseLabel(txt, new Set([...fl.map((f) => f.brand), ...fac.brands.map((b) => b[0]), g.brand].filter(Boolean)))).filter(([, v]) => v));
+          if (!$("#eanTxt")) return;
+          const parts = [fromLabel.brand, fromLabel.name || fromLabel.type, fromLabel.nominal_g ? gr(fromLabel.nominal_g) : "", fromLabel.diameter ? fromLabel.diameter + " mm" : ""].filter(Boolean);
+          $("#eanTxt").innerHTML = parts.length ? L`Læst på etiketten: <b>${esc(parts.join(" · "))}</b> – bruges i det nye filament.` : L("Kunne ikke læse teksten på etiketten.");
+        } catch { if ($("#eanTxt")) $("#eanTxt").textContent = ""; } })();
+      }
     } else {
       res.innerHTML = L`<div class="card"><div class="issue warn">Kender ikke koden <b>${esc(r.code)}</b>.</div></div>`;
     }
@@ -1208,7 +1252,7 @@ route("scan", async () => {
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
-      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) handle(result.getText()); });
+      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) { const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(result.getText()); } });
     } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
   // extra reader next to ZXing's own: every 0.7 s the middle of the picture is enlarged and tried again – small barcodes on boxes
@@ -1216,7 +1260,7 @@ route("scan", async () => {
     const v = $("#sVid");
     if (!v) { clearInterval(zxTimer); return; }
     if (kOn || !scanner || !v.videoWidth || scanBusy) return;
-    try { const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) handle(t); } catch {}
+    try { const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) { snapPic(v, v.videoWidth, v.videoHeight); handle(t); } } catch {}
   }, 700);
   $("#sPhoto input").onchange = async (e) => {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return;
@@ -1224,6 +1268,7 @@ route("scan", async () => {
     try {
       await loadZXing();
       const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+      snapPic(img, img.width, img.height);
       let t = zxPicture(img, img.width, img.height);
       if (!t) {
         res.innerHTML = L`<div class="card muted">Stregerne kunne ikke læses – læser tallene under dem… (første gang hentes læseren, ca. 6 MB)</div>`;
@@ -1286,6 +1331,7 @@ route("scan", async () => {
     // first the barcode/QR in the full-resolution frame, then the digits under the bars, and only then a handwritten K-number
     const v = $("#sVid");
     if (v.videoWidth && !kOn) {
+      snapPic(v, v.videoWidth, v.videoHeight);
       try { await loadZXing(); const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t); } } catch {}
       res.innerHTML = L`<div class="card muted">🔢 Læser tallene under stregkoden…</div>`;
       try { await loadOCR(); const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d").drawImage(v, 0, 0);

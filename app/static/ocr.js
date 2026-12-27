@@ -313,5 +313,16 @@
     for (const src of [...runs, all]) for (const L of [13, 12, 8]) for (let i = 0; i + L <= src.length; i++) { const d = src.slice(i, i + L); if (ok(d)) return d; }
     return null;
   }
-  window.KochOCR = { read, learn, readSheet, saveSamples, digits, count: async () => (await getSamples()).length };
+  // all text on a label (brand, material, colour, weight …) – used to fill in a new filament when the barcode is unknown
+  let worker4 = null;
+  async function text(canvas) {
+    if (!worker4) {
+      if (!window.Tesseract) await loadScript(V + "tesseract.min.js");
+      worker4 = await Tesseract.createWorker("eng", 1, { workerPath: V + "worker.min.js", corePath: V, langPath: V + "lang", gzip: true });
+      await worker4.setParameters({ tessedit_pageseg_mode: "11" });
+    }
+    const { data } = await worker4.recognize(canvas);
+    return (data.lines || []).map((l) => (l.text || "").trim()).filter(Boolean).join("\n") || data.text || "";
+  }
+  window.KochOCR = { read, learn, readSheet, saveSamples, digits, text, count: async () => (await getSamples()).length };
 })();

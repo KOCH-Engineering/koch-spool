@@ -1044,4 +1044,8 @@ window.I18N_EN = {
   "Glem": "Forget",
   "Lært fra {}": "Learnt from {}",
   "🔎 Leder igen hos {} – søg igen om et øjeblik.": "🔎 Looking again at {} – search again in a moment.",
+  "🔤 Læser teksten på etiketten…": "🔤 Reading the text on the label…",
+  "Læst på etiketten: {} – bruges i det nye filament.": "Read on the label: {} – used for the new filament.",
+  "Kunne ikke læse teksten på etiketten.": "Could not read the text on the label.",
+  "Læst på etiketten: <b>{}</b> – bruges i det nye filament.": "Read on the label: <b>{}</b> – used for the new filament.",
 };
