@@ -2089,7 +2089,7 @@ def _spool_label_plan(s, f, tape):
         if two[3] < best[3] * 0.8:
             best = two
     lines, sizes, unit, width = best
-    length_mm = (1.5 * mm + width + 2 * mm + q + 1.5 * mm) / mm
+    length_mm = (0.8 * mm + width + 2 * mm + q + 0.8 * mm) / mm      # the printer adds its own margin in the ends
     return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "length_mm": max(25.0, min(150.0, length_mm))}
 
 
@@ -2100,10 +2100,10 @@ def _draw_spool_label(cv, s, f, request, tape, length):
     pl = _spool_label_plan(s, f, tape)
     H, W = tape * mm, (length or pl["length_mm"]) * mm
     m, q, unit = pl["m"], pl["q"], pl["unit"]
-    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{s['id']}"), W - 1.5 * mm - q, (H - q) / 2, q, q)
+    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{s['id']}"), W - 0.8 * mm - q, (H - q) / 2, q, q)
     cv.setFillColorRGB(0, 0, 0)
     # (no colour box: the tape printer only prints black, so it came out as an empty frame)
-    x, maxw = 1.5 * mm, W - 3 * mm - q - 2 * mm
+    x, maxw = 0.8 * mm, W - 1.6 * mm - q - 2 * mm
     y = H - m
     for (font, text, w), sz in zip(pl["lines"], pl["sizes"]):
         y -= unit * w
@@ -2311,7 +2311,8 @@ def _brother(c):
     sh = _meta(c, "brother_shift")
     return {"host": (_meta(c, "brother_host") or os.environ.get("BROTHER_HOST", "")).strip(), "flip": _meta(c, "brother_flip") == "1",
             # the first test print on Henrik's PT-P900W (12 mm) sat ~1.8 mm too high on the tape
-            "shift": float(sh) if sh not in (None, "") else 1.8}
+            "shift": float(sh) if sh not in (None, "") else 1.8,
+            "margin": float(_meta(c, "brother_margin") or 1.0), "chain": _meta(c, "brother_chain") == "1"}
 
 
 @app.get("/api/brother")
@@ -2319,7 +2320,7 @@ def brother_get():
     import brother_pt
     with tx() as c:
         cfg = _brother(c)
-    out = {"host": cfg["host"], "flip": cfg["flip"], "shift": cfg["shift"], "configured": bool(cfg["host"])}
+    out = {"host": cfg["host"], "flip": cfg["flip"], "shift": cfg["shift"], "margin": cfg["margin"], "chain": cfg["chain"], "configured": bool(cfg["host"])}
     if cfg["host"]:
         try:
             out["status"] = brother_pt.status(cfg["host"])
@@ -2338,6 +2339,11 @@ def brother_put(body: dict = Body(...)):
             _set_meta(c, "brother_host", str(body["host"] or "").strip())
         if "flip" in body:
             _set_meta(c, "brother_flip", "1" if body["flip"] else "0")
+        if "margin" in body:
+            v = clean_field("density", body["margin"])
+            _set_meta(c, "brother_margin", str(max(1.0, min(20.0, v))) if v is not None else "")
+        if "chain" in body:
+            _set_meta(c, "brother_chain", "1" if body["chain"] else "0")
         if "shift" in body:
             v = clean_field("density", body["shift"])
             _set_meta(c, "brother_shift", str(max(-5.0, min(5.0, v))) if v is not None else "")
@@ -2378,7 +2384,7 @@ def brother_print(request: Request, body: dict = Body(...)):
         top = max(0, (im.height - pins) // 2)            # keep the middle: the printable part of the tape
         pics.append(im.crop((0, top, im.width, top + pins)) if im.height > pins else im)
     try:
-        n = brother_pt.print_pages(cfg["host"], pics, w, st["media"] if st["media"] in (0x01, 0x03, 0x04) else 0x01, cfg["flip"], cfg["shift"])
+        n = brother_pt.print_pages(cfg["host"], pics, w, st["media"] if st["media"] in (0x01, 0x03, 0x04) else 0x01, cfg["flip"], cfg["shift"], cfg["margin"], cfg["chain"])
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Kunne ikke sende til Brother: {e}")
     return {"ok": True, "labels": len(pics), "tape_mm": w, "media": st["media_name"], "bytes": n}

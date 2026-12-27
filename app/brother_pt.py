@@ -131,7 +131,7 @@ def raster_lines(img, width_mm, flip=False, shift_mm=0.0):
     return lines
 
 
-def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, shift_mm=0.0):
+def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, shift_mm=0.0, chain=False):
     """Bytes for a print job: one label per picture, cut after each, feed and cut after the last."""
     out = bytearray(b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01")
     for i, img in enumerate(pages):
@@ -141,7 +141,9 @@ def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, 
         out += b"\x1biz" + bytes([0x02 | 0x04 | 0x80, media, width_mm, 0]) + n.to_bytes(4, "little") + bytes([page_flag, 0])
         out += b"\x1biM" + bytes([0x40 if cut_each else 0x00])           # auto cut
         out += b"\x1biA\x01"                                              # cut after every label
-        out += b"\x1biK" + bytes([0x08])                                  # no chain printing: feed + cut after the last
+        # chain printing on: the last label stays in the printer and is cut off when the next job starts – no tape wasted
+        # on feeding it out; off: feed and cut after the last label
+        out += b"\x1biK" + bytes([0x00 if chain else 0x08])
         out += b"\x1bid" + int(margin_dots).to_bytes(2, "little")
         out += b"M\x02"                                                   # TIFF PackBits
         for ln in lines:
@@ -154,7 +156,7 @@ def job(pages, width_mm, media=0x01, margin_dots=14, cut_each=True, flip=False, 
     return bytes(out)
 
 
-def print_pages(host, pages, width_mm, media=0x01, flip=False, shift_mm=0.0):
-    data = job(pages, width_mm, media, flip=flip, shift_mm=shift_mm)
+def print_pages(host, pages, width_mm, media=0x01, flip=False, shift_mm=0.0, margin_mm=1.0, chain=False):
+    data = job(pages, width_mm, media, margin_dots=max(14, round(margin_mm * DPI / 25.4)), flip=flip, shift_mm=shift_mm, chain=chain)
     _talk(host, data, want=0, timeout=30)
     return len(data)
