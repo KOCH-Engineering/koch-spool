@@ -855,11 +855,23 @@ def link_delete(lid: int):
 
 
 # ------------------------------------------------------------------ rooms and locations (Kontor > Reol A, hylde 2)
+def _loc_extra(c, l):
+    """'På gulv' can be several places in one room: then the note tells them apart (or the number if there is no note)."""
+    d = _loc_dupe(c, l["name"], l.get("room_id"), l["id"])
+    if not d:
+        return ""
+    return (l.get("notes") or "").strip()[:40] or f"#{l['id']}"
+
+
 def loc_label(c, lid):
     if not lid:
         return ""
-    l = one(c, "SELECT l.name, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
-    return (f"{l['room']} · {l['name']}" if l and l.get("room") else (l or {}).get("name", "")) if l else ""
+    l = one(c, "SELECT l.id, l.name, l.notes, l.room_id, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
+    if not l:
+        return ""
+    x = _loc_extra(c, l)
+    name = f"{l['name']} ({x})" if x else l["name"]
+    return f"{l['room']} · {name}" if l.get("room") else name
 
 
 @app.get("/api/rooms")
@@ -901,7 +913,10 @@ def locations():
             LEFT JOIN rooms r ON r.id=l.room_id
             LEFT JOIN spools s ON s.location_id=l.id AND s.status='active' GROUP BY l.id ORDER BY r.name IS NULL, r.name, l.name"""))
         for l in out:
-            l["label"] = f"{l['room']} · {l['name']}" if l.get("room") else l["name"]
+            x = _loc_extra(c, l)
+            l["same_name"] = bool(x)
+            name = f"{l['name']} ({x})" if x else l["name"]
+            l["label"] = f"{l['room']} · {name}" if l.get("room") else name
         return out
 
 
@@ -920,8 +935,6 @@ def location_add(body: dict = Body(...)):
     if not name:
         raise HTTPException(400, "Navn mangler")
     with tx() as c:
-        if _loc_dupe(c, name, body.get("room_id")):
-            raise HTTPException(409, "Der er allerede en placering med det navn i rummet – giv den et navn, der skiller dem ad (fx \"På gulv ved vinduet\")")
         return {"id": c.execute("INSERT INTO locations(name,notes,room_id) VALUES(?,?,?)",
                                 (name, body.get("notes", ""), body.get("room_id") or None)).lastrowid}
 
@@ -929,32 +942,11 @@ def location_add(body: dict = Body(...)):
 @app.put("/api/locations/{lid}")
 def location_update(lid: int, body: dict = Body(...)):
     with tx() as c:
-        cur = one(c, "SELECT * FROM locations WHERE id=?", lid)
-        if cur and _loc_dupe(c, body.get("name") or cur["name"], body["room_id"] if "room_id" in body else cur["room_id"], lid):
-            raise HTTPException(409, "Der er allerede en placering med det navn i rummet – giv den et navn, der skiller dem ad (fx \"På gulv ved vinduet\")")
         c.execute("UPDATE locations SET name=COALESCE(?,name), notes=COALESCE(?,notes), wled_url=COALESCE(?,wled_url) WHERE id=?",
                   (body.get("name"), body.get("notes"), body.get("wled_url"), lid))
         if "room_id" in body:
             c.execute("UPDATE locations SET room_id=? WHERE id=?", (body.get("room_id") or None, lid))
     return {"ok": True}
-
-
-@app.post("/api/locations/{lid}/merge")
-def location_merge(lid: int, body: dict = Body(...)):
-    """Move everything from this location to another one and remove this one (for two places that are really the same)."""
-    into = int(body.get("into") or 0)
-    with tx() as c:
-        a, b = one(c, "SELECT * FROM locations WHERE id=?", lid), one(c, "SELECT * FROM locations WHERE id=?", into)
-        if not a or not b or lid == into:
-            raise HTTPException(404, "Placeringen findes ikke")
-        sp = [r["id"] for r in c.execute("SELECT id FROM spools WHERE location_id=?", (lid,))]
-        c.execute("UPDATE spools SET location_id=? WHERE location_id=?", (into, lid))
-        for sid in sp:
-            _log(c, sid, "move", None, None, f"Flyttet til {loc_label(c, into)}")
-        if a.get("notes") and not b.get("notes"):
-            c.execute("UPDATE locations SET notes=? WHERE id=?", (a["notes"], into))
-        c.execute("DELETE FROM locations WHERE id=?", (lid,))
-    return {"ok": True, "moved": len(sp), "into": into}
 
 
 @app.delete("/api/locations/{lid}")
@@ -2982,7 +2974,11 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
     q = H - 2 * m
     cv.drawImage(_qr(f"{base_url(request)}/#/location/{lid}"), W - m - q, m, q, q)
     maxw = W - 2 * m - q - 3 * mm
+    with tx() as c:
+        extra = _loc_extra(c, loc)
     lines = [("Helvetica-Bold", loc["name"])]
+    if extra and not extra.startswith("#"):          # same name as another place in the room: the note tells them apart
+        lines.append(("Helvetica", extra))
     if loc.get("room") and tape >= 12:
         lines.append(("Helvetica", loc["room"]))
     n = len(lines)

@@ -926,9 +926,7 @@ async function rooms(force) { if (!ROOMS || force) ROOMS = await api("/api/rooms
 route("locations", async () => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
   const tp = () => lsGet("tape") || 24;
-  const nk = (l) => `${l.room_id || 0}|${String(l.name).trim().toLowerCase().replace(/\s+/g, " ")}`;
-  const cnt = {}; ls.forEach((l) => (cnt[nk(l)] = (cnt[nk(l)] || 0) + 1));
-  const card = (l) => L`<div class="card loccard${cnt[nk(l)] > 1 ? " dupe" : ""}"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b>${cnt[nk(l)] > 1 ? L` <span class="pill err" title="Samme navn som en anden placering her – ret eller flet dem">⚠ dobbelt</span>` : ""}<div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
+  const card = (l) => L`<div class="card loccard"><a href="#/location/${l.id}" style="color:inherit;text-decoration:none;display:block"><b>${esc(l.name)}</b><div class="muted small">${l.spools} ruller · ${gr(l.grams)}</div>${l.notes ? `<div class="small">${esc(l.notes)}</div>` : ""}</a>
     <a class="btn sm lbtn" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="Print label til kassen/hylden (${tp()} mm tape)">🏷️</a></div>`;
   const groups = rs.map((r) => ({ r, ls: ls.filter((l) => l.room_id === r.id) }));
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
@@ -988,18 +986,11 @@ route("location", async ([id]) => {
     <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
     <img id="lPrev2" class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}`)}" style="flex-basis:100%">
     <a class="btn pri" id="lLbl" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a>
-    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button id="mrgL" title="Flyt alt herfra til en anden placering og fjern denne">Flet med …</button><button class="del" id="delL">Slet</button></div></div>
+    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
   tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; $("#lLbl").href = u; $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u); };
   $("#edL").onclick = () => editLoc(l);
-  $("#mrgL").onclick = () => {
-    const others = ls.filter((x) => x.id !== l.id).sort((a, b) => (b.room_id === l.room_id) - (a.room_id === l.room_id) || (b.name.toLowerCase() === l.name.toLowerCase()) - (a.name.toLowerCase() === l.name.toLowerCase()));
-    dialog(L`<h2>Flet ${esc(l.name)} med …</h2><p class="small muted">Alle ruller herfra (${sp.length}) flyttes til den placering, du vælger, og ${esc(l.name)} fjernes. Labels på den anden placering virker stadig.</p>
-      <label class="f">Flyt til<select name="into">${others.map((x) => `<option value="${x.id}">${esc(x.label || x.name)}${x.notes ? " – " + esc(x.notes) : ""}</option>`).join("")}</select></label>
-      <div class="row" style="margin-top:1rem"><button class="pri">Flet</button></div>`,
-    async (f) => { const r = await run(() => post(`/api/locations/${l.id}/merge`, { into: +f.into.value })); toast(L`Flettet – ${r.moved} ruller flyttet`); await locs(true); go(`#/location/${r.into}`); });
-  };
   $("#delL").onclick = async () => { if (await confirmDlg(L`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), L("Slettet")); await locs(true); go("#/locations"); } };
 });
 
@@ -1055,7 +1046,7 @@ route("scan", async () => {
   const fillLocs = () => {
     const rid = $("#sRoom").value;
     const opts = ls.filter((l) => !rid || String(l.room_id) === rid);
-    $("#sLoc").innerHTML = L`<option value="">(ingen placering)</option>` + opts.map((l) => `<option value="${l.id}" ${String(l.id) === loc ? "selected" : ""}>${esc(rid ? l.name : l.label || l.name)}</option>`).join("");
+    $("#sLoc").innerHTML = L`<option value="">(ingen placering)</option>` + opts.map((l) => `<option value="${l.id}" ${String(l.id) === loc ? "selected" : ""}>${esc(rid ? String(l.label || l.name).replace(/^.*? · /, "") : l.label || l.name)}</option>`).join("");
   };
   fillLocs();
   $("#sRoom").onchange = () => { lsSet("scanRoom", $("#sRoom").value); loc = ""; fillLocs(); lsSet("scanLoc", $("#sLoc").value); };
