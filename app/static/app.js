@@ -538,7 +538,7 @@ route("scan", async () => {
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
-    <video id="sVid" playsinline muted style="width:100%;height:140px;object-fit:cover;border-radius:10px;background:#111;display:none"></video>
+    <video id="sVid" class="camview" playsinline muted style="display:none"></video>
     <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
