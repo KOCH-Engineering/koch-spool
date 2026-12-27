@@ -116,6 +116,59 @@ function spoolItem(s) {
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
+// ------------------------------------------------------------------ trusted people: see each other's stock
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast(L("Kopieret")); } catch { prompt(L("Kopiér linket:"), t); } }
+function trustedDialog(t, done) {
+  t = t || { share_counts: true, share_locations: false, sharing: true };
+  dialog(L`<h2>${t.id ? L("Ret betroet") : L("Ny betroet")}</h2>
+    <div class="form"><label class="f full">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin"></label>
+    <label class="row small full"><input type="checkbox" name="sharing" ${t.sharing ? "checked" : ""}> Personen må se mit lager (filament og mængde)</label>
+    <label class="row small full"><input type="checkbox" name="share_counts" ${t.share_counts ? "checked" : ""}> … og antal ruller</label>
+    <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> … og hvor rullerne ligger (rum og placering)</label>
+    <label class="f full">Personens link (valgfrit – så kan du se personens lager)<input name="their_link" value="" placeholder="${t.following ? L("gemt – lad stå tomt for at beholde det") : "https://…|…"}"></label></div>
+    <p class="small muted">Priser og K-numre deles aldrig. Slår du delingen fra, holder linket op med at virke med det samme.</p>
+    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
+  async (f) => {
+    const b = { name: f.name.value, share_counts: f.share_counts.checked, share_locations: f.share_locations.checked };
+    if (f.their_link.value.trim()) b.their_link = f.their_link.value.trim();
+    if (t.id) { if (f.sharing.checked !== !!t.sharing) b.sharing = f.sharing.checked; await run(() => put(`/api/trusted/${t.id}`, b), L("Gemt")); }
+    else { b.share = f.sharing.checked; await run(() => post("/api/trusted", b), L("Gemt")); }
+    done();
+  });
+  if (t.id) $("#tDel").onclick = async () => { if (await confirmDlg(L`Slet ${t.name}? Personens link til dit lager holder op med at virke.`)) { await run(() => del(`/api/trusted/${t.id}`), L("Slettet")); $("#dlg").close(); done(); } };
+}
+route("trusted", async () => {
+  const d = await api("/api/trusted");
+  app.innerHTML = L`<p class="small"><a href="#/stock">← Lagerstatus</a></p><div class="row sp"><h1>Betroede</h1><button class="pri" id="tAdd">+ Ny betroet</button></div>
+    <p class="small muted">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden (ingen fælles server), og du kan trække det tilbage når som helst. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
+    <div class="card"><label class="f" style="max-width:24rem">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet"></label></div>
+    <div class="card" style="margin-top:.8rem"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
+    <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:.8rem" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
+      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
+      <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:.8rem">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
+  const reload = () => render();
+  $("#tAdd").onclick = () => trustedDialog(null, reload);
+  $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
+  $$("[data-tedit]").forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), reload)));
+  $$("[data-tcopy]").forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
+  const stocks = {};
+  const draw = () => {
+    const words = $("#tQ").value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const [id, st] of Object.entries(stocks)) {
+      const el = $(`[data-ts="${id}"]`);
+      if (!el) continue;
+      if (st.error) { el.innerHTML = `<span style="color:var(--err)">${esc(st.error)}</span>`; continue; }
+      const rows = st.items.filter((it) => !words.length || words.every((w) => [it.brand, it.name, it.type, ...(it.locations || [])].join(" ").toLowerCase().includes(w)));
+      el.classList.toggle("muted", !rows.length);
+      el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${esc(it.type || "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
+        <div class="muted" style="margin-top:.3rem">${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : L("Lageret er tomt.");
+    }
+  };
+  $("#tQ").oninput = draw;
+  await Promise.all(d.items.filter((t) => t.following).map(async (t) => { try { stocks[t.id] = await api(`/api/trusted/${t.id}/stock`); } catch (e) { stocks[t.id] = { error: e.message }; } }));
+  draw();
+});
+
 // ------------------------------------------------------------------ print results: learn from your own prints
 const ISSUE_NAMES = { stringing: L("Tråde (stringing)"), warping: L("Slår sig / løfter sig"), adhesion: L("Dårlig hæftning til pladen"), layer_shift: L("Lagforskydning"),
   under_extrusion: L("For lidt materiale"), over_extrusion: L("For meget materiale"), rough_surface: L("Ru overflade"), supports: L("Støtte svær at fjerne"),
@@ -301,7 +354,7 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? L`<a href="#/scan" class="card nextk"><div><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></div><div class="small muted">Skriv det på rullen med tusch – eller print labelen<br><span style="color:var(--acc2)">📷 Scan rullen ind →</span></div></a>` : ""}
+  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${esc(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   ${sys ? `<a href="#/system" id="sline" class="sysline">${serverLine(sys)}</a>` : ""}<h2>Lager</h2>
   <div class="grid">
@@ -1065,7 +1118,7 @@ route("stock", async (_, q) => {
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
     <tr><th></th><th>I alt</th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
   }
-  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   <div class="grid">
     <div class="card"><div class="muted small">Lagerværdi</div><div class="big">${kr(d.total.value)}</div><div class="small muted">ud fra listepris eller købspris</div></div>
     <div class="card"><div class="muted small">På lager</div><div class="big">${gr(d.total.grams)}</div><div class="small muted">${d.total.spools} aktive ruller</div></div>

@@ -107,7 +107,7 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 @media(max-width:700px){.camview{height:140px;object-fit:cover}}
 .ocrbox{position:absolute;left:15%;right:15%;top:30%;bottom:30%;border:2px dashed rgba(255,255,255,.85);border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.18);pointer-events:none}
 #foot{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nextk{display:flex;align-items:center;gap:1.2rem;flex-wrap:wrap;border:2px solid var(--acc);background:#fff7f0;color:inherit;margin:0 0 1rem;text-decoration:none}.nextk:hover{text-decoration:none;background:#fff0e6}.nextk .k{font-size:2.6rem;font-weight:800;letter-spacing:.06em;line-height:1.1;color:var(--ink)}
+.nextk{display:inline-block;padding:.45rem .9rem .5rem;border:2px solid var(--acc);background:#fff7f0;color:inherit;margin:0;text-decoration:none}.nextk-help{margin:.3rem 0 1rem}.nextk:hover{text-decoration:none;background:#fff0e6}.nextk .k{font-size:2.6rem;font-weight:800;letter-spacing:.06em;line-height:1.1;color:var(--ink)}
 .ocrcell{position:relative;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff}.ocrcell img{width:34px;height:34px;display:block}.ocrcell span{position:absolute;right:2px;bottom:0;font-size:.65rem;color:var(--acc2);font-weight:700}.ocrcell.off{opacity:.25;outline:2px solid var(--err)}
 .lprev{display:block;width:100%;max-width:300px;height:auto;margin:.3rem 0 .6rem;border:1px solid #c9ced4;border-radius:4px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}.lprev.sm{max-width:220px;margin:.35rem 0 0}
 .labelcard{grid-column:span 2}.labelcard .lprev{max-width:420px}@media(max-width:700px){.labelcard{grid-column:auto}}
@@ -130,3 +130,4 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 /* K-numbers: B612 Mono (made for cockpit displays – read fast and without mistakes). SIL OFL 1.1, see fonts/B612-OFL.txt */
 @font-face { font-family: "B612 Mono"; src: url("/static/fonts/b612-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 .nextk .k, .kcode { font-family: "B612 Mono", ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: .02em; }
+.tstock table td:first-child{width:1.6rem;padding-right:.2rem}.tstock table{width:100%}

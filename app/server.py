@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS print_runs(
   id INTEGER PRIMARY KEY, printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL, ts REAL, file TEXT DEFAULT '',
   state TEXT DEFAULT 'done', progress REAL, duration_s REAL, grams TEXT DEFAULT '[]', settings TEXT DEFAULT '{}', meta TEXT DEFAULT '{}',
   spools TEXT DEFAULT '[]', job_id INTEGER, rating INTEGER, issues TEXT DEFAULT '[]', note TEXT DEFAULT '', photo TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS trusted(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, token TEXT DEFAULT '', share_counts INTEGER DEFAULT 1, share_locations INTEGER DEFAULT 0,
+  their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
   status TEXT DEFAULT 'done', notes TEXT DEFAULT '');
@@ -211,7 +214,7 @@ def code_ok(request: Request):
 @app.middleware("http")
 async def guard(request: Request, call_next):
     p = request.url.path
-    open_paths = ("/api/version", "/api/login", "/api/health")
+    open_paths = ("/api/version", "/api/login", "/api/health", "/api/shared/stock")    # shared/stock checks its own token
     if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths:
         if not code_ok(request):
             return JSONResponse({"detail": "Adgangskode mangler eller er forkert"}, status_code=401)
@@ -1785,6 +1788,142 @@ def community(filament_id: int):
     idx = community_index()
     gs = [g for g in idx.get("groups", []) if n(g["filament"]["brand"]) == n(f["brand"]) and n(g["filament"]["name"]) == n(f["name"])]
     return {"groups": gs, "min": idx.get("min_contributors", 3), "generated": idx.get("generated"), "error": bool(idx.get("error")), "repo": PROFILES_REPO}
+
+
+# ------------------------------------------------------------------ trusted people: see each other's stock
+# Each person gives the other a private link with a key. The servers fetch from each other directly – no shared server.
+# Only filament (brand, name, material, colour) and grams left – and, if chosen per person, the number of spools and where they are.
+import hmac as _hmac
+import secrets as _secrets
+_trusted_cache: dict = {}
+
+
+def _share_link(request, t):
+    return f"{base_url(request)}|{t['token']}"
+
+
+def _trusted_out(request, t):
+    return {"id": t["id"], "name": t["name"], "share_counts": bool(t["share_counts"]), "share_locations": bool(t["share_locations"]),
+            "sharing": bool(t["token"]), "link": _share_link(request, t) if t["token"] else "", "seen": t["seen"],
+            "their_url": t["their_url"], "following": bool(t["their_url"] and t["their_token"])}
+
+
+@app.get("/api/trusted")
+def trusted_list(request: Request):
+    with tx() as c:
+        return {"me": _meta(c, "share_name") or "", "items": [_trusted_out(request, t) for t in rows(c.execute("SELECT * FROM trusted ORDER BY name"))]}
+
+
+@app.put("/api/trusted/me")
+def trusted_me(body: dict = Body(...)):
+    with tx() as c:
+        _set_meta(c, "share_name", str(body.get("name") or "").strip()[:60])
+    return {"ok": True}
+
+
+def _parse_link(link):
+    link = str(link or "").strip()
+    if "|" not in link:
+        raise HTTPException(400, "Linket skal se sådan ud: https://adresse|nøgle")
+    url, tok = link.rsplit("|", 1)
+    url = _norm_url(url)
+    if not re.match(r"^https?://[^\s/]+", url) or not re.fullmatch(r"[A-Za-z0-9_\-]{20,100}", tok.strip()):
+        raise HTTPException(400, "Linket skal se sådan ud: https://adresse|nøgle")
+    return url, tok.strip()
+
+
+@app.post("/api/trusted")
+def trusted_add(request: Request, body: dict = Body(...)):
+    """{"name", "share": true → make a link for them, "their_link": "https://their-server|key" → see their stock}"""
+    name = str(body.get("name") or "").strip()[:60]
+    if not name:
+        raise HTTPException(400, "Navn mangler")
+    url, tok = _parse_link(body["their_link"]) if body.get("their_link") else ("", "")
+    with tx() as c:
+        tid = c.execute("INSERT INTO trusted(name,token,share_counts,share_locations,their_url,their_token,created) VALUES(?,?,?,?,?,?,?)",
+                        (name, _secrets.token_urlsafe(24) if body.get("share", True) else "", 1 if body.get("share_counts", True) else 0,
+                         1 if body.get("share_locations") else 0, url, tok, now())).lastrowid
+        return _trusted_out(request, one(c, "SELECT * FROM trusted WHERE id=?", tid))
+
+
+@app.put("/api/trusted/{tid}")
+def trusted_update(tid: int, request: Request, body: dict = Body(...)):
+    with tx() as c:
+        t = one(c, "SELECT * FROM trusted WHERE id=?", tid)
+        if not t:
+            raise HTTPException(404, "Personen findes ikke")
+        if "name" in body and str(body["name"]).strip():
+            c.execute("UPDATE trusted SET name=? WHERE id=?", (str(body["name"]).strip()[:60], tid))
+        for k in ("share_counts", "share_locations"):
+            if k in body:
+                c.execute(f"UPDATE trusted SET {k}=? WHERE id=?", (1 if body[k] else 0, tid))
+        if "sharing" in body:     # off = the old link stops working at once; on again = a new link
+            c.execute("UPDATE trusted SET token=? WHERE id=?", (_secrets.token_urlsafe(24) if body["sharing"] else "", tid))
+        if "their_link" in body:
+            url, tok = _parse_link(body["their_link"]) if body["their_link"] else ("", "")
+            c.execute("UPDATE trusted SET their_url=?, their_token=? WHERE id=?", (url, tok, tid))
+            _trusted_cache.pop(tid, None)
+        return _trusted_out(request, one(c, "SELECT * FROM trusted WHERE id=?", tid))
+
+
+@app.delete("/api/trusted/{tid}")
+def trusted_delete(tid: int):
+    with tx() as c:
+        c.execute("DELETE FROM trusted WHERE id=?", (tid,))
+    _trusted_cache.pop(tid, None)
+    return {"ok": True}
+
+
+@app.get("/api/shared/stock")
+def shared_stock(t: str = ""):
+    """What a trusted person sees – only with their own key."""
+    if not t or len(t) < 20:
+        raise HTTPException(401, "Nøgle mangler")
+    with tx() as c:
+        who = next((x for x in rows(c.execute("SELECT * FROM trusted WHERE token<>''")) if _hmac.compare_digest(x["token"], t)), None)
+        if not who:
+            time.sleep(0.5)
+            raise HTTPException(401, "Ugyldig nøgle")
+        c.execute("UPDATE trusted SET seen=? WHERE id=?", (now(), who["id"]))
+        items = []
+        for f in rows(c.execute("SELECT id, brand, name, type, color FROM filaments ORDER BY type, brand, name")):
+            sp = rows(c.execute("""SELECT s.remaining_g, l.name AS loc, r.name AS room FROM spools s LEFT JOIN locations l ON l.id=s.location_id
+                                   LEFT JOIN rooms r ON r.id=l.room_id WHERE s.filament_id=? AND s.status='active'""", (f["id"],)))
+            if not sp:
+                continue
+            it = {"brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"], "grams": round(sum(x["remaining_g"] or 0 for x in sp))}
+            if who["share_counts"]:
+                it["spools"] = len(sp)
+            if who["share_locations"]:
+                it["locations"] = sorted({" · ".join(v for v in (x["room"], x["loc"]) if v) for x in sp if x["loc"]})
+            items.append(it)
+        return {"owner": _meta(c, "share_name") or APP_NAME, "for": who["name"], "generated": now(), "items": items}
+
+
+@app.get("/api/trusted/{tid}/stock")
+def trusted_stock(tid: int, fresh: int = 0):
+    """Their stock, fetched from their server (kept for 5 minutes)."""
+    with tx() as c:
+        t = one(c, "SELECT * FROM trusted WHERE id=?", tid)
+    if not t or not t["their_url"]:
+        raise HTTPException(404, "Du har ikke et link til denne persons lager")
+    hit = _trusted_cache.get(tid)
+    if hit and not fresh and time.time() - hit[0] < 300:
+        return hit[1]
+    import urllib.parse
+    url = f"{t['their_url'].rstrip('/')}/api/shared/stock?{urllib.parse.urlencode({'t': t['their_token']})}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "koch-spool", "Accept": "application/json"}), timeout=10) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise HTTPException(502, "Linket virker ikke længere – bed om et nyt" if e.code == 401 else f"Kunne ikke hente lageret: HTTP {e.code}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke nå {t['their_url']}: {e}")
+    out = {"owner": str(data.get("owner") or t["name"])[:60], "generated": data.get("generated"), "fetched": now(),
+           "items": [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
+                     for it in (data.get("items") or [])[:5000] if isinstance(it, dict)]}
+    _trusted_cache[tid] = (time.time(), out)
+    return out
 
 
 def _median(xs):
