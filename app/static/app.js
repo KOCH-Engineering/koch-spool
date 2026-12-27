@@ -514,8 +514,11 @@ route("location", async ([id]) => {
   if (!l) throw new Error("Placeringen findes ikke");
   const sp = await api(`/api/spools?location_id=${id}`);
   app.innerHTML = `<p class="small"><a href="#/locations">← Placeringer</a></p><div class="row sp"><h1>${l.room ? `<span class="muted" style="font-weight:400">${esc(l.room)} ·</span> ` : ""}${esc(l.name)}</h1><div class="row">
-    <a class="btn pri" target="_blank" href="/label/location/${l.id}.pdf">🏷️ Hyldelabel (Zebra 4×6")</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
+    <select id="lTape" title="Tapebredde (mm)">${[12, 18, 24, 36].map((t) => `<option ${String(t) === (lsGet("tape") || "24") ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <a class="btn pri" id="lLbl" target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${lsGet("tape") || 24}">🏷️ Label (Brother)</a>
+    <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a><button id="edL">Ret</button><button class="del" id="delL">Slet</button></div></div>
     ${l.notes ? `<p class="muted">${esc(l.notes)}</p>` : ""}<div class="list">${sp.map(spoolItem).join("") || `<div class="card muted">Ingen aktive ruller her.</div>`}</div>`;
+  $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); $("#lLbl").href = `/label/location/${l.id}/tape.pdf?tape=${e.target.value}`; };
   $("#edL").onclick = () => editLoc(l);
   $("#delL").onclick = async () => { if (await confirmDlg(`Slet placeringen ${esc(l.name)}? Rullerne beholdes, men mister placeringen.`)) { await run(() => del(`/api/locations/${l.id}`), "Slettet"); await locs(true); go("#/locations"); } };
 });
@@ -561,6 +564,18 @@ route("scan", async () => {
     scanBusy = true; lastCode = code; lastAt = Date.now();
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
     const res = $("#sRes");
+    const lm = code.match(/#\/location\/(\d+)/);
+    if (lm) {
+      const l = ls.find((x) => x.id === +lm[1]);
+      if (l) {
+        $("#sRoom").value = l.room_id ? String(l.room_id) : ""; lsSet("scanRoom", $("#sRoom").value);
+        loc = String(l.id); fillLocs(); $("#sLoc").value = loc; lsSet("scanLoc", loc);
+        res.innerHTML = `<div class="card" style="border-color:#a5d8ff;background:#e7f5ff">📍 Placering valgt: <b>${esc(l.label || l.name)}</b>. Scan nu rullerne, der ligger her.</div>`;
+        logLine(`📍 ${esc(l.label || l.name)}`);
+      } else res.innerHTML = `<div class="card"><div class="issue warn">Ukendt placering</div></div>`;
+      setTimeout(() => (scanBusy = false), 800);
+      return;
+    }
     res.innerHTML = `<div class="card muted">Slår ${esc(code)} op…</div>`;
     setTimeout(() => res.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
     let r;

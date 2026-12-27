@@ -13,7 +13,8 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Printere via PrusaLink**: live status, aktuelle temperaturer og job på forsiden; printerens model, dyse og værktøjer læses automatisk. Når et print er færdigt, foreslås forbruget trukket fra rullerne
 - **Kompatibilitet**: filament mod printer (temperaturer, hærdet dyse til fiber, kabinet, filter) og **multi-filament-print** (fx INDX: fælles pladetemperatur, materialepar der hæfter / slip-lag / opløselig støtte, nok filament på hver rulle)
 - **Print-log**: forbruget pr. værktøj trækkes fra de rigtige ruller
-- **Labels**: rullelabel til Brother P-touch (TZe 12/18/24/36 mm) og hyldelabel til Zebra 4×6" – med QR-kode til rullen/hylden
+- **Labels** til Brother P-touch (TZe 12/18/24/36 mm): rullelabel og placeringslabel (navn, rum og QR-kode – uden indholdsliste, så den passer, når ruller flyttes). Rullelabelen har ingen placering, så den passer altid. Valgfri stor hyldelabel med indholdsliste til Zebra 4×6"
+- **Flyt ruller med scanning**: scan placeringens label for at vælge placeringen, og scan derefter rullerne, der ligger der
 - **Label-kø**: nye ruller lægges selv i køen (kan slås fra); flueben til/fra pr. label, og **Print valgte** giver én PDF med én label pr. side til Brother P-touch. Bagefter fjernes de printede fra køen
 - **Import fra Part-DB**: indsæt kategoriens link eller nummer, se listen med katalog-match og vælg hvad der skal med
 - **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)

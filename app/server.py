@@ -1939,6 +1939,48 @@ def label_queue_pdf(request: Request, tape: int = 24, length: int = 70, ids: str
                     headers={"Content-Disposition": f'inline; filename="labels-{len(pairs)}.pdf"'})
 
 
+@app.get("/label/location/{lid}/tape.pdf")
+def label_location_tape(lid: int, request: Request, tape: int = 24, length: int = 70):
+    """Shelf/box label on Brother P-touch tape: placement name, room and a QR code – no list of contents,
+    so it stays right when spools are moved (the QR always shows what is there now)."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    with tx() as c:
+        loc = one(c, "SELECT l.*, r.name room FROM locations l LEFT JOIN rooms r ON r.id=l.room_id WHERE l.id=?", lid)
+        if not loc:
+            raise HTTPException(404)
+    tape, length, (W, H) = _label_size(tape, length)
+    m = 1.2 * mm
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(W, H))
+    cv.setTitle(f"{loc.get('room') or ''} {loc['name']}".strip())
+    q = H - 2 * m
+    cv.drawImage(_qr(f"{base_url(request)}/#/location/{lid}"), W - m - q, m, q, q)
+    maxw = W - 2 * m - q - 3 * mm
+    lines = [("Helvetica-Bold", loc["name"])]
+    if loc.get("room") and tape >= 12:
+        lines.append(("Helvetica", loc["room"]))
+    n = len(lines)
+    big = min((H - 2 * m) * (0.62 if n > 1 else 0.8) / (mm / 2.835), 26)
+    sizes = []
+    for i, (font, text) in enumerate(lines):
+        sz = big if i == 0 else big * 0.55
+        while sz > 4.5 and stringWidth(text, font, sz) > maxw:
+            sz -= 0.25
+        sizes.append(sz)
+    total = sum(sizes) * 1.15
+    y = (H + total) / 2
+    for (font, text), sz in zip(lines, sizes):
+        y -= sz * 1.15
+        cv.setFont(font, sz)
+        cv.drawString(m, y + sz * 0.2, _fit(cv, text, font, sz, maxw))
+    cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
+
+
 @app.get("/label/location/{lid}.pdf")
 def label_location(lid: int, request: Request):
     """Shelf/box label for a Zebra 4x6\" shipping label (101.6 x 152.4 mm), listing what is stored there."""
