@@ -77,11 +77,11 @@
     <div>
       <p>Choose the room and shelf, then scan. The app works out what the spool is and puts it there – a second scan of the same spool moves it instead of adding it twice.</p>
       <ul class="ticks">
-        <li><b>Prusament QR code</b> – looks up the spool on prusament.com and picks exactly the right filament, weight and production date included.</li>
-        <li><b>EAN barcode</b> on the box – matched against the catalogue.</li>
-        <li><b>K-numbers</b> – every spool gets a short id (K001, K002 …) that never changes. Print it on a label, or just write it on the spool with a marker.</li>
-        <li><b>Hand-written K-numbers</b> are read by the camera (OCR). A practice sheet and every confirmed reading teach it <i>your</i> handwriting.</li>
-        <li><b>Shelf labels</b> – scan the shelf first, then the spools on it.</li>
+        <li><b>QR codes</b> – Prusament's QR looks the spool up on prusament.com (right filament, weight and production date); the app's own spool and shelf labels carry a QR too.</li>
+        <li><b>Barcodes from any brand</b> – matched against the catalogue and the shops it has read. An unknown one is looked up online, the brand is guessed from your other filaments, and one tap creates it.</li>
+        <li><b>K-numbers</b> – every spool gets a short id (K001, K002 …) for good. Print it on a label or write it with a marker; a spool can also take over another number.</li>
+        <li><b>Hand-written K-numbers</b> are read by the camera (OCR) – once, or in <b>K-scanner</b> mode. Print the <b>practice sheet</b>, write on it, and every confirmed or corrected reading teaches it <i>your</i> handwriting; it shows how many of the last readings were right.</li>
+        <li><b>Shelf labels</b> – scan the shelf first, then the spools on it, and they move there.</li>
       </ul>
       <div class="callout">Runs in the browser as an app (PWA) on iPhone, Android and PC – nothing to install from an app store.</div>
     </div>
@@ -96,10 +96,10 @@
         <li>Asks the printer which <b>tape is loaded</b> (12–36 mm) and makes the label for it.</li>
         <li>The label is only as long as its text: about <b>35 mm on 12 mm tape</b>.</li>
         <li>The <b>preview</b> shows exactly what is printed – including the edge the printer can't reach.</li>
-        <li>New spools wait in a <b>label queue</b>; tick the ones you want and print them as one strip with perforation.</li>
+        <li>New spools wait in a <b>label queue</b> and print as one strip. <b>Box and shelf labels</b> for a whole room or area in one go.</li>
       </ul>
     </div>
-    <img src="img/labels-examples.jpg" alt="Example spool labels" style="width:100%;max-height:92mm;object-fit:contain;object-position:top">
+    <img src="img/labels-examples.jpg" alt="Example spool labels" style="width:100%;max-height:72mm;object-fit:contain;object-position:top">
   </div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>2</span></div>
 </section>
@@ -113,20 +113,27 @@
     <div>
       <ul class="ticks">
         <li><b>Live status</b> from PrusaLink: what is printing, progress, temperatures.</li>
-        <li>Set which spool sits in the printer – per tool on a <b>CORE One INDX</b>.</li>
+        <li>Set which spool sits in the printer – on a <b>CORE One INDX</b> one tile per tool (4 or 8), chosen from your stock.</li>
         <li>When a print ends, the grams from the sliced file are <b>taken off automatically</b> – a stopped print only for the part it got through. One tap undoes it.</li>
-        <li>Reads the printer's own setup: model, nozzle size and tools.</li>
-        <li><b>Compatibility check</b>: can this printer print this filament? Which materials work together in a multi-material print?</li>
+        <li>Reads the printer's own setup: model, nozzle size and tools. A <b>print log</b> shows what each tool used.</li>
       </ul>
     </div>
     <img class="shot" src="img/spool.jpg" alt="A spool with weight, place and label preview">
   </div>
 
-  <div class="kicker" style="margin-top:7mm">Stock</div>
+  <div class="kicker" style="margin-top:6mm">Compatibility</div>
+  <h2>Will it print – and with what?</h2>
+  <div class="grid3" style="margin-top:3mm">
+    <div class="tile"><div class="ic">✅</div><h3>Filament × printer</h3><p>Temperatures, hardened nozzle for fibre-filled filaments, enclosure and filter – checked for each of your printers.</p></div>
+    <div class="tile"><div class="ic">🎨</div><h3>Multi-material</h3><p>For an INDX print: a bed temperature they share, which pairs bond, peel off as support or dissolve – and enough filament on every spool.</p></div>
+    <div class="tile"><div class="ic">📋</div><h3>Material pairs</h3><p>A table of what works together, which you can add to – used by the support &amp; partner finder.</p></div>
+  </div>
+
+  <div class="kicker" style="margin-top:6mm">Stock</div>
   <h2>See everything you own – and what it is worth.</h2>
-  <img class="shot crop" src="img/stock.jpg" alt="Stock status across rooms" style="margin:4mm 0 6mm;height:88mm">
+  <div style="height:3mm"></div>
   <div class="grid3">
-    <div class="tile"><h3>Rooms &amp; shelves</h3><p>Office · Shelf A · level 2. Earlier names are suggested as you type.</p></div>
+    <div class="tile"><h3>Find it fast</h3><p>Filter by material, brand, place, new/used/nearly empty – and colour in broad families. Shelves with a WLED strip light up.</p></div>
     <div class="tile"><h3>Value</h3><p>From the price you paid or the shop's list price, scaled by what is left. Export to Excel.</p></div>
     <div class="tile"><h3>Glossary</h3><p>PLA, PETG, ASA, PC Blend, PA-CF … explained in plain words next to each filament.</p></div>
   </div>
@@ -188,7 +195,7 @@
     <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
     <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix read anywhere in the picture, a sharp photo of the code, the digits under the bars, and OCR for hand-written K-numbers (runs on the device). A spool can take over another K-number.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
-    <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings.</td></tr>
+    <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings. Station API for an NFC reader and a scale at the bench; "Find" lights on the shelf through WLED.</td></tr>
     <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow. Read-only MCP server for AI assistants.</td></tr>
   </table>
   <div class="callout" style="margin-top:8mm">
