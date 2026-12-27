@@ -859,7 +859,7 @@ def lookup(code: str):
 # ------------------------------------------------------------------ scanning with the phone camera (EAN, QR)
 def _prusament_id(code):
     m = (re.search(r"prusa\.io/s/([0-9a-fA-F]{6,})", code) or re.search(r"spoolId=([0-9a-fA-F]{6,})", code)
-         or re.search(r"prusament\.com/spool/(\d+/\d+)", code))
+         or re.search(r"prusament\.com/spool/(\d+/[0-9a-fA-F]+)", code))
     return m.group(1) if m else None
 
 
@@ -892,6 +892,9 @@ def _prusament_lookup(pid):
         h = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I)
         name = re.sub(r"<[^>]+>|\s+", " ", (h or t).group(1)).strip() if (h or t) else ""
         name = re.sub(r"\s*[|–-]\s*Prusament.*$", "", name, flags=re.I).strip()
+    if re.search(r"not found|ikke fundet|spool detail page", name or "", re.I):
+        out["error"] = "prusament.com kender ikke rullen – vælg filamentet i kataloget"
+        name = ""
     out["name"] = name
     w = _find(data, "weight") if data else None
     try:
