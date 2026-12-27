@@ -62,7 +62,7 @@ def spool(cx, cy, R, fil=ORANGE, ring=ORANGE2, dark=DARK, hole=WHITE, layers=3):
     return g
 
 
-def logo(colors=None, bg=None):
+def logo(colors=None, bg=None, round_px=0.0):
     c = {"ink": DARK, "bar": ORANGE, "bartext": WHITE, **(colors or {})}
     A, I = Font(ARCHIVO), Font(INTER)
     size = 100
@@ -79,12 +79,13 @@ def logo(colors=None, bg=None):
             parts.append(spool(cx, cy, R, dark=c.get("flange", DARK)))
             lo, hi = cx - R, cx + R
         else:
-            parts.append(f'<path d="{A.path(ch, x, base, size)}" fill="{c["ink"]}"/>')
-            lo, hi = x + b[0], x + b[2]
+            rs = (f' stroke="{c["ink"]}" stroke-width="{round_px:.2f}" stroke-linejoin="round"') if round_px else ""
+            parts.append(f'<path d="{A.path(ch, x, base, size)}" fill="{c["ink"]}"{rs}/>')
+            lo, hi = x + b[0] - round_px / 2, x + b[2] + round_px / 2
         xmin = lo if xmin is None else min(xmin, lo)
         xmax = hi if xmax is None else max(xmax, hi)
-        x += A.adv(ch, size) + track
-    cap_top = base - A.bounds("K", size)[3]
+        x += A.adv(ch, size) + track + round_px
+    cap_top = base - A.bounds("K", size)[3] - round_px / 2
     # orange bar with SPOOL spread over the whole width of KOCH
     bar_y, bar_h = base + 16, 34
     parts.append(f'<rect x="{xmin:.2f}" y="{bar_y:.2f}" width="{xmax-xmin:.2f}" height="{bar_h}" rx="5" fill="{c["bar"]}"/>')
@@ -119,4 +120,6 @@ if __name__ == "__main__":
     open(os.path.join(out, "logo.svg"), "w").write(logo())
     open(os.path.join(out, "logo-dark.svg"), "w").write(logo({"ink": WHITE, "flange": "#3a4754"}, bg=DARK))
     open(os.path.join(out, "icon.svg"), "w").write(icon())
+    if len(sys.argv) > 2:
+        open(os.path.join(out, "logo-round.svg"), "w").write(logo(round_px=float(sys.argv[2])))
     print("ok")
