@@ -406,19 +406,58 @@ route("overview", async () => {
 });
 
 // ------------------------------------------------------------------ filaments
+// properties to filter filaments by – from the filament's own tags (OpenPrintTag) and what is typical for its material.
+// "typical" is a rule of thumb: the spool's own data wins.
+const famOf = (t) => (String(t || "").toUpperCase().match(/^(PLA|PETG|PCTG|ABS|ASA|PC|PA|TPU|TPE|PVA|BVOH|HIPS|PP|PVB|PEEK|PEI|PEKK|POM|PPS)/) || [""])[0];
+const hasTag = (f, ...ts) => ts.some((t) => (f.tags || []).includes(t));
+const fibre = (f) => hasTag(f, "contains_carbon_fiber", "contains_glass_fiber", "abrasive") || /(^|[-\s+])(CF|GF)\d*\b/i.test(`${f.type} ${f.name}`);
+const PROPS = [
+  ["glide", L("Selvsmørende / glidende"), (f) => ["PA", "POM", "PP"].includes(famOf(f.type)) || /iglidur|ptfe|low.?friction|slide|glide/i.test(f.name)],
+  ["uv", L("UV- og vejrbestandig"), (f) => hasTag(f, "uv_resistant") || ["ASA", "PC"].includes(famOf(f.type))],
+  ["tough", L("Sej / slagfast"), (f) => ["PC", "PA", "ABS", "ASA", "PETG", "PCTG", "TPU", "TPE", "PP"].includes(famOf(f.type)) || /tough|impact|\+/i.test(`${f.type} ${f.name}`)],
+  ["stiff", L("Stiv (fiberfyldt)"), fibre],
+  ["heat", L("Varmebestandig (over ca. 90 °C)"), (f) => hasTag(f, "high_temperature") || ["ABS", "ASA", "PC", "PA", "PEEK", "PEI", "PEKK", "PPS"].includes(famOf(f.type)) || /\bHT\b|high.?temp/i.test(`${f.type} ${f.name}`)],
+  ["soft", L("Blød / fleksibel"), (f) => ["TPU", "TPE"].includes(famOf(f.type)) || f.shore_a != null || /flex/i.test(f.name)],
+  ["chem", L("Kemikaliebestandig"), (f) => ["PP", "PETG", "PCTG", "PA", "PEEK", "PPS"].includes(famOf(f.type))],
+  ["soluble", L("Vandopløselig (støtte)"), (f) => ["PVA", "BVOH"].includes(famOf(f.type))],
+  ["esd", L("ESD / ledende"), (f) => hasTag(f, "esd_safe") || /esd|conductive/i.test(f.name)],
+  ["fire", L("Selvslukkende"), (f) => hasTag(f, "self_extinguishing") || /\bfr\b|flame|v0/i.test(f.name)],
+  ["looks", L("Effekt (silke, mat, glimmer …)"), (f) => hasTag(f, "silk", "matte", "glitter", "gradual_color_change", "glow_in_the_dark", "translucent", "transparent", "neon")],
+];
 route("filaments", async (_, q) => {
   const list = await api(`/api/filaments?q=${encodeURIComponent(q.q || "")}&type=${encodeURIComponent(q.type || "")}`);
   const all = q.type || q.q ? null : list;
   const types = [...new Set((all || list).map((f) => f.type))].sort();
+  let P = []; try { P = JSON.parse(lsGet("filProps") || "[]"); } catch { P = []; }
+  let sort = lsGet("filSort") || "type";
   app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + esc(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
-    <div class="row" style="margin-bottom:.8rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px"></div>
+    <div class="row" style="margin-bottom:.6rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px">
+      <select id="fSort">${[["type", L("Sortér: materiale")], ["name", L("Sortér: navn")], ["most", L("Sortér: mest på lager")], ["least", L("Sortér: mindst på lager")]].map(([k, v]) => `<option value="${k}" ${sort === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
     <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}">${esc(t || "?")}</a>`).join("")}</div>
-    <div class="list">${list.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
-      <div class="small muted">${esc(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div></div>
-      <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`).join("") || L`<div class="card muted">Ingen filamenter fundet.</div>`}</div>`;
+    <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.5rem 0 .7rem"><span class="small muted">Egenskab:</span>${PROPS.map(([k, n]) => `<button type="button" class="chip" data-prop="${k}">${esc(n)}</button>`).join("")}<button type="button" class="clearf" id="pClear" hidden>✕ Nulstil</button></div>
+    <div class="list" id="fList"></div>
+    <p class="small muted" style="margin-top:.6rem">Egenskaberne er typiske for materialet (og fra filamentets egne data) – tommelfingerregler. Se <a href="#/glossary">ordlisten</a>.</p>`;
+  const draw = () => {
+    lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort);
+    let rows = list.filter((f) => P.every((k) => { const p = PROPS.find((x) => x[0] === k); return !p || p[2](f); }));
+    const by = { type: (a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name), name: (a, b) => (a.brand + a.name).localeCompare(b.brand + b.name),
+      most: (a, b) => (b.remaining_g || 0) - (a.remaining_g || 0), least: (a, b) => (a.remaining_g || 0) - (b.remaining_g || 0) }[sort];
+    rows.sort(by);
+    $("#fList").innerHTML = rows.map((f) => { const ps = PROPS.filter((p) => p[2](f)).map((p) => p[1]);
+      return L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
+      <div class="small muted">${esc(f.type)} · Dyse ${range(f.nozzle_min, f.nozzle_max)} · Plade ${range(f.bed_min, f.bed_max)}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
+      <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
+      || L`<div class="card muted">Ingen filamenter fundet.</div>`;
+    $$("[data-prop]").forEach((b) => b.classList.toggle("on", P.includes(b.dataset.prop)));
+    $("#pClear").hidden = !P.length;
+  };
+  $$("[data-prop]").forEach((b) => (b.onclick = () => { const k = b.dataset.prop; P = P.includes(k) ? P.filter((x) => x !== k) : [...P, k]; draw(); }));
+  $("#pClear").onclick = () => { P = []; draw(); };
+  $("#fSort").onchange = (e) => { sort = e.target.value; draw(); };
   $("#fq").onchange = (e) => go(`#/filaments?q=${encodeURIComponent(e.target.value)}${q.type ? "&type=" + encodeURIComponent(q.type) : ""}`);
   $("#newF").onclick = () => editFilament(null);
   if (q.new) editFilament(null);
+  draw();
 });
 
 const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (PLA, PETG, PA11 …)")], ["color", L("Farve"), "color"],
@@ -780,7 +819,7 @@ async function catalogItem(slug, pk) {
 route("jobs", async (_, q) => {
   if (q.new) return newJob(q);
   const list = await api("/api/jobs");
-  app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Find støtte</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Støtte og partnere</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
   <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
     <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
     <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${esc(l.type || "")} ${gr(l.grams)}</span>`).join("")}</div>
