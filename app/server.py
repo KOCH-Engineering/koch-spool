@@ -233,10 +233,12 @@ def _commits_api():
     return [(c["sha"], c["commit"]["message"].split("\n")[0]) for c in json.loads(urllib.request.urlopen(req, timeout=6).read())]
 
 
-def latest_built():
+def latest_built(fresh=False):
     """The newest built image (the bot's "Deploy image sha-…" commit) and the newest code change on main (maybe not built yet).
-    Read from GitHub's public commit feed – it has no hourly limit – with the API as fallback. Cached 60 s."""
-    if time.time() - _latest["t"] > (60 if _latest["ok"] else 20):
+    Read from GitHub's public commit feed – it has no hourly limit – with the API as fallback. Cached 20 s;
+    fresh=True (page (re)load) asks GitHub right away, at most every 5 s."""
+    age = time.time() - _latest["t"]
+    if age > (20 if _latest["ok"] else 10) or (fresh and age > 5):
         _latest["t"] = time.time()
         for get in (_commits_feed, _commits_api):
             try:
@@ -351,8 +353,8 @@ def system_api():
 
 
 @app.get("/api/version")
-def version():
-    new = latest_built() if SHA != "dev" else ""
+def version(fresh: int = 0):
+    new = latest_built(bool(fresh)) if SHA != "dev" else ""
     upd = bool(new) and not new.startswith(SHA[:7])
     cat = catalog()
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],

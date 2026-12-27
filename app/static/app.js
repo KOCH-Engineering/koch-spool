@@ -1078,7 +1078,7 @@ function footer() {
   $("#foot").innerHTML = `KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? "Denne version: " + VERSION.msg : "") + ((VERSION.coming || []).length ? "\n\nPå vej:\n" + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? ` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? ` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? " · ✓ nyeste" : VERSION.check_failed ? ` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}`;
 }
 async function boot() {
-  try { VERSION = await api("/api/version"); } catch { VERSION = {}; }
+  try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
   footer();
   render();
   labelBadge();
@@ -1091,6 +1091,6 @@ async function boot() {
       VERSION = v; footer();
       if (changed && !location.hash.startsWith("#/scan")) render();
     } catch {}
-  }, 60000);
+  }, 30000);
 }
 boot();
