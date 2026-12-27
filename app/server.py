@@ -1536,6 +1536,83 @@ def overview():
                 "filaments": one(c, "SELECT COUNT(*) n FROM filaments")["n"]}
 
 
+# ------------------------------------------------------------------ stock value (list price)
+def _unit_price(c, f, s=None):
+    """Price for one full spool: the spool's own purchase price, else the lowest shop/product price on the filament."""
+    if s and s.get("price") is not None:
+        return s["price"], "købspris", None
+    l = one(c, "SELECT price, currency, label FROM links WHERE filament_id=? AND price IS NOT NULL ORDER BY price LIMIT 1", f["id"])
+    return (l["price"], "listepris", l["currency"]) if l else (None, None, None)
+
+
+@app.get("/api/stock")
+def stock():
+    with tx() as c:
+        fs = rows(c.execute("SELECT * FROM filaments ORDER BY type, brand, name"))
+        items, tot, missing, by_type = [], {"value": 0.0, "grams": 0.0, "spools": 0}, 0, {}
+        for f in fs:
+            sp = rows(c.execute("SELECT * FROM spools WHERE filament_id=? AND status='active'", (f["id"],)))
+            grams = sum(s["remaining_g"] or 0 for s in sp)
+            lp, src, cur = _unit_price(c, f)
+            value, priced = 0.0, 0
+            for s in sp:
+                up, _, _ = _unit_price(c, f, s)
+                nom = f.get("nominal_g") or 1000
+                if up is not None:
+                    value += up * (s["remaining_g"] or 0) / nom
+                    priced += 1
+            if sp and priced < len(sp):
+                missing += len(sp) - priced
+            per_kg = (lp / (f.get("nominal_g") or 1000) * 1000) if lp is not None else None
+            items.append({"id": f["id"], "brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"],
+                          "spools": len(sp), "grams": grams, "list_price": lp, "currency": cur or "DKK", "per_kg": per_kg,
+                          "value": round(value, 2), "priced": priced, "low": bool(f.get("low_g")) and grams < (f.get("low_g") or 0),
+                          "nominal_g": f.get("nominal_g")})
+            tot["value"] += value
+            tot["grams"] += grams
+            tot["spools"] += len(sp)
+            t = by_type.setdefault(f["type"] or "?", {"type": f["type"] or "?", "grams": 0.0, "value": 0.0, "spools": 0})
+            t["grams"] += grams
+            t["value"] += value
+            t["spools"] += len(sp)
+        tot["value"] = round(tot["value"], 2)
+        for t in by_type.values():
+            t["value"] = round(t["value"], 2)
+        spools = []
+        for s in rows(c.execute("""SELECT s.*, l.name loc_name, r.name room_name, r.id room_id FROM spools s
+                LEFT JOIN locations l ON l.id=s.location_id LEFT JOIN rooms r ON r.id=l.room_id
+                WHERE s.status='active'""")):
+            f = next((x for x in fs if x["id"] == s["filament_id"]), None)
+            if not f:
+                continue
+            up, src, cur = _unit_price(c, f, s)
+            nom = f.get("nominal_g") or 1000
+            spools.append({"id": s["id"], "code": spool_code(s["id"]), "filament_id": f["id"], "brand": f["brand"], "name": f["name"],
+                           "type": f["type"], "color": f["color"], "room": s["room_name"] or "", "room_id": s["room_id"],
+                           "location": s["loc_name"] or "", "grams": s["remaining_g"] or 0,
+                           "pct": round(100 * (s["remaining_g"] or 0) / nom) if nom else None,
+                           "price": up, "price_src": src, "currency": cur or "DKK",
+                           "value": round(up * (s["remaining_g"] or 0) / nom, 2) if up is not None else None})
+        spools.sort(key=lambda x: (x["room"] == "", x["room"], x["location"], x["type"], x["brand"], x["name"], x["id"]))
+        return {"total": tot, "missing_price": missing, "types": sorted(by_type.values(), key=lambda x: -x["value"]),
+                "items": items, "spools": spools}
+
+
+@app.get("/api/stock.csv")
+def stock_csv():
+    import csv
+    d = stock()
+    b = io.StringIO()
+    w = csv.writer(b, delimiter=";")
+    fmt = lambda v: "" if v is None else f"{v:.2f}".replace(".", ",")
+    w.writerow(["Rulle", "Rum", "Placering", "Type", "Brand", "Navn", "Farve", "Tilbage (g)", "Tilbage (%)", "Pris pr. rulle", "Prisgrundlag", "Valuta", "Værdi"])
+    for i in d["spools"]:
+        w.writerow([i["code"], i["room"], i["location"], i["type"], i["brand"], i["name"], i["color"], f"{i['grams']:.0f}",
+                    "" if i["pct"] is None else i["pct"], fmt(i["price"]), i["price_src"] or "", i["currency"], fmt(i["value"])])
+    return Response("\ufeff" + b.getvalue(), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="lagerstatus-{time.strftime("%Y%m%d")}.csv"'})
+
+
 # ------------------------------------------------------------------ labels
 def base_url(request: Request):
     return PUBLIC_URL or str(request.base_url).rstrip("/")
