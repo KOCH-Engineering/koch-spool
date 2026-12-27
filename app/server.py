@@ -2115,7 +2115,8 @@ def _draw_spool_label(cv, s, f, request, tape, length):
             pad, base = sz * 0.22, y + unit * w * 0.22
             cw = stringWidth(code, "Helvetica-Bold", sz)
             cv.setLineWidth(max(0.5, sz * 0.06))
-            cv.roundRect(x, base - sz * 0.2, cw + 2 * pad, sz * 0.95, sz * 0.12, stroke=1, fill=0)
+            cap, vpad = sz * 0.72, sz * 0.17          # digits/K reach 0.72 × size above the baseline: same air above and below
+            cv.roundRect(x, base - vpad, cw + 2 * pad, cap + 2 * vpad, sz * 0.12, stroke=1, fill=0)
             cv.setFont("Helvetica-Bold", sz)
             cv.drawString(x + pad, base, code)
             if typ:
