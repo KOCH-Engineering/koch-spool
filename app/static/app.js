@@ -121,7 +121,7 @@ route("overview", async () => {
   <div class="grid">
     <div class="card"><div class="muted small">På lager</div><div class="big">${gr(o.total.grams)}</div><div class="muted small">${o.total.spools} aktive ruller · ${o.filaments} filamenter</div></div>
     ${o.types.map((t) => `<a class="card typecard" href="#/filaments?type=${encodeURIComponent(t.type)}" style="color:inherit;text-decoration:none">
-      <div class="muted small">${esc(t.type || "Ukendt type")}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools} ruller · ${t.filaments} filamenter</div></a>`).join("")}
+      <div class="muted small">${esc(t.type || "Ukendt type")}</div><div class="big">${gr(t.grams)}</div><div class="muted small">${t.spools} rulle${t.spools === 1 ? "" : "r"} · ${t.filaments} filament${t.filaments === 1 ? "" : "er"}</div></a>`).join("")}
   </div>
   ${o.low.length ? `<h2>Lavt lager</h2><div class="list">${o.low.map((f) => `<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? `<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
