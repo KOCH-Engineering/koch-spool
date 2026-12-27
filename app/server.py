@@ -2022,35 +2022,55 @@ def _draw_spool_label(cv, s, f, request, tape, length):
     sid = s["id"]
     H, W = tape * mm, max(40, min(150, length)) * mm
     m = 1.2 * mm
-    q = H - 2 * m
-    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - m - q, m, q, q)
+    q = min(H - 2 * m, 24 * mm)             # on wide tape a bigger QR only takes room from the text
+    cv.drawImage(_qr(f"{base_url(request)}/#/spool/{sid}"), W - m - q, (H - q) / 2, q, q)
     cv.setFillColor(_hex(f.get("color")))
     cv.setStrokeColorRGB(0, 0, 0)
     sw = 4 * mm if tape >= 18 else 2.5 * mm
     cv.rect(m, m, sw, H - 2 * m, stroke=1, fill=1)
     cv.setFillColorRGB(0, 0, 0)
     x, maxw = m + sw + 1.6 * mm, W - 2 * m - q - sw - 3 * mm
-    lines = [("Helvetica-Bold", f"{f['brand']} {f['name']}".strip()),
-             ("Helvetica-Bold", f"{f['type']}   {spool_code(sid)}"),
-             ("Helvetica", _temps(f)), ("Helvetica", _dry(f))]
-    lines = [l for l in lines if l[1]]
-    if tape <= 12:
-        lines = lines[:2]
-    n = len(lines)
-    lh = (H - 2 * m) / n
-    size = min(lh * 0.78 / (mm / 2.835), 11 if tape >= 24 else 8)
     from reportlab.pdfbase.pdfmetrics import stringWidth
+    # (font, text, weight): the two top lines are bigger; print settings in English, one per line
+    lines = [("Helvetica-Bold", f"{f['brand']} {f['name']}".strip(), 1.35),
+             ("Helvetica-Bold", f"{f['type']}   {spool_code(sid)}", 1.6)]
+    if tape > 12:
+        lines += [("Helvetica", t, 1.0) for t in _print_lines(f)]
+    lines = [l for l in lines if l[1]]
+    if tape <= 18:
+        lines = lines[:2 + (2 if tape == 18 else 0)]
+    unit = (H - 2 * m) / sum(w for _, _, w in lines)
     sizes = []
-    for i, (font, text) in enumerate(lines):
-        sz = size * (1.08 if i == 0 else 0.9)
-        while sz > 4.5 and stringWidth(text, font, sz) > maxw:
+    for font, text, w in lines:
+        sz = min(unit * w * 0.8, 13 * w / 1.35)
+        while sz > 4 and stringWidth(text, font, sz) > maxw:
             sz -= 0.25
         sizes.append(sz)
-    small = min(sizes[2:]) if len(sizes) > 2 else None   # temperature lines share one size
-    for i, (font, text) in enumerate(lines):
-        y = H - m - lh * (i + 1) + lh * 0.25
-        t = _fit(cv, text, font, small if (small and i >= 2) else sizes[i], maxw)
-        cv.drawString(x, y, t)
+    small = [sz for (_, _, w), sz in zip(lines, sizes) if w == 1.0]
+    small = min(small) if small else None            # the setting lines share one size
+    y = H - m
+    for (font, text, w), sz in zip(lines, sizes):
+        y -= unit * w
+        use = small if (small and w == 1.0) else sz
+        cv.setFont(font, use)
+        cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, use, maxw))
+
+
+def _print_lines(f):
+    """Print settings for the spool label, in English, one per line."""
+    out = []
+    def rng(a, b):
+        return f"{a}–{b}" if a and b and a != b else str(a or b)
+    if f.get("nozzle_min") or f.get("nozzle_max"):
+        out.append(f"Nozzle {rng(f.get('nozzle_min'), f.get('nozzle_max'))} °C")
+    if f.get("bed_min") or f.get("bed_max"):
+        out.append(f"Bed {rng(f.get('bed_min'), f.get('bed_max'))} °C")
+    if f.get("chamber") or f.get("chamber_min"):
+        out.append(f"Chamber {f.get('chamber') or f.get('chamber_min')} °C")
+    if f.get("dry_temp"):
+        t = f.get("dry_time")
+        out.append(f"Dry {f['dry_temp']} °C" + (f" / {t/60:.0f} h" if t and t >= 60 else (f" / {t} min" if t else "")))
+    return out
 
 
 def _label_size(tape, length):
