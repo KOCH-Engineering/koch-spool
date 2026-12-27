@@ -15,7 +15,7 @@ const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), co
   gradual_color_change: L("farveskift"), self_extinguishing: L("selvslukkende"), uv_resistant: L("UV-bestandig"), contains_wood: L("træ"), neon: "neon" };
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
-const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån") };
+const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer") };
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
@@ -726,7 +726,7 @@ route("spool", async ([id]) => {
   ${s.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(s.notes)}</div>` : ""}
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
-  <div class="row" style="margin-top:1rem"><button class="del" id="delS">Slet rulle</button></div>`;
+  <div class="row" style="margin-top:1rem"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
   $("#tape").value = lsGet("tape") || "24";
   tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
@@ -816,6 +816,27 @@ route("spool", async ([id]) => {
     $("#swGo").onclick = find;
     $("#swQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); find(); } };
     $("#swQ").focus();
+  };
+  $("#renum").onclick = () => {
+    dialog(L`<h2>Skift K-nummer på ${esc(s.code)}</h2><div class="form"><label class="f full">Nyt nummer<input name="to" required placeholder="fx K012" autocomplete="off" style="text-transform:uppercase"></label></div>
+      <div class="small muted" id="rnInfo">Historik, printere og printresultater følger med. Labelen skal printes igen.</div>
+      <div class="row" style="margin-top:1rem"><button class="pri">Skift nummer</button></div>`,
+    async (fm) => {
+      const to = fm.to.value;
+      let r;
+      try { r = await post(`/api/spools/${s.id}/renumber`, { to }); }
+      catch (e) {
+        if (!/bruges allerede|already used/i.test(e.message)) throw e;
+        if (!(await confirmDlg(L`${esc(e.message)}. Byt numre? Så får den anden rulle ${esc(s.code)}.`))) return;
+        r = await post(`/api/spools/${s.id}/renumber`, { to, swap: true });
+      }
+      toast(r.swapped ? L`Byttet: denne er nu ${r.code}, den anden ${r.swapped}` : L`Rullen er nu ${r.code}`);
+      go(`#/spool/${r.id}`);
+    });
+    const inp = $("#dlgForm").to;
+    inp.oninput = async () => { const v = inp.value.trim(); const info = $("#rnInfo"); if (!/\d/.test(v)) return;
+      try { const h = await api(`/api/lookup?code=${encodeURIComponent(/^[ks]/i.test(v) ? v : "K" + v)}`);
+        info.innerHTML = h && h.kind === "spool" && h.id !== s.id ? L`⚠️ Nummeret bruges af en anden rulle – I bytter numre.` : L("Historik, printere og printresultater følger med. Labelen skal printes igen."); } catch {} };
   };
   $("#delS").onclick = async () => { if (await confirmDlg(L`Slet ${esc(s.code)} og dens historik? Brug hellere "Arkiveret", hvis rullen bare er brugt op.`)) { await run(() => del(`/api/spools/${s.id}`), L("Slettet")); go(`#/filament/${f.id}`); } };
 });

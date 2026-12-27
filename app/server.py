@@ -229,8 +229,11 @@ def now():
 def next_spool_id(c):
     """The next spool number. Never reuses a number, even if the newest spool was deleted – it may already be
     written on a spool by hand."""
-    top = c.execute("SELECT COALESCE(MAX(id),0) FROM spools").fetchone()[0]
-    return max(top, int(_meta(c, "spool_hw") or 0)) + 1
+    hw = _meta(c, "spool_hw")
+    n = (int(hw) if hw else c.execute("SELECT COALESCE(MAX(id),0) FROM spools").fetchone()[0]) + 1
+    while c.execute("SELECT 1 FROM spools WHERE id=?", (n,)).fetchone():   # a spool moved to a higher number by hand: skip it
+        n += 1
+    return n
 
 
 def spool_code(i):
@@ -1170,6 +1173,59 @@ def _weigh(c, sid, gross, bag=False, box=False):
 
 
 # ------------------------------------------------------------------ lend a spool to someone: weigh it out, weigh it back
+def _move_spool_id(c, a, b):
+    """Give spool a the id b (b must be free) – history, print jobs, printers and print results follow along."""
+    row = dict(one(c, "SELECT * FROM spools WHERE id=?", a))
+    row["id"] = b
+    c.execute("UPDATE spools SET nfc_uid=NULL WHERE id=?", (a,))       # the tag is unique – it moves with the spool
+    c.execute(f"INSERT INTO spools({','.join(row)}) VALUES({','.join('?' * len(row))})", list(row.values()))
+    for t in ("events", "job_lines", "mounted"):
+        c.execute(f"UPDATE {t} SET spool_id=? WHERE spool_id=?", (b, a))
+    for r in c.execute("SELECT id, spools FROM print_runs WHERE spools LIKE ?", (f"%{a}%",)).fetchall():
+        try:
+            sp = json.loads(r["spools"] or "[]")
+        except ValueError:
+            continue
+        hit = False
+        for x in sp:
+            if isinstance(x, dict) and x.get("spool_id") == a:
+                x["spool_id"] = b; hit = True
+        if hit:
+            c.execute("UPDATE print_runs SET spools=? WHERE id=?", (json.dumps(sp), r["id"]))
+    c.execute("DELETE FROM spools WHERE id=?", (a,))
+
+
+@app.post("/api/spools/{sid}/renumber")
+def spool_renumber(sid: int, body: dict = Body(...)):
+    """Change a spool's K-number, e.g. to take over the number written on the spool. If the number belongs to
+    another spool, the two swap numbers (swap: true required)."""
+    m = re.fullmatch(r"\s*(?:K|S-?)?0*(\d{1,6})\s*", str(body.get("to", "")), re.I)
+    if not m or int(m.group(1)) < 1:
+        raise HTTPException(400, "Skriv et nummer, fx K012")
+    to = int(m.group(1))
+    if to == sid:
+        return {"id": sid, "code": spool_code(sid)}
+    with tx() as c:
+        if not one(c, "SELECT id FROM spools WHERE id=?", sid):
+            raise HTTPException(404, "Rullen findes ikke")
+        other = one(c, "SELECT id FROM spools WHERE id=?", to)
+        if other and not body.get("swap"):
+            raise HTTPException(409, f"{spool_code(to)} bruges allerede af en anden rulle")
+        tmp = c.execute("SELECT COALESCE(MAX(id),0) FROM spools").fetchone()[0] + 1000000
+        if other:
+            _move_spool_id(c, to, tmp)
+        _move_spool_id(c, sid, to)
+        if other:
+            _move_spool_id(c, tmp, sid)
+        # the old number is never handed out again (it may be written on the spool); a jump to a high number doesn't move the counter
+        _set_meta(c, "spool_hw", str(max(int(_meta(c, "spool_hw") or c.execute("SELECT COALESCE(MAX(id),0) FROM spools WHERE id<>?", (to,)).fetchone()[0]), sid)))
+        now_ = now()
+        c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (to, now_, "renumber", f"Nummer ændret fra {spool_code(sid)} til {spool_code(to)}"))
+        if other:
+            c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (sid, now_, "renumber", f"Nummer byttet: var {spool_code(to)}, nu {spool_code(sid)}"))
+    return {"id": to, "code": spool_code(to), "swapped": spool_code(sid) if other else None}
+
+
 @app.post("/api/spools/{sid}/lend")
 def spool_lend(sid: int, body: dict = Body(...)):
     """{"to": "Martin", "gross_g": 1123 (optional – weigh before it goes), "bag", "box"}"""
