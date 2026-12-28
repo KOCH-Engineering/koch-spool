@@ -346,7 +346,7 @@ window.I18N_EN = {
   "Slår {} op…": "Looking up {}…",
   "(fandtes – flyttet)": "(existed – moved)",
   "Tilføjet": "Added",
-  ", eller print labelen fra 🏷️ Labels": ", or print the label from 🏷️ Labels",
+  ", eller print labelen fra 🖨️ Labels": ", or print the label from 🖨️ Labels",
   "– Prusament-QR'en virker også": "– the Prusament QR code works too",
   "Skriv {} på rullen{}.": "Write {} on the spool{}.",
   "Scan næste rulle.": "Scan the next spool.",

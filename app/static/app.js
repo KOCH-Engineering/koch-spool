@@ -1305,7 +1305,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
-      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🏷️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🖨️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
@@ -1728,7 +1728,7 @@ async function labelBadge() {
     const q = await api("/api/labels/queue");
     const a = $('nav a[href="#/labels"]'); if (!a) return;
     const n = q.items.length;
-    a.innerHTML = `🏷️ Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
+    a.innerHTML = `🖨️ Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
   } catch {}
 }
 route("labels", async () => {
@@ -1736,7 +1736,7 @@ route("labels", async () => {
   const draw = () => {
     const sel = q.items.filter((x) => x.sel);
     const tape = lsGet("tape") || "24";
-    app.innerHTML = L`<div class="row sp"><h1>🏷️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
+    app.innerHTML = L`<div class="row sp"><h1>🖨️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
     <div class="card">${q.items.length ? L`<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
       <div class="list qgrid">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${mt(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
@@ -1804,7 +1804,7 @@ async function tapeFromPrinter(sel, after) {
     [...sel.parentElement.childNodes].forEach((n) => { if (/^\s*mm\s*$/.test(n.textContent || "") && n !== sel) { if (n.nodeType === 3) n.textContent = ""; else n.hidden = true; } });
     let chip = sel.parentElement.querySelector(".tapechip");
     if (!chip) { chip = Object.assign(document.createElement("span"), { className: "tapechip" }); sel.after(chip); }
-    chip.textContent = "🏷️ " + L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
+    chip.textContent = L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
     lsSet("tape", String(w)); after && after();
   }
   else if (b.configured && b.error) {
