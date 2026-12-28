@@ -102,7 +102,7 @@
     <div>
       <ul class="ticks">
         <li>Prints <b>directly from the server</b> to a Brother PT-P900W over the network – no driver, no PC, no print dialog, also from the phone.</li>
-        <li>Asks the printer which <b>tape is loaded</b> (12–36 mm) and makes the label for it.</li>
+        <li>Reads which <b>tape is loaded</b> – width, type and colour – and makes the label for it.</li>
         <li>The label is only as long as its text: about <b>35 mm on 12 mm tape</b>.</li>
         <li>The <b>preview</b> shows exactly what is printed – including the edge the printer can't reach.</li>
         <li>New spools wait in a <b>label queue</b> and print as one strip. <b>Box and shelf labels</b> for a whole room or area in one go.</li>
@@ -121,7 +121,7 @@
   <div class="grid2">
     <div>
       <ul class="ticks">
-        <li><b>Live status</b> from PrusaLink: what is printing, progress, temperatures.</li>
+        <li><b>Live status</b> from PrusaLink: what is printing, progress, temperatures – a printer that is switched off is shown clearly in red.</li>
         <li>Set which spool sits in the printer – on a <b>CORE One INDX</b> one tile per tool (4 or 8), chosen from your stock.</li>
         <li>When a print ends, the grams from the sliced file are <b>taken off automatically</b> – a stopped print only for the part it got through. One tap undoes it.</li>
         <li>Reads the printer's own setup: model, nozzle size and tools. A <b>print log</b> shows what each tool used.</li>
@@ -201,14 +201,14 @@
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click.</td></tr>
     <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
     <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
-    <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
+    <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm; tape and colour read over SNMP); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
     <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix read anywhere in the picture, a sharp photo of the code, the digits under the bars, and OCR for hand-written K-numbers (runs on the device). A spool can take over another K-number.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
     <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings. Station API for an NFC reader and a scale at the bench; "Find" lights on the shelf through WLED.</td></tr>
     <tr><td>Shared results</td><td>Open list on GitHub: <a href="https://github.com/KOCH-Engineering/koch-spool-profiles">github.com/KOCH-Engineering/koch-spool-profiles</a> (CC0). Each shared print is checked by a GitHub Action – limits per day, new accounts reviewed, outliers dropped – and the app reads the medians back.</td></tr>
     <tr><td>AI look-up</td><td>Your own key from <a href="https://openrouter.ai">openrouter.ai</a> (pay per use, usually under 1 cent): from a product link, an EAN or a name the AI fills in the filament – each suggestion with its source; you tick what to save. Models picked from OpenRouter's live list.</td></tr>
     <tr><td>AI (MCP)</td><td>Read-only MCP server with its own key: stock, spools, "is there enough for this print?", what worked, printers, material combinations, trusted people's stock. Works with Claude and other assistants.</td></tr>
-    <tr><td>Interface</td><td>English and Danish – chosen under Settings; menus, dialogs, labels and PDFs follow.</td></tr>
+    <tr><td>Interface</td><td>English and Danish – menus, dialogs, labels and PDFs follow. Settings in five tabs.</td></tr>
   </table>
   <div class="callout" style="margin-top:4mm">
     <b>Coming:</b> reading OpenPrintTag NFC tags straight from the printer, and a weighing station with NFC reader.
