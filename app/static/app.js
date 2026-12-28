@@ -382,17 +382,7 @@ function serverLine(x) {
   return L`<span class="dot ${warn ? "bad" : ""}" title="${warn ? esc(L("Serveren har en advarsel – klik for detaljer")) : esc(L("Serveren kører fint – klik for detaljer"))}"></span>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
     · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${x.disk_kind ? ` (${esc(x.disk_kind === "SD" ? L("SD-kort") : x.disk_kind)}${x.disk_total ? " " + Math.round(x.disk_total / 1e9) + " GB" : ""})` : ""}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""}`;
 }
-route("system", async () => {
-  const [x, b] = await Promise.all([api("/api/system").catch(() => null), brotherInfo(true)]);
-  app.innerHTML = L`<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
-    <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? L("Svarer ikke") : L("Klar")) : L("Ikke sat op")}</span></div>
-      <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : L("Browserens print")}</dd>
-      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status)}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
-      <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
-    <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
-      <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd>
-      ${VERSION.catalog ? L`<dt>Katalog</dt><dd>${(VERSION.catalog.count || 0).toLocaleString(LOCALE)} filamenter · ${esc(VERSION.catalog.built || "")}</dd>` : ""}</dl></div></div>`;
-});
+route("system", async () => { location.replace("#/settings?tab=system"); });   // the old system page lives under Settings → System now
 function serverCard(x) {
   if (!x) return "";
   const pct = (u, t) => (t ? Math.round((u / t) * 100) : null);
@@ -1712,9 +1702,9 @@ route("settings", async () => {
   </section>
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
-  <h2>Om</h2><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
-    <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
-    <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>
+  <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
+    <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
+    <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div></div>
   </section>`;
   const showTab = (k) => {
     $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
@@ -1724,6 +1714,7 @@ route("settings", async () => {
   };
   $$("[data-stab]").forEach((b) => (b.onclick = () => showTab(b.dataset.stab)));
   showTab(tab);
+  api("/api/system").then((x) => { if ($("#sysCards")) $("#sysCards").outerHTML = serverCard(x) || ""; }).catch(() => { if ($("#sysCards")) $("#sysCards").innerHTML = ""; });
   $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
   const mcpDraw = (m) => {
     $("#mcpBox").innerHTML = m.on
@@ -2050,7 +2041,7 @@ function updBanner() {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? `<span class="fs">· <a href="#/system" class="sysline">${serverLine(SYS)}</a></span>` : "");
+  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? `<span class="fs">· <a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "");
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }

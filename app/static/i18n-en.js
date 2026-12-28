@@ -1307,4 +1307,5 @@ window.I18N_EN = {
   "~Ukendt farve": "Unknown colour",
   "Kassetten melder": "The cassette reports",
   ". Uoriginale kassetter melder tit forkert. Vælg hvad den faktisk er – det huskes for kassetter, der melder det samme.": ". Non-original cassettes often report the wrong colour. Choose what it really is – it is remembered for cassettes that report the same.",
+  "Server og version": "Server and version",
 };

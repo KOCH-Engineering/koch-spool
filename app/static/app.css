@@ -299,3 +299,4 @@ label.f input:not([type=checkbox]):not([type=radio]),label.f select{line-height:
 @media(max-width:600px){.fband.hasimg{grid-template-columns:3.5rem minmax(0,1fr);gap:.7rem}.fbimg img{width:3.5rem;height:3.5rem}}
 /* update banner: as wide as the page content (main is 1180px with 1rem padding) */
 .updbar{width:calc(100% - 2rem);max-width:calc(1180px - 2rem);margin:.6rem auto 0;box-sizing:border-box}
+.sysgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;align-items:stretch}.sysgrid>.card{margin:0}@media(max-width:800px){.sysgrid{grid-template-columns:1fr}}
