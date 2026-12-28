@@ -13,6 +13,7 @@ services:
       PUBLIC_URL: "${PUBLIC_URL:-}"       # fx https://spool.kocheng.dk – bruges i QR-koderne på labels
       PARTDB_URL: "${PARTDB_URL:-}"       # fx http://10.0.0.212:8080 – til import fra Part-DB
       PARTDB_TOKEN: "${PARTDB_TOKEN:-}"   # API-token fra Part-DB (sættes i Portainer, aldrig i git)
+      OPENROUTER_KEY: "${OPENROUTER_KEY:-}"   # valgfri: nøgle fra openrouter.ai til AI-opslag – kan også sættes under Indstillinger
     volumes:
       - koch-spool-data:/data             # database og billeder overlever opdateringer
 

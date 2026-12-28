@@ -235,3 +235,29 @@ def test_diameter_is_always_175_or_285(srv):
     for v, want in (("2,85", 2.85), ("3", 2.85), ("1.75", 1.75), ("", 1.75), ("abc", 1.75), (1.8, 1.75)):
         r = cl.post("/api/filaments", json={"brand": "T", "name": f"d{v}", "type": "PLA", "diameter": v}).json()
         assert cl.get(f"/api/filaments/{r['id']}").json()["diameter"] == want
+
+
+def test_ai_key_is_never_returned_and_answer_is_cleaned(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "google/x-flash", "name": "X Flash", "created": 2, "cost": 0.004, "ctx": 100000},
+                                                       {"id": "openai/y-mini", "name": "Y mini", "created": 1, "cost": 0.002, "ctx": 100000}])
+    assert cl.post("/api/ai/filament", json={"q": "123"}).status_code == 400          # no key yet
+    assert cl.put("/api/ai", json={"key": "nope"}).status_code == 400
+    r = cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"}).json()
+    assert r["key_set"] and "abcdefghij" not in str(r) and "abcdefghij" not in cl.get("/api/ai").text
+    assert "abcdefghij" not in cl.get("/api/export").text
+    assert r["model"] == "openai/y-mini"                                               # cheapest of the big three by default
+    seen = {}
+
+    def fake_call(key, model, messages, web):
+        seen.update(key=key, model=model, web=web)
+        return {"brand": "eSUN", "type": "petg", "diameter": 1.8, "color": "white", "gtin": "69-22572-264090", "nozzle_min": 999,
+                "dry_time": "240", "tags": ["Silk"], "sources": ["https://x.test/p"]}, {"cost": 0.001}
+    monkeypatch.setattr(s, "_ai_call", fake_call)
+    out = cl.post("/api/ai/filament", json={"q": "6922572264090"}).json()
+    assert seen["web"] and seen["key"].startswith("sk-or-")
+    f = out["fields"]
+    assert f["type"] == "PETG" and f["diameter"] == 1.75 and f["gtin"] == "6922572264090" and f["dry_time"] == 240 and f["tags"] == ["silk"]
+    assert "color" not in f and "nozzle_min" not in f                                  # not #rrggbb / out of range → dropped
+    cl.put("/api/ai", json={"clear_key": True})
+    assert not cl.get("/api/ai").json()["key_set"]

@@ -569,18 +569,64 @@ const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (P
 // filament diameter is a choice, never free text: 1.75 (default) or 2.85 mm
 const diaSelect = (v, name = "diameter") => { const d = parseFloat(v) >= 2.3 ? "2.85" : "1.75";
   return `<label class="f">Diameter (mm)<select name="${name}"><option value="1.75" ${d === "1.75" ? "selected" : ""}>${(1.75).toLocaleString(LOCALE)} mm</option><option value="2.85" ${d === "2.85" ? "selected" : ""}>${(2.85).toLocaleString(LOCALE)} mm</option></select></label>`; };
+const AI_LBL = () => Object.fromEntries([...FFORM.map(([k, l]) => [k, l]), ["tags", L("Egenskaber")], ["link", L("Link og pris")]]);
+const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${esc(v)}"></span> ${esc(v)}` : k === "diameter" ? `${(+v).toLocaleString(LOCALE)} mm` : esc(Array.isArray(v) ? v.join(", ") : v);
+
 function editFilament(f) {
   f = f || { diameter: 1.75, color: "#888888" };
-  dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2><div class="form">
+  let aiLink = null;
+  dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
+    <div class="aibox"><div class="row"><input id="aiQ" placeholder="Produkt-link, EAN eller navn" value="${esc(f.gtin || [f.brand, f.name].filter(Boolean).join(" "))}"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
+    <div class="form">
     ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}" ${t === "color" ? "" : ""}></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
     <label class="f full">Noter<textarea name="notes">${esc(f.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
-    if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); render(); }
-    else { const r = await run(() => post("/api/filaments", b), L("Oprettet")); go(`#/filament/${r.id}`); }
+    const addLink = async (id) => { if (aiLink) await post(`/api/filaments/${id}/links`, aiLink).catch(() => {}); };
+    if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); await addLink(f.id); render(); }
+    else { const r = await run(() => post("/api/filaments", b), L("Oprettet")); await addLink(r.id); go(`#/filament/${r.id}`); }
   });
+  const form = $("#dlgForm");
+  $("#aiQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#aiGo").click(); } };
+  $("#aiGo").onclick = async () => {
+    const q = $("#aiQ").value.trim(); if (!q) return;
+    const res = $("#aiRes"), btn = $("#aiGo");
+    btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:.4rem">${L("Søger … (op til et minut)")}</div>`;
+    let r;
+    try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value } }); }
+    catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:.4rem">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
+    finally { btn.disabled = false; }
+    const F = r.fields, lbl = AI_LBL(), rows = [];
+    const cur = (k) => k === "tags" ? form.tags.value : (form[k] ? form[k].value : "");
+    for (const k of [...FFORM.map(([k]) => k), "tags"]) {
+      if (F[k] == null) continue;
+      const now = cur(k), sug = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
+      const same = k === "diameter" ? parseFloat(now) === parseFloat(sug) : now.toLowerCase() === sug.toLowerCase();
+      if (same) continue;
+      rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b></td></tr>`);
+    }
+    if (F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="link" ${F.price != null ? "checked" : ""}></td><td class="muted">${lbl.link}</td><td class="muted">–</td><td><a href="${esc(F.product_url)}" target="_blank" rel="noopener">${esc(F.product_url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40))} ↗</a>${F.price != null ? ` · <b>${F.price.toLocaleString(LOCALE)} ${esc(F.currency || "")}</b>` : ""}</td></tr>`);
+    const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
+    res.innerHTML = rows.length
+      ? `<table class="aitab"><tr><th></th><th>${L("Felt")}</th><th>${L("Nu")}</th><th>${L("Forslag")}</th></tr>${rows.join("")}</table>
+        <div class="row" style="margin-top:.4rem"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
+        <div class="muted" style="margin-top:.2rem">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
+      : `<div class="muted" style="margin-top:.4rem">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`;
+    if ($("#aiUse")) $("#aiUse").onclick = () => {
+      let n = 0;
+      $$("[data-ai]:checked", res).forEach((c) => {
+        const k = c.dataset.ai; n++;
+        if (k === "link") { aiLink = { url: F.product_url, kind: "buy", price: F.price ?? null, currency: F.currency || "" }; return; }
+        const v = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
+        const el = form[k]; if (!el) return;
+        el.value = k === "diameter" ? (parseFloat(v) >= 2.3 ? "2.85" : "1.75") : v;
+        el.classList.add("aifilled");
+      });
+      res.innerHTML = `<div class="issue ok" style="margin-top:.4rem">${L`${n} felter udfyldt – tjek dem og tryk Gem.`}</div>`;
+    };
+  };
 }
 
 route("filament", async ([id]) => {
@@ -1626,7 +1672,7 @@ route("settings", async () => {
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
 
-  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
+  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>AI-opslag</b><div id="aiBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
     <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:.3rem"></div>
     <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
@@ -1650,6 +1696,21 @@ route("settings", async () => {
     if ($("#mcpOff")) $("#mcpOff").onclick = () => set(false);
   };
   api("/api/mcp").then(mcpDraw).catch(() => {});
+  const usd = (v) => v < 0.001 ? "< $0,001".replace(",", LANG === "da" ? "," : ".") : "$" + v.toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 4 : 3 });
+  const aiOpt = (m, sel, def) => `<option value="${esc(m.id)}" ${m.id === sel ? "selected" : ""}>${esc(m.name)}${m.tier === "cheap" ? L(" – billig") : m.tier === "best" ? L(" – nyeste") : ""} · ≈ ${usd(m.cost)}${m.id === def ? L(" (standard)") : ""}</option>`;
+  const aiDraw = (a) => {
+    const known = [...a.recommended, ...a.all].some((m) => m.id === a.model);
+    $("#aiBox").innerHTML = L`<div>Hent filament-data fra en produktside, en EAN eller et navn – med din egen nøgle fra <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter ↗</a>. Bruges under Ret filament → 🔎 Hent oplysninger.</div>
+      <div class="row" style="margin-top:.35rem"><input type="password" id="aiKey" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:14rem" placeholder="${a.key_set ? (a.key_from_env ? L("Nøgle sat i Portainer (OPENROUTER_KEY)") : L("•••••••• gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiSave">${L("Gem nøgle")}</button>${a.key_set && !a.key_from_env ? `<button class="sm del" id="aiDel">${L("Fjern")}</button>` : ""}</div>
+      <label class="f" style="margin-top:.35rem">Model<select id="aiModel">${known ? "" : `<option selected>${esc(a.model)}</option>`}
+        ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}
+        ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}</select></label>
+      <div style="margin-top:.2rem">${a.recommended.length ? L`Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud). Søgning på nettet (EAN eller navn i stedet for link) koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
+    $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (!k) return; aiDraw(await run(() => put("/api/ai", { key: k }), L("Nøgle gemt"))); };
+    if ($("#aiDel")) $("#aiDel").onclick = async () => { if (await confirmDlg(L("Fjern OpenRouter-nøglen?"))) aiDraw(await run(() => put("/api/ai", { clear_key: true }), L("Fjernet"))); };
+    $("#aiModel").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")));
+  };
+  api("/api/ai").then(aiDraw).catch(() => {});
   const shopRead = async (url) => {
     $("#shopInfo").textContent = L("Læser … (første gang op til nogle minutter)");
     const r = await run(() => post("/api/shops/refresh", url ? { url } : {}));

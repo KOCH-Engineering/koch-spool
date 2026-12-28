@@ -4309,6 +4309,238 @@ def mcp_settings_set(request: Request, body: dict = Body(...)):
     return mcp_settings(request)
 
 
+# ------------------------------------------------------------------ AI look-up (OpenRouter)
+# The user's own OpenRouter key fills in a filament from a product page, an EAN or a name.
+# The key stays on the server (meta 'openrouter_key' or env OPENROUTER_KEY): never sent to the browser, never in a backup.
+AI_BASE = os.environ.get("OPENROUTER_BASE", "https://openrouter.ai/api/v1").rstrip("/")
+AI_PROVIDERS = ["anthropic", "google", "openai", "deepseek", "mistralai", "qwen", "x-ai"]
+AI_SKIP = re.compile(r"(image|audio|tts|embed|guard|vision|cyber|search|deep-research|realtime|transcribe|moderation|preview-\d{2}-\d{2}|:)", re.I)
+AI_EST = (9000, 900)          # tokens for one look-up (page text in, fields out) – for the price shown in the list
+_ai_models = {"t": 0.0, "list": []}
+
+
+def _ai_key(c):
+    return (_meta(c, "openrouter_key") or os.environ.get("OPENROUTER_KEY", "")).strip()
+
+
+def _ai_model_list():
+    """OpenRouter's live model list (cached 6 h) – only models that can return structured JSON."""
+    if time.time() - _ai_models["t"] < 6 * 3600 and _ai_models["list"]:
+        return _ai_models["list"]
+    try:
+        req = urllib.request.Request(f"{AI_BASE}/models", headers={"User-Agent": APP_NAME})
+        data = json.loads(urllib.request.urlopen(req, timeout=15).read()).get("data", [])
+    except Exception as e:
+        applog("ai", f"Kunne ikke hente modellisten fra OpenRouter: {e}", "warn")
+        return _ai_models["list"]
+    out = []
+    for m in data:
+        sp = set(m.get("supported_parameters") or [])
+        if not ({"structured_outputs", "response_format"} & sp):
+            continue
+        pr = m.get("pricing") or {}
+        try:
+            cost = float(pr.get("prompt") or 0) * AI_EST[0] + float(pr.get("completion") or 0) * AI_EST[1]
+        except ValueError:
+            continue
+        out.append({"id": m["id"], "name": m.get("name") or m["id"], "created": m.get("created") or 0, "cost": round(cost, 5),
+                    "ctx": m.get("context_length") or 0})
+    if out:
+        _ai_models.update(t=time.time(), list=out)
+    return out
+
+
+def _ai_recommended(models):
+    """Per big provider: its newest model, and its cheapest model from the last year – the list a person picks from."""
+    rec = []
+    for prov in AI_PROVIDERS:
+        ms = [m for m in models if m["id"].startswith(prov + "/") and not AI_SKIP.search(m["id"]) and m["ctx"] >= 32000 and m["cost"] > 0]
+        if not ms:
+            continue
+        ms.sort(key=lambda m: -m["created"])
+        newest = ms[0]
+        recent = [m for m in ms if m["created"] >= newest["created"] - 365 * 86400]
+        cheap = min(recent, key=lambda m: m["cost"])
+        for m in ([newest, cheap] if cheap["id"] != newest["id"] else [newest]):
+            rec.append(dict(m, tier="cheap" if m is cheap and m is not newest else "best"))
+    return rec
+
+
+def _ai_default(rec):
+    """A good, cheap default: the cheapest 'cheap' pick from the big three, else anything recommended."""
+    big = [m for m in rec if m["id"].split("/")[0] in ("google", "openai", "anthropic")]
+    pool = [m for m in big if m["tier"] == "cheap"] or big or rec
+    return min(pool, key=lambda m: m["cost"])["id"] if pool else "openrouter/auto"
+
+
+@app.get("/api/ai")
+def ai_settings():
+    with tx() as c:
+        key, model = _ai_key(c), _meta(c, "openrouter_model") or ""
+        from_env = bool(os.environ.get("OPENROUTER_KEY")) and not _meta(c, "openrouter_key")
+    models = _ai_model_list()
+    rec = _ai_recommended(models)
+    rec_ids = {m["id"] for m in rec}
+    strip = lambda m: {k: m[k] for k in ("id", "name", "cost")} | ({"tier": m["tier"]} if "tier" in m else {})
+    return {"key_set": bool(key), "key_from_env": from_env, "model": model or _ai_default(rec), "default": _ai_default(rec),
+            "recommended": [strip(m) for m in rec],
+            "all": [strip(m) for m in sorted(models, key=lambda m: m["id"]) if m["id"] not in rec_ids],
+            "est_tokens": AI_EST}
+
+
+@app.put("/api/ai")
+def ai_settings_set(body: dict = Body(...)):
+    with tx() as c:
+        if body.get("clear_key"):
+            _set_meta(c, "openrouter_key", "")
+        elif str(body.get("key") or "").strip():
+            k = str(body["key"]).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_\-\.]{20,200}", k):
+                raise HTTPException(400, "Det ligner ikke en OpenRouter-nøgle (den starter med sk-or-)")
+            _set_meta(c, "openrouter_key", k)
+        if "model" in body:
+            m = str(body.get("model") or "").strip()
+            if m and not re.fullmatch(r"[\w\-\.:/~]{3,120}", m):
+                raise HTTPException(400, "Ukendt model")
+            _set_meta(c, "openrouter_model", m)
+    applog("ai", "AI-indstillinger gemt")
+    return ai_settings()
+
+
+AI_FIELDS = {"brand": "string", "name": "string", "type": "string", "color": "string", "diameter": "number", "density": "number",
+             "nozzle_min": "integer", "nozzle_max": "integer", "bed_min": "integer", "bed_max": "integer", "chamber": "integer",
+             "dry_temp": "integer", "dry_time": "integer", "nominal_g": "number", "empty_g": "number", "gtin": "string",
+             "price": "number", "currency": "string", "product_url": "string"}
+AI_SCHEMA = {"type": "object", "additionalProperties": False,
+             "properties": {**{k: {"type": [t, "null"]} for k, t in AI_FIELDS.items()},
+                            "tags": {"type": "array", "items": {"type": "string"}},
+                            "sources": {"type": "array", "items": {"type": "string"}}},
+             "required": list(AI_FIELDS) + ["tags", "sources"]}
+AI_PROMPT = """You fill in a 3D-printing filament record for a stock app. Use ONLY facts found in the page text or web results – never guess.
+Return null for anything you did not find stated for THIS exact product (brand + product line + colour).
+Rules: brand = manufacturer brand as printed (e.g. "eSUN", "Prusament", "Bambu Lab"). name = product line and colour without the brand, e.g. "PETG Solid White".
+type = base material in capitals (PLA, PETG, ABS, ASA, TPU, PA, PA-CF, PC …). color = the filament colour as #rrggbb.
+diameter in mm (1.75 or 2.85). nominal_g = net filament weight in grams; empty_g = weight of the empty spool in grams.
+Temperatures in °C as integers (nozzle_min/max, bed_min/max, chamber). dry_temp in °C, dry_time in MINUTES. density in g/cm³.
+gtin = the EAN/UPC barcode digits for this exact colour and weight. price + currency (ISO code) as sold on the page.
+tags: short lower-case properties that are stated (e.g. "matte", "silk", "carbon fiber", "abrasive", "high speed").
+sources: the URLs you used."""
+
+
+def _page_text(url):
+    """A product page as plain text for the model: JSON-LD product data first (EAN, price), then the visible text."""
+    html = _get(url, accept="text/html,application/xhtml+xml", timeout=20)
+    ld = _ld_products(html)
+    meta = " ".join(re.findall(r'<meta[^>]+(?:name|property)="(?:description|og:title|og:description|product:[^"]+)"[^>]+content="([^"]*)"', html, re.I))
+    body = re.sub(r"(?is)<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\1>", " ", html)
+    body = re.sub(r"(?s)<[^>]+>", " ", body)
+    body = re.sub(r"&nbsp;|&#160;", " ", body)
+    body = re.sub(r"\s+", " ", body)
+    return (f"URL: {url}\nPRODUCT DATA (JSON-LD): {json.dumps(ld, ensure_ascii=False)[:6000]}\nMETA: {meta[:1500]}\nPAGE TEXT: {body[:22000]}")
+
+
+def _ai_call(key, model, messages, web):
+    body = {"model": model, "messages": messages, "temperature": 0,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "filament", "strict": True, "schema": AI_SCHEMA}}}
+    if web:
+        body["plugins"] = [{"id": "web", "max_results": 5}]
+    req = urllib.request.Request(f"{AI_BASE}/chat/completions", data=json.dumps(body).encode(), method="POST",
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
+                                          "HTTP-Referer": f"https://github.com/{APP_REPO}", "X-Title": APP_NAME})
+    try:
+        r = json.loads(urllib.request.urlopen(req, timeout=120).read())
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error", {}).get("message", "")
+        except Exception:
+            msg = ""
+        raise HTTPException(502, {401: "OpenRouter afviste nøglen – tjek den under Indstillinger",
+                                  402: "Ingen kredit tilbage på OpenRouter-kontoen",
+                                  429: "OpenRouter beder om en pause – prøv igen om lidt"}.get(e.code, f"OpenRouter svarede HTTP {e.code} {msg}".strip()))
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise HTTPException(502, f"Kunne ikke nå OpenRouter: {e}")
+    txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    m = re.search(r"\{.*\}", txt, re.S)
+    try:
+        return json.loads(m.group(0) if m else txt), r.get("usage") or {}
+    except ValueError:
+        raise HTTPException(502, "AI'en svarede ikke med brugbare data – prøv en anden model")
+
+
+def _ai_clean(d):
+    """Make the model's answer fit our fields: right types, sane ranges, diameter 1.75/2.85, colour #rrggbb."""
+    out = {}
+    num = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else (float(str(v).replace(",", ".")) if re.fullmatch(r"\s*\d+(?:[.,]\d+)?\s*", str(v or "")) else None)
+    for k, t in AI_FIELDS.items():
+        v = d.get(k)
+        if v in (None, "", []):
+            continue
+        if t == "string":
+            v = str(v).strip()[:200]
+            if k == "color":
+                v = v if re.fullmatch(r"#[0-9a-fA-F]{6}", v) else None
+            elif k == "gtin":
+                v = re.sub(r"\D", "", v)
+                v = v if 8 <= len(v) <= 14 else None
+            elif k == "type":
+                v = v.upper()[:20]
+            elif k == "product_url":
+                v = v if v.startswith(("http://", "https://")) else None
+        else:
+            v = num(v)
+            if v is None:
+                continue
+            lim = {"diameter": (1, 4), "density": (0.5, 3), "nozzle_min": (150, 500), "nozzle_max": (150, 500), "bed_min": (0, 160), "bed_max": (0, 160),
+                   "chamber": (0, 120), "dry_temp": (30, 150), "dry_time": (10, 48 * 60), "nominal_g": (50, 20000), "empty_g": (20, 2000), "price": (0.01, 100000)}.get(k)
+            if lim and not (lim[0] <= v <= lim[1]):
+                continue
+            if k == "diameter":
+                v = snap_diameter(v)
+            elif t == "integer":
+                v = int(round(v))
+        if v is not None:
+            out[k] = v
+    tags = [str(t).strip().lower()[:30] for t in (d.get("tags") or []) if str(t).strip()][:8]
+    if tags:
+        out["tags"] = tags
+    return out
+
+
+@app.post("/api/ai/filament")
+def ai_filament(body: dict = Body(...)):
+    q = str(body.get("q") or "").strip()[:500]
+    if not q:
+        raise HTTPException(400, "Skriv et produkt-link, en EAN eller et navn")
+    with tx() as c:
+        key, model = _ai_key(c), _meta(c, "openrouter_model") or ""
+    if not key:
+        raise HTTPException(400, "Ingen OpenRouter-nøgle – sæt den under Indstillinger → AI-opslag")
+    model = model or _ai_default(_ai_recommended(_ai_model_list()))
+    url = q if re.match(r"https?://", q) else ""
+    page, web = "", not url
+    if url:
+        try:
+            page = _page_text(url)
+        except Exception as e:
+            applog("ai", f"Kunne ikke hente {url}: {e} – søger på nettet i stedet", "warn")
+            web = True
+    ask = (f"Product page:\n{page}" if page else
+           f"Find this filament on the web (prefer the manufacturer's own page, then big shops) and fill in the record: {q}"
+           + (f"\nIt is an EAN/GTIN barcode – make sure the product found has exactly this barcode." if re.fullmatch(r"\d{8,14}", q) else ""))
+    hint = body.get("current") or {}
+    if hint.get("brand") or hint.get("name"):
+        ask += f"\nThe user thinks it is: {str(hint.get('brand') or '')[:60]} {str(hint.get('name') or '')[:100]}".rstrip()
+    t0 = time.time()
+    data, usage = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT}, {"role": "user", "content": ask}], web)
+    fields = _ai_clean(data)
+    if url and "product_url" not in fields:
+        fields["product_url"] = url
+    src = [s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] or ([url] if url else [])
+    cost = usage.get("cost")
+    applog("ai", f"Opslag '{q[:80]}' med {model}: {len(fields)} felter på {time.time() - t0:.0f} s" + (f" · ${cost:.4f}" if isinstance(cost, (int, float)) else ""))
+    return {"fields": fields, "sources": src, "model": model, "web": web, "cost": cost}
+
+
 def _norm_q(x):
     return re.sub(r"\s+", " ", str(x or "")).strip().lower()
 
