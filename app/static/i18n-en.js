@@ -1253,4 +1253,5 @@ window.I18N_EN = {
   "link": "link",
   "Andel af forslagene, du tog i brug med Brug valgte": "Share of the suggestions you took with Use selected",
   "Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.": "Taken = how many of the suggestions you picked with Use selected. Used to choose models from experience.",
+  "Model til opslag med link (læser siden)": "Model for look-ups with a link (reads the page)",
 };

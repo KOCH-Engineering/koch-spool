@@ -1712,7 +1712,7 @@ route("settings", async () => {
     const known = [...a.recommended, ...a.all].some((m) => m.id === a.model);
     $("#aiBox").innerHTML = L`<div>Hent filament-data fra en produktside, en EAN eller et navn – med din egen nøgle fra <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter ↗</a>. Bruges under Ret filament → 🔎 Hent oplysninger.</div>
       <div class="row" style="margin-top:.35rem"><input type="password" id="aiKey" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:14rem" placeholder="${a.key_set ? (a.key_from_env ? L("Nøgle sat i Portainer (OPENROUTER_KEY)") : L("•••••••• gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiSave">${L("Gem nøgle")}</button>${a.key_set && !a.key_from_env ? `<button class="sm del" id="aiDel">${L("Fjern")}</button>` : ""}</div>
-      <label class="f" style="margin-top:.35rem">Model<select id="aiModel">${known ? "" : `<option selected>${esc(a.model)}</option>`}
+      <label class="f" style="margin-top:.35rem">${L("Model til opslag med link (læser siden)")}<select id="aiModel">${known ? "" : `<option selected>${esc(a.model)}</option>`}
         ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}
         ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}</select></label>
       <label class="f" style="margin-top:.35rem">${L("Model til websøgning (EAN eller navn)")}<select id="aiModelWeb">${[...a.recommended, ...a.all].some((m) => m.id === a.model_web) ? "" : `<option selected>${esc(a.model_web)}</option>`}
