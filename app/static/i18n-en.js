@@ -1305,4 +1305,6 @@ window.I18N_EN = {
   "Brug det printeren melder": "Use what the printer reports",
   "~Printeren melder ikke kassettens farve, så der er intet at rette": "The printer doesn't report the cassette's colour, so there is nothing to correct",
   "~Ukendt farve": "Unknown colour",
+  "Kassetten melder": "The cassette reports",
+  ". Uoriginale kassetter melder tit forkert. Vælg hvad den faktisk er – det huskes for kassetter, der melder det samme.": ". Non-original cassettes often report the wrong colour. Choose what it really is – it is remembered for cassettes that report the same.",
 };

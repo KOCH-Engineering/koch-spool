@@ -3760,8 +3760,10 @@ def _brother_colorfix(st):
     with tx() as c:
         fixes = json.loads(_meta(c, "brother_colorfix") or "{}")
     fx = fixes.get(key)
-    st = dict(st, cassette_key=key, colors={"tape": sorted(set(brother_pt.TAPE_COLOR.values()) - {"ukendt", "anden farve", "rensetape", "ingen kassette / ukompatibel"}),
-                                              "text": sorted(set(brother_pt.TEXT_COLOR.values()) - {"ukendt", "anden farve", "rensetape", "ingen kassette / ukompatibel"})})
+    skip = {"ukendt", "anden farve", "rensetape", "ingen kassette / ukompatibel"}
+    # [code, name] – the browser sends the code back (names get translated on the way)
+    st = dict(st, cassette_key=key, colors={"tape": [[k, v] for k, v in brother_pt.TAPE_COLOR.items() if v not in skip],
+                                              "text": [[k, v] for k, v in brother_pt.TEXT_COLOR.items() if v not in skip]})
     if fx:
         st.update(reported_tape=st.get("tape_color"), reported_text=st.get("text_color"), tape_color=fx["tape"], text_color=fx["text"],
                   tape_hex=brother_pt.COLOR_HEX.get(fx["tape"]), text_hex=brother_pt.COLOR_HEX.get(fx["text"]), color_fixed=True)
@@ -3784,12 +3786,13 @@ def brother_colorfix(body: dict = Body(...)):
         if body.get("clear"):
             fixes.pop(key, None)
         else:
-            tape, text = str(body.get("tape") or ""), str(body.get("text") or "")
-            if tape not in brother_pt.TAPE_COLOR.values() or text not in brother_pt.TEXT_COLOR.values():
+            try:
+                tape, text = brother_pt.TAPE_COLOR[int(body.get("tape_code"))], brother_pt.TEXT_COLOR[int(body.get("text_code"))]
+            except (TypeError, ValueError, KeyError):
                 raise HTTPException(400, "Ukendt farve")
             fixes[key] = {"tape": tape, "text": text}
         _set_meta(c, "brother_colorfix", json.dumps(fixes))
-    applog("brother", f"Kassette {key}: farve " + ("nulstillet" if body.get("clear") else f"rettet til {body.get('text')} på {body.get('tape')}"))
+    applog("brother", f"Kassette {key}: farve " + ("nulstillet" if body.get("clear") else f"rettet til {fixes[key]['text']} på {fixes[key]['tape']}"))
     return brother_get()
 
 

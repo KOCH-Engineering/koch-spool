@@ -325,7 +325,7 @@ def test_brother_colour_correction_per_cassette(srv, monkeypatch):
     monkeypatch.setattr(b, "status", lambda host: dict(yellow))
     with s.tx() as c:
         s._set_meta(c, "brother_host", "p.test")
-    r = cl.post("/api/brother/colorfix", json={"tape": "hvid", "text": "sort"}).json()["status"]
+    r = cl.post("/api/brother/colorfix", json={"tape_code": 1, "text_code": 8}).json()["status"]
     assert r["tape_color"] == "hvid" and r["color_fixed"] and r["reported_tape"] == "gul"
     other = dict(yellow, color_codes=[1, 8], tape_color="hvid")
     monkeypatch.setattr(b, "status", lambda host: dict(other))
