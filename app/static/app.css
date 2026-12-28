@@ -244,3 +244,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:900px){.sgrid{grid-template-columns:1fr 1fr}.sgrid .labelcard{grid-column:1/-1}}
 @media(max-width:600px){.sgrid{grid-template-columns:1fr}}
 .sgrid .facts{display:block}.sgrid .facts .kv{margin-top:1rem}
+.sgrid .facts .actions{margin:.8rem 0 0;gap:.35rem;flex-wrap:wrap}.sgrid .facts .actions button{padding:.35rem .7rem;font-size:.9rem}
