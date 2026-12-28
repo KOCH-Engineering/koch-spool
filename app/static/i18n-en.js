@@ -1282,4 +1282,6 @@ window.I18N_EN = {
   "ukendt": "unknown",
   "guld": "gold",
   "Flexi": "Flexi",
+  "Serveren har en advarsel – klik for detaljer": "The server has a warning – click for details",
+  "Serveren kører fint – klik for detaljer": "The server is running fine – click for details",
 };

@@ -284,3 +284,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .kbox.sm{padding:2px .22em}
 .aistats .aitab td:first-child{white-space:nowrap;width:auto}
 .tapesw{display:inline-block;padding:0 .3rem;border:1px solid #0003;border-radius:3px;font-weight:700;font-size:.85em;line-height:1.3;vertical-align:1px}
+#foot .sysline .dot{margin-right:.4em;vertical-align:.08em}#foot .sysline:hover{text-decoration:underline}
