@@ -1759,9 +1759,16 @@ document.addEventListener("click", async (e) => {
   if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
   e.preventDefault();
   const src = a.getAttribute("href");
-  const b = await brotherInfo();
+  const old = a.innerHTML;
+  if (BROTHER && BROTHER.configured) a.innerHTML = L("Tjekker printeren…");
+  const b = await brotherInfo(true);   // always ask the printer first – it switches itself off after a while
+  if (b.configured && b.error) {
+    a.innerHTML = old; a.classList.add("offline");
+    toast(L("Labelprinteren er slukket eller ikke på netværket – tænd den på knappen og prøv igen."), true);
+    return;
+  }
   if (b.configured) {        // straight from the server to the Brother – it picks the tape that is loaded
-    const old = a.innerHTML; a.innerHTML = L("🖨️ Printer…");
+    a.classList.remove("offline"); a.innerHTML = L("🖨️ Printer…");
     try {
       const r = await post("/api/brother/print", { src });
       toast(r.labels === 1 ? L`1 label sendt til Brother (${r.tape_mm} mm)` : L`${r.labels} labels sendt til Brother (${r.tape_mm} mm)`);
@@ -1771,7 +1778,7 @@ document.addEventListener("click", async (e) => {
     }
     catch (err) { toast(err.message, true); }
     a.innerHTML = old; brotherInfo(true);
-  } else printPdf(src);
+  } else { a.innerHTML = old; printPdf(src); }
 });
 // with the Brother on the network: preview and tape size follow the tape that is in the printer
 async function tapeFromPrinter(sel, after) {
