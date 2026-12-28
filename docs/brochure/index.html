@@ -198,21 +198,22 @@
   <p class="lead" style="margin-bottom:3mm">KOCH Spool Tracker runs on your own little server – a Raspberry Pi 5 is plenty – and updates itself from GitHub. No cloud account, no subscription.</p>
   <table class="spec">
     <tr><td>Runs on</td><td>Docker on a Raspberry Pi, a NAS (Synology, QNAP, Unraid) or a PC – arm64 and amd64. Step-by-step guide: <a href="https://koch-engineering.github.io/koch-spool/docs/install/">koch-engineering.github.io/koch-spool/docs/install</a></td></tr>
-    <tr><td>Updates</td><td>Keeps an eye on GitHub by itself: Actions builds every change, Portainer pulls it within minutes. Every page shows a one-line banner – with what changed – while a new version is being built and when it is ready; a reload checks GitHub at once.</td></tr>
+    <tr><td>Updates</td><td>Updates itself from GitHub: every change is built and pulled by Portainer within minutes; a one-line banner says what is new.</td></tr>
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click.</td></tr>
     <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
     <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
     <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm; tape and colour read over SNMP); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
-    <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128, DataMatrix read anywhere in the picture, a sharp photo of the code, the digits under the bars, and OCR for hand-written K-numbers (runs on the device). A spool can take over another K-number.</td></tr>
+    <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128 and DataMatrix anywhere in the picture, the digits under the bars, and hand-written K-numbers – all on the device.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
-    <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi shown in the app, with warnings. Station API for an NFC reader and a scale at the bench; "Find" lights on the shelf through WLED.</td></tr>
-    <tr><td>Shared results</td><td>Open list on GitHub: <a href="https://github.com/KOCH-Engineering/koch-spool-profiles">github.com/KOCH-Engineering/koch-spool-profiles</a> (CC0). Each shared print is checked by a GitHub Action – limits per day, new accounts reviewed, outliers dropped – and the app reads the medians back.</td></tr>
+    <tr><td>Server health</td><td>CPU temperature, load, memory and disk of the Pi, with warnings. "Find" lights the shelf through WLED.</td></tr>
+    <tr><td>Shared results</td><td>Open list on GitHub: <a href="https://github.com/KOCH-Engineering/koch-spool-profiles">github.com/KOCH-Engineering/koch-spool-profiles</a> (CC0). Shared prints are checked automatically and the app reads the medians back.</td></tr>
     <tr><td>AI look-up</td><td>Your own key from <a href="https://openrouter.ai">openrouter.ai</a> (pay per use, usually under 1 cent): from a product link, an EAN or a name the AI fills in the filament – each suggestion with its source; you tick what to save. Models picked from OpenRouter's live list.</td></tr>
     <tr><td>AI (MCP)</td><td>Read-only MCP server with its own key: stock, spools, "is there enough for this print?", what worked, printers, material combinations, trusted people's stock. Works with Claude and other assistants.</td></tr>
     <tr><td>Interface</td><td>English and Danish – menus, dialogs, labels and PDFs follow. Settings in five tabs.</td></tr>
   </table>
   <div class="callout" style="margin-top:4mm">
-    <b>Coming:</b> reading OpenPrintTag NFC tags straight from the printer, and a weighing station with NFC reader.
+    <b>Coming: KOCH Seeker</b> – a smart hand-held finder. Battery-free EPC Gen2 (ISO 18000-63) UHF tags on the spools answer an industrial Chainway CM710 reader from metres away; the wand points you to the right shelf or box, so "where is K027?" ends with a beep.<br>
+    <b>Also coming:</b> OpenPrintTag NFC tags read by the printer, and a weighing station.
   </div>
   <div style="margin-top:5mm;display:flex;gap:8mm;align-items:center">
     <img src="img/logo.svg" alt="" style="height:16mm">

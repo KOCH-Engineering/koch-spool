@@ -54,6 +54,12 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Import fra Part-DB**: vælg kategorien fra listen (hentes fra Part-DB med hele stien, fx *3D-print → Filament*; underkategorier som *Filament → PLA* kommer med; sidste valg huskes – link eller nummer virker også), se listen med katalog-match og vælg hvad der skal med. Dele, der ikke ligner filament (fx en bowden-kobling i samme kategori), skjules og fravælges som standard
 - **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)
 
+
+## På vej
+
+- **KOCH Seeker** – en smart håndholdt finder til ruller og andre ting: små batterifri UHF-tags (EPC Gen2 / ISO 18000-63) på rullerne svarer et industrielt Chainway CM710-læsemodul fra flere meters afstand, den peger dig hen til den rigtige hylde, kasse eller skuffe – og arbejder sammen med KOCH Spool, så "hvor er K027?" ender med at staven bipper ved den.
+- Læsning af OpenPrintTag NFC-tags direkte fra printeren, og en vejestation med NFC-læser.
+
 ## Installation
 
 Kører på alt med Docker: Raspberry Pi, NAS (Synology, QNAP, Unraid), Windows/Mac med Docker Desktop – eller direkte med Python. Trin-for-trin-vejledning (engelsk): **[som webside](https://koch-engineering.github.io/koch-spool/docs/install/)** · [PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf) · [docs/INSTALL.md](docs/INSTALL.md), og en færdig [docker-compose.example.yml](docs/docker-compose.example.yml) med `:latest`-imaget. Et almindeligt webhotel (PHP/MySQL) kan ikke bruges – appen skal køre hele tiden og kunne nå printerne på det lokale netværk. Kameraet på mobilen kræver HTTPS.
