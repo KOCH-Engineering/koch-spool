@@ -1182,4 +1182,5 @@ window.I18N_EN = {
   "Rullen er et andet filament end registreret – flyt den til det rigtige": "The spool is a different filament than registered – move it to the right one",
   "EAN": "EAN",
   "Filament": "Filament",
+  "⇄ Forkert filament?": "⇄ Wrong filament?",
 };
