@@ -1034,7 +1034,17 @@ INT = {"nozzle_min", "nozzle_max", "bed_min", "bed_max", "chamber", "chamber_min
        "dry_temp", "dry_time", "shore_a", "shore_d"}
 
 
+def snap_diameter(v):
+    """Filament is 1.75 or 2.85 mm – nothing else. Anything from 2.3 up (2.85, 3.0, "2,85 mm") is 2.85, the rest 1.75."""
+    try:
+        return 2.85 if float(str(v).replace(",", ".").replace("mm", "").strip()) >= 2.3 else 1.75
+    except (TypeError, ValueError):
+        return 1.75
+
+
 def clean_field(k, v):
+    if k == "diameter":
+        return snap_diameter(v) if v not in ("", None) else 1.75
     if v in ("", None):
         return None if (k in NUM or k in INT) else ("" if k != "catalog_slug" and k != "gtin" else None)
     if k in NUM:
@@ -2265,6 +2275,8 @@ def printer_add(body: dict = Body(...)):
     if not str(body.get("name", "")).strip():
         raise HTTPException(400, "Navn mangler")
     vals = {k: body[k] for k in P_FIELDS if k in body}
+    if "diameter" in vals:
+        vals["diameter"] = snap_diameter(vals["diameter"])
     if "link_url" in vals:
         vals["link_url"] = _norm_url(vals["link_url"])
     with tx() as c:
@@ -2275,6 +2287,8 @@ def printer_add(body: dict = Body(...)):
 @app.put("/api/printers/{pid}")
 def printer_update(pid: int, body: dict = Body(...)):
     vals = {k: body[k] for k in P_FIELDS if k in body}
+    if "diameter" in vals:
+        vals["diameter"] = snap_diameter(vals["diameter"])
     if not vals.get("link_secret") and "link_secret" in vals and not body.get("clear_secret"):
         vals.pop("link_secret")          # empty field = keep the stored password/key
     if "link_url" in vals:

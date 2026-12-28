@@ -566,10 +566,13 @@ const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (P
   ["dry_temp", L("Tørring °C")], ["dry_time", L("Tørretid (min)")], ["shore_d", L("Hårdhed Shore D")], ["shore_a", L("Hårdhed Shore A")],
   ["nominal_g", L("Netto pr. rulle (g)")], ["empty_g", L("Tom spole (g)")], ["gtin", "EAN / GTIN"], ["low_g", L("Advar under (g)")]];
 
+// filament diameter is a choice, never free text: 1.75 (default) or 2.85 mm
+const diaSelect = (v, name = "diameter") => { const d = parseFloat(v) >= 2.3 ? "2.85" : "1.75";
+  return `<label class="f">Diameter (mm)<select name="${name}"><option value="1.75" ${d === "1.75" ? "selected" : ""}>${(1.75).toLocaleString(LOCALE)} mm</option><option value="2.85" ${d === "2.85" ? "selected" : ""}>${(2.85).toLocaleString(LOCALE)} mm</option></select></label>`; };
 function editFilament(f) {
   f = f || { diameter: 1.75, color: "#888888" };
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2><div class="form">
-    ${FFORM.map(([k, l, t]) => `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}" ${t === "color" ? "" : ""}></label>`).join("")}
+    ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}" ${t === "color" ? "" : ""}></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
     <label class="f full">Noter<textarea name="notes">${esc(f.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
@@ -1659,7 +1662,7 @@ route("settings", async () => {
     dialog(L`<h2>${p.id ? L("Ret printer") : L("Ny printer")}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(p.name || "")}"></label>
       <label class="f">Model<input name="model" value="${esc(p.model || "")}"></label><label class="f">Værktøjer<input name="tools" type="number" min="1" value="${p.tools}"></label>
       <label class="f">Dyse (mm)<input name="nozzle_d" value="${p.nozzle_d}"></label><label class="f">Maks dyse °C<input name="max_nozzle" value="${p.max_nozzle}"></label>
-      <label class="f">Maks plade °C<input name="max_bed" value="${p.max_bed}"></label><label class="f">Maks kammer °C<input name="max_chamber" value="${p.max_chamber ?? ""}"></label><label class="f">Filament (mm)<input name="diameter" value="${p.diameter}"></label>
+      <label class="f">Maks plade °C<input name="max_bed" value="${p.max_bed}"></label><label class="f">Maks kammer °C<input name="max_chamber" value="${p.max_chamber ?? ""}"></label>${diaSelect(p.diameter).replace("Diameter (mm)", L("Filament (mm)"))}
       <label class="row small"><input type="checkbox" name="hardened" ${p.hardened ? "checked" : ""}> Hærdet dyse</label>
       <label class="row small"><input type="checkbox" name="enclosed" ${p.enclosed ? "checked" : ""}> Lukket kabinet</label>
       <label class="row small"><input type="checkbox" name="filter" ${p.filter ? "checked" : ""}> Luftfilter</label>

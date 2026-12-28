@@ -228,3 +228,10 @@ def test_fix_285_moves_catalogue_import_to_175(srv, monkeypatch):
         f = s.one(c, "SELECT diameter, gtin FROM filaments WHERE id=?", fid)
     assert f["diameter"] == 1.75 and f["gtin"] == "620"
     assert s.fix_285_imports() == 0                                # only once
+
+
+def test_diameter_is_always_175_or_285(srv):
+    s, cl = srv
+    for v, want in (("2,85", 2.85), ("3", 2.85), ("1.75", 1.75), ("", 1.75), ("abc", 1.75), (1.8, 1.75)):
+        r = cl.post("/api/filaments", json={"brand": "T", "name": f"d{v}", "type": "PLA", "diameter": v}).json()
+        assert cl.get(f"/api/filaments/{r['id']}").json()["diameter"] == want
