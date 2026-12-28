@@ -205,3 +205,11 @@ def test_scheduled_build_is_not_pending(srv, monkeypatch):
     srv._latest["t"] = 0
     srv.latest_built(True)
     assert srv._latest["pending"].startswith("abc1234")
+
+
+def test_best_package_prefers_known_diameter_then_175(srv):
+    s, _ = srv
+    pk = [{"w": 2200, "d": 2.85, "gtin": "637"}, {"w": 750, "d": 1.75, "gtin": "552"}, {"w": 2200, "d": 1.75, "gtin": "620"}]
+    assert s._best_package(pk)["d"] == 1.75                       # nothing known: 1.75 mm, not 2.85 by chance
+    assert s._best_package(pk, None, 2200)["gtin"] == "620"        # weight from Part-DB
+    assert s._best_package(pk, 2.85, 2200)["gtin"] == "637"        # Part-DB says 2.85

@@ -415,6 +415,7 @@ window.I18N_EN = {
   "Lagerværdi": "Stock value",
   "Labelprinteren er slukket eller ikke på netværket – tænd den på knappen (den slukker selv efter et stykke tid).": "The label printer is off or not on the network – switch it on with its button (it turns itself off after a while).",
   "Tjek igen": "Check again",
+  "Ingen kammertemperatur angivet – de fleste materialer kræver ikke opvarmet kammer": "No chamber temperature given – most materials don't need a heated chamber",
   "Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.": "The server is not answering right now – it may be restarting after an update.",
   "Prøver igen om lidt…": "Trying again in a moment…",
   "ukendt fejl": "unknown error",

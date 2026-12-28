@@ -1101,6 +1101,23 @@ def _save_filament(c, data, fid=None):
     return fid
 
 
+def _best_package(pkgs, d=None, w=None):
+    """The catalogue lists one material in several packages (1.75/2.85 mm, 750 g/2.2 kg), in no fixed order.
+    Pick the one that fits what we know (diameter, weight) – and 1.75 mm when nothing says otherwise,
+    so an import doesn't land on 2.85 mm and its EAN by chance."""
+    try:
+        d = float(d) if d not in (None, "") else None
+        w = float(w) if w not in (None, "") else None
+    except (TypeError, ValueError):
+        d = w = None
+    def score(p):
+        pd, pw = p.get("d"), p.get("w")
+        return ((d is not None and pd is not None and abs(pd - d) < .05) * 4
+                + (w is not None and pw is not None and abs(pw - w) < 1) * 2
+                + (d is None and pd is not None and abs(pd - 1.75) < .05) * 1)
+    return max(pkgs, key=score)
+
+
 @app.post("/api/filaments")
 def filament_create(body: dict = Body(...)):
     """Create a filament by hand, or from the catalog: {"catalog_slug": "...", "package": 0}."""
@@ -1114,7 +1131,8 @@ def filament_create(body: dict = Body(...)):
             if ex and not body.get("allow_duplicate"):
                 return {"id": ex["id"], "existing": True}
             p = m.get("props", {})
-            pk = m["packages"][int(body.get("package") or 0)] if m["packages"] else {}
+            pk = (m["packages"][int(body["package"])] if body.get("package") not in (None, "") else
+                  _best_package(m["packages"], body.get("prefer_d"), body.get("prefer_w"))) if m["packages"] else {}
             data = {"catalog_slug": slug, "brand": m["brand"], "name": m["name"], "type": m["type"], "color": m["color"],
                     "colors2": m.get("colors2", []), "tags": m.get("tags", []), "density": p.get("density"),
                     "diameter": pk.get("d", 1.75), "nozzle_min": p.get("min_print_temperature"),
@@ -4180,7 +4198,9 @@ def partdb_import(body: dict = Body(...)):
         m = it.get("catalog") if body.get("use_catalog", True) else None
         with tx() as c:
             if m:
-                r = filament_create({"catalog_slug": m["slug"], "from_catalog": True, "allow_duplicate": True})
+                pm = it.get("params") or {}
+                r = filament_create({"catalog_slug": m["slug"], "from_catalog": True, "allow_duplicate": True,
+                                     "prefer_d": pm.get("diameter"), "prefer_w": pm.get("nominal_g")})
                 fid = r["id"]
             else:
                 fid = _save_filament(c, {"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", "")})

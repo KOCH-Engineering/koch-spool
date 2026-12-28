@@ -14,6 +14,8 @@ const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), co
   without_pigments: L("uden pigment"), esd_safe: L("ESD-sikker"), industrially_compostable: L("industrielt komposterbar"), coextruded: L("co-ekstruderet"),
   gradual_color_change: L("farveskift"), self_extinguishing: L("selvslukkende"), uv_resistant: L("UV-bestandig"), contains_wood: L("træ"), neon: "neon" };
 const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
+// "contains carbon" says nothing more than "carbon fibre" – show only the more precise tag
+const shownTags = (tags) => (tags || []).filter((t) => !(t === "contains_carbon" && tags.includes("contains_carbon_fiber")));
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
 const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer") };
 const money = (v, cur) => v == null ? "" : `${Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || "DKK"}`;
@@ -594,12 +596,12 @@ route("filament", async ([id]) => {
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
-    <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${f.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${shownTags(f.tags).map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     ${matLine(f.type, f.name)}${missHtml}
     <div class="card facts">
       <div><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
       <div><dl class="kv"><dt>Dyse</dt><dd>${rangeOr(f.nozzle_min, f.nozzle_max, TT.nozzle, TT.k)}</dd><dt>Plade</dt><dd>${rangeOr(f.bed_min, f.bed_max, TT.bed, TT.k)}</dd>
-        <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : range(f.chamber_min, f.chamber_max)}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : "–"}</dd></dl></div>
+        <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : f.chamber_min || f.chamber_max ? range(f.chamber_min, f.chamber_max) : `<span class="miss" title="${esc(L("Ingen kammertemperatur angivet – de fleste materialer kræver ikke opvarmet kammer"))}">${L("ikke angivet")}</span>`}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : `<span class="miss" title="${esc(L("Ikke angivet for dette filament – tryk Ret for at angive det"))}">${L("ikke angivet")}</span>`}</dd></dl></div>
       <div><dl class="kv"><dt>Diameter</dt><dd>${f.diameter ?? "–"} mm</dd><dt>Densitet</dt><dd>${f.density ?? "–"}</dd><dt>Rulle</dt><dd>${f.nominal_g ? L`${gr(f.nominal_g)} netto` : `<span class="miss">${L("ikke angivet")}</span>`}</dd><dt>Tom spole</dt><dd>${f.empty_g ? gr(f.empty_g) : `<span class="miss" title="${esc(L("Uden den kan restvægten ikke regnes ud, når rullen vejes"))}">${L("ikke angivet")}</span>`}</dd><dt>EAN</dt><dd>${f.gtin ? esc(f.gtin) : `<span class="muted">${L("ingen")}</span>`}</dd></dl></div>
     </div>
     ${f.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
@@ -893,7 +895,7 @@ route("spool", async ([id]) => {
       $("#swHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
       $$("[data-w]").forEach((b) => (b.onclick = async () => {
         const m = q.items[+b.dataset.w];
-        const nf = await run(() => post("/api/filaments", { catalog_slug: m.slug, from_catalog: true, package: 0 }));
+        const nf = await run(() => post("/api/filaments", { catalog_slug: m.slug, from_catalog: true, prefer_d: f.diameter, prefer_w: f.nominal_g }));
         if (!nf) return;
         await run(() => put(`/api/spools/${s.id}`, { filament_id: nf.id }), L`Skiftet til ${m.brand} ${m.name}`);
         $("#dlg").close(); render();
@@ -975,7 +977,7 @@ async function catalogItem(slug, pk) {
   app.innerHTML = L`<p class="small"><a href="javascript:history.back()">← Tilbage</a></p>
   <div class="hero"><div>${m.photos[0] ? `<img class="main" src="${esc(m.photos[0])}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(m.color || "#ccc")}"></div></div>`}</div>
   <div><h1>${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</h1>
-    <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${mt(m.type)}</span>${m.tags.map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${mt(m.type)}</span>${shownTags(m.tags).map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
     <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">${x.price ? esc(money(x.price, x.currency)) + " · " : ""}EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">${m.source ? esc(m.source) : L("produktside")} ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
