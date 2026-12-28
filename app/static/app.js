@@ -1690,7 +1690,7 @@ route("settings", async () => {
   </section>
   <section class="stab" data-tab="materialer">
   <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
-  <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
+  <div class="card pairs"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
   </section>
   <section class="stab" data-tab="kilder">

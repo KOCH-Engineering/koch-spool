@@ -302,3 +302,17 @@ label.f input:not([type=checkbox]):not([type=radio]),label.f select{line-height:
 .sysgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;align-items:stretch}.sysgrid>.card{margin:0}@media(max-width:800px){.sysgrid{grid-template-columns:1fr}}
 .pill.down{background:var(--err);color:#fff;font-weight:600}
 #bStat{min-width:0;overflow-wrap:anywhere}#bStat li{overflow-wrap:anywhere;word-break:break-word}#bCard{min-width:0;max-width:100%;overflow:hidden}
+/* material pairs: compact, the relation as a coloured tag, notes wrap so the table stays on screen */
+.pairs{padding:.4rem .8rem;overflow-x:auto}.pairs table{width:100%;table-layout:auto;font-size:.9rem}
+.pairs th{font-size:.78rem;padding:.35rem .4rem}.pairs td{padding:.3rem .4rem;vertical-align:middle;white-space:normal}
+.pairs .pm{white-space:nowrap}.pairs .pn{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}.pairs .pb{text-align:right;white-space:nowrap;width:1%}
+.pairs .pb button{padding:.15rem .5rem;font-size:.8rem}
+.rel{display:inline-block;padding:.05rem .5rem;border-radius:99px;font-size:.78rem;font-weight:600;white-space:nowrap}
+.rel-bonds{background:#e6f6ea;color:#1f7a3a}.rel-soluble{background:#e7f1ff;color:#1c5fb8}.rel-weak{background:#fff4dc;color:#8a5a00}.rel-avoid{background:#fde8ef;color:#b3264b}
+.pairs .pn{overflow-wrap:normal}
+@media(max-width:600px){
+  .pairs table,.pairs tbody{display:block}.pairs tr:first-child{display:none}
+  .pairs tr{display:grid;grid-template-columns:auto 1fr auto;gap:.15rem .5rem;align-items:center;padding:.45rem 0;border-bottom:1px solid var(--line)}
+  .pairs td{padding:0;border:0}.pairs .pn{grid-column:1/-1;order:3}.pairs .pb{width:auto}
+}
+.pairs .pb button{height:1.75rem;vertical-align:middle;line-height:1;box-sizing:border-box;margin:0 0 0 .2rem}
