@@ -87,7 +87,7 @@ VARIANTS = [
 _variant = {}     # host -> index into VARIANTS that answered
 
 
-def _snmp_get(host, oids, community=b"public", timeout=2.0):
+def _snmp_get(host, oids, community=b"public", timeout=2.0, pdu_type=0xA0, raw=False):
     """Minimal SNMPv1 GET (no library): returns {oid: value as text}. Used only to see what the printer tells over SNMP."""
     def enc_len(n):
         return bytes([n]) if n < 128 else (lambda b: bytes([0x80 | len(b)]) + b)(n.to_bytes((n.bit_length() + 7) // 8, "big"))
@@ -104,7 +104,7 @@ def _snmp_get(host, oids, community=b"public", timeout=2.0):
             out += bytes(b)
         return out
     vbs = b"".join(tlv(0x30, tlv(0x06, enc_oid(o)) + b"\x05\x00") for o in oids)
-    pdu = tlv(0xA0, tlv(0x02, b"\x01") + tlv(0x02, b"\x00") + tlv(0x02, b"\x00") + tlv(0x30, vbs))
+    pdu = tlv(pdu_type, tlv(0x02, b"\x01") + tlv(0x02, b"\x00") + tlv(0x02, b"\x00") + tlv(0x30, vbs))
     msg = tlv(0x30, tlv(0x02, b"\x00") + tlv(0x04, community) + pdu)
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(timeout)
     try:
@@ -138,6 +138,9 @@ def _snmp_get(host, oids, community=b"public", timeout=2.0):
         _, vb, k = rd(vbl, k)
         _, ov, m = rd(vb, 0)
         t, val, _ = rd(vb, m)
+        if raw:
+            out[dec_oid(ov)] = (t, val)
+            continue
         out[dec_oid(ov)] = (val.decode("latin-1", "replace") if t == 0x04 else str(int.from_bytes(val, "big")) if t in (0x02, 0x41, 0x42, 0x43) else val.hex())
     return out
 
@@ -145,6 +148,33 @@ def _snmp_get(host, oids, community=b"public", timeout=2.0):
 # Printer-MIB (RFC 3805) input tray 1: media name, type, colour, width – what a printer may report over SNMP
 SNMP_OIDS = {"1.3.6.1.2.1.1.1.0": "sysDescr", "1.3.6.1.2.1.43.8.2.1.12.1.1": "prtInputMediaName", "1.3.6.1.2.1.43.8.2.1.21.1.1": "prtInputMediaType",
              "1.3.6.1.2.1.43.8.2.1.22.1.1": "prtInputMediaColor", "1.3.6.1.2.1.43.8.2.1.4.1.1": "prtInputMediaDimXFeedDir"}
+
+
+def snmp_walk(host, root="1.3.6.1.4.1.2435", limit=600, seconds=25):
+    """GETNEXT through a subtree (Brother's own, by default): [(oid, type, bytes)]."""
+    out, oid, t0 = [], root, time.time()
+    while len(out) < limit and time.time() - t0 < seconds:
+        got = _snmp_get(host, [oid], pdu_type=0xA1, raw=True, timeout=2.0)
+        if not got:
+            break
+        nxt, (t, val) = next(iter(got.items()))
+        if not nxt.startswith(root + ".") or nxt == oid or t in (0x80, 0x81, 0x82):
+            break
+        out.append((nxt, t, val)); oid = nxt
+    return out
+
+
+def _snmp_interesting(walk):
+    """From a walk: anything that is a 32-byte status (starts 0x80), or text about tape, media or colour."""
+    hits = []
+    for oid, t, v in walk:
+        if t == 0x04 and len(v) >= 32 and v[0] == 0x80:
+            hits.append((oid, "status", v))
+        elif t == 0x04:
+            txt = v.decode("latin-1", "replace")
+            if any(w in txt.lower() for w in ("mm", "tape", "media", "color", "colour", "laminat", "white", "black", "tze")) or (len(v) >= 16 and b"\x80" in v[:4]):
+                hits.append((oid, "text", v))
+    return hits
 
 
 def probe(host):
@@ -166,7 +196,28 @@ def probe(host):
         lines.append("SNMP: " + "; ".join(f"{SNMP_OIDS.get(k, k)} = {v}" for k, v in got.items()))
     except Exception as e:  # noqa: BLE001
         lines.append(f"SNMP: intet svar ({e.__class__.__name__})")
+    if not found:
+        try:
+            walk = snmp_walk(host)
+            hits = _snmp_interesting(walk)
+            lines.append(f"Brother-SNMP: {len(walk)} felter læst, {len(hits)} med tape/farve/status")
+            for oid, kind, v in hits[:25]:
+                if kind == "status" or (len(v) >= 32 and v[0] == 0x80):
+                    try:
+                        st = parse_status(v[:32])
+                        lines.append(f"  {oid}: STATUS – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} ({v[:32].hex(' ')})")
+                        _snmp_status_oid[host] = oid; found = dict(st, source="snmp")
+                        continue
+                    except NoStatus:
+                        pass
+                txt = v.decode("latin-1", "replace")
+                lines.append(f"  {oid}: {txt[:120]!r}" + (f" [{v[:40].hex(' ')}]" if any(c < 32 and c not in (9, 10, 13) for c in v[:120]) else ""))
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"Brother-SNMP: gennemgang stoppede ({e.__class__.__name__}: {e})")
     return found, lines
+
+
+_snmp_status_oid = {}     # host -> Brother OID that held the 32-byte status
 
 
 class NoStatus(Exception):
@@ -198,6 +249,12 @@ def status(host):
             return parse_status(_talk_steps(host, VARIANTS[_variant.get(host, 0)][1], timeout=3))
         except NoStatus:
             _silent[host] = time.time()
+    if host in _snmp_status_oid:
+        try:
+            t, v = next(iter(_snmp_get(host, [_snmp_status_oid[host]], raw=True).values()))
+            return dict(parse_status(v[:32]), source="snmp")
+        except Exception:  # noqa: BLE001
+            pass
     web = web_status(host)              # the printer's own web page also shows the tape ("Media Type 12mm")
     if web:
         return web
