@@ -813,12 +813,12 @@ route("spool", async ([id]) => {
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl></div></div>
+    ${fcard}
     <div class="card labelcard"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
       <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
-    ${fcard}
   </div>
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>

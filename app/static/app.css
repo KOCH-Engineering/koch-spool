@@ -234,13 +234,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .mcpurl{flex:1 1 14rem;min-width:0;font-size:.8rem;padding:.4rem .55rem;border:1px solid var(--line);border-radius:8px;background:#f8f9fa;overflow-wrap:anywhere;cursor:pointer;color:var(--ink)}
 .nextk{text-align:center}
 
-.fcard{min-width:17rem}
 .fcard .row.sp{flex-wrap:nowrap;gap:1rem}
 .fcard .kv{margin:0}
 .sthead{align-items:center;gap:.6rem;flex-wrap:wrap}
 .sthead{margin-bottom:.8rem}.sthead h1{margin:0}
-.sgrid{display:grid;gap:.8rem;align-items:start;grid-template-columns:minmax(230px,1fr) minmax(320px,1.5fr) minmax(260px,1.1fr)}
+.sgrid{display:grid;gap:.8rem;align-items:start;grid-template-columns:repeat(3,minmax(0,1fr))}
 .sgrid .labelcard{grid-column:auto}
 .snote{white-space:pre-wrap}
-@media(max-width:900px){.sgrid{grid-template-columns:1fr 1fr}.sgrid .fcard{grid-column:1/-1}}
+@media(max-width:900px){.sgrid{grid-template-columns:1fr 1fr}.sgrid .labelcard{grid-column:1/-1}}
 @media(max-width:600px){.sgrid{grid-template-columns:1fr}}
+.sgrid .facts{display:block}.sgrid .facts .kv{margin-top:1rem}
