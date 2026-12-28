@@ -387,7 +387,7 @@ route("system", async () => {
   app.innerHTML = L`<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
     <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? L("Svarer ikke") : L("Klar")) : L("Ikke sat op")}</span></div>
       <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : L("Browserens print")}</dd>
-      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(b.status.media_name)}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
+      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(LS(b.status.media_name || ""))}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
       <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
     <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
       <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd>
@@ -1643,7 +1643,7 @@ async function brotherSettings() {
     $("#bStat").innerHTML = !b.configured ? L`<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
-      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : L("Klar")}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
+      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}`;
   };
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };

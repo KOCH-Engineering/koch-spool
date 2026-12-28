@@ -442,7 +442,6 @@ window.I18N_EN = {
   "Pr. filament": "Per filament",
   "Ikke sat op – labels printes via browserens print.": "Not set up – labels are printed with the browser's print.",
   "Forbundet": "Connected",
-  "Tape i printeren:": "Tape in the printer:",
   "Tester…": "Testing…",
   "ikke forbundet lige nu": "not connected right now",
   "Hæfter godt": "Bonds well",
@@ -1241,4 +1240,7 @@ window.I18N_EN = {
   "Opslag med et link bruger den første model. Med en EAN eller et navn søger AI'en selv på nettet og skal skelne mellem lignende produkter – her bruges den anden, stærkere model. Prisen er pr. opslag (ca. {} tokens ind, {} ud); websøgning koster ca. $0,005–0,02 ekstra.": "Look-ups with a link use the first model. With an EAN or a name the AI searches the web itself and has to tell similar products apart – that uses the second, stronger model. Price per look-up (about {} tokens in, {} out); web search adds about $0.005–0.02.",
   "~AI'en fandt en anden EAN ({}) end den du søgte på ({}) – det er sandsynligvis et andet produkt": "The AI found a different EAN ({}) than the one you searched for ({}) – it is probably another product",
   "~Ingen af siderne bekræftede EAN {} – tjek forslagene ekstra grundigt": "None of the pages confirmed EAN {} – check the suggestions extra carefully",
+  "Tape i printeren nu:": "Current tape in the printer:",
+  "lamineret (fra printerens webside)": "laminated (from the printer's web page)",
+  "valgt i appen": "chosen in the app",
 };
