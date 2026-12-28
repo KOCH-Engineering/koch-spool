@@ -413,6 +413,7 @@ window.I18N_EN = {
   "Lagerværdi": "Stock value",
   "Labelprinteren er slukket eller ikke på netværket – tænd den på knappen (den slukker selv efter et stykke tid).": "The label printer is off or not on the network – switch it on with its button (it turns itself off after a while).",
   "Tjek igen": "Check again",
+  "Tryk for at vise hele adressen": "Tap to show the whole address",
   "– butikken bad os vente; der prøves automatisk igen om 3 timer.": "– the shop asked us to wait; it is tried again automatically in 3 hours.",
   "Tjekker printeren…": "Checking the printer…",
   "Labelprinteren er slukket eller ikke på netværket – tænd den på knappen og prøv igen.": "The label printer is off or not on the network – switch it on with its button and try again.",

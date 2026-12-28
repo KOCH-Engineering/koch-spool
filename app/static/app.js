@@ -1610,12 +1610,14 @@ route("settings", async () => {
   const mcpDraw = (m) => {
     $("#mcpBox").innerHTML = m.on
       ? L`<div>Spørg din egen AI (fx Claude) om lageret: tilføj denne adresse som <i>connector</i>. Kun læsning – AI'en kan ikke ændre noget.</div>
-        <div class="row" style="margin-top:.3rem"><input readonly value="${esc(m.url)}" style="flex:1;min-width:14rem;font-size:.8rem"><button class="sm" id="mcpCopy">📋 Kopiér</button><button class="sm" id="mcpNew">Ny adresse</button><button class="sm del" id="mcpOff">Slå fra</button></div>
+        <div class="row" style="margin-top:.3rem"><code id="mcpUrl" class="mcpurl" title="${esc(L("Tryk for at vise hele adressen"))}">${esc(m.url.replace(/\/mcp\/.*/, "/mcp/") + "••••••••")}</code><button class="sm" id="mcpCopy">📋 Kopiér</button><button class="sm" id="mcpNew">Ny adresse</button><button class="sm del" id="mcpOff">Slå fra</button></div>
         <div style="margin-top:.2rem">Adressen er en nøgle – del den ikke. "Ny adresse" eller "Slå fra" stopper den gamle med det samme.</div>`
       : L`<div>Lad din egen AI (fx Claude) læse dit lager, dine printere og hvad der virkede – via MCP.</div><button class="sm" id="mcpOn" style="margin-top:.3rem">Slå til</button>`;
     const set = async (on) => mcpDraw(await run(() => put("/api/mcp", { on })));
     if ($("#mcpOn")) $("#mcpOn").onclick = () => set(true);
     if ($("#mcpCopy")) $("#mcpCopy").onclick = () => copyText(m.url);
+    // the key is hidden until asked for – screenshots of the settings page don't give it away – and wraps when shown
+    if ($("#mcpUrl")) $("#mcpUrl").onclick = (e) => { const c = e.currentTarget; c.classList.toggle("shown"); c.textContent = c.classList.contains("shown") ? m.url : m.url.replace(/\/mcp\/.*/, "/mcp/") + "••••••••"; };
     if ($("#mcpNew")) $("#mcpNew").onclick = () => set(true);
     if ($("#mcpOff")) $("#mcpOff").onclick = () => set(false);
   };
