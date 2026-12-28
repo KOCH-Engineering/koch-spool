@@ -35,14 +35,18 @@ function toast(msg, err = false) {
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = ""), err ? 5000 : 2500);
 }
 
+let downTries = 0;
 async function api(path, opt = {}) {
   const o = { headers: {}, ...opt };
   if (o.body && !(o.body instanceof FormData)) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.body); }
-  const r = await fetch(path, o);
+  let r;
+  try { r = await fetch(path, o); }
+  catch (e) { throw Object.assign(new Error(L("Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.")), { down: true }); }
+  if ([502, 503, 504].includes(r.status)) throw Object.assign(new Error(L("Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.")), { down: true });
   if (r.status === 401 && !path.startsWith("/api/login")) { await login(); return api(path, opt); }
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : r.statusText; throw new Error(LS(m)); }
+  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : (r.statusText || `HTTP ${r.status}`); throw new Error(LS(m)); }
   return typeof data === "object" ? trData(data) : data;
 }
 const post = (p, b) => api(p, { method: "POST", body: b || {} });
@@ -91,7 +95,12 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
-  try { await fn(parts.slice(1), q); } catch (e) { app.innerHTML = L`<div class="card"><b>Fejl:</b> ${esc(e.message)}</div>`; }
+  try { await fn(parts.slice(1), q); downTries = 0; } catch (e) {
+    if (e.down && downTries < 24) {   // the Pi is swapping to a new version: wait and try again by itself (up to 2 min)
+      downTries++; app.innerHTML = `<div class="card">⏳ ${esc(e.message)} ${L("Prøver igen om lidt…")}</div>`;
+      const h = location.hash; setTimeout(() => { if (location.hash === h) render(); }, 5000);
+    } else app.innerHTML = L`<div class="card"><b>Fejl:</b> ${esc(e.message || L("ukendt fejl"))}</div>`;
+  }
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", render);
