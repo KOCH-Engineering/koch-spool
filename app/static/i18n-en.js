@@ -539,6 +539,7 @@ window.I18N_EN = {
   "automatisk": "automatically",
   "Køen er tom. Nye ruller lægges her{}.": "The queue is empty. New spools are added here{}.",
   "🏷️ Label-kø": "🏷️ Label queue",
+  "🖨️ Label-kø": "🖨️ Label queue",
   "Nye ruller kommer selv i køen": "New spools go into the queue by themselves",
   "🖨️ Printer…": "🖨️ Printing…",
   "1 label sendt til Brother ({} mm)": "1 label sent to the Brother ({} mm)",
