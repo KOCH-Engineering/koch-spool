@@ -357,7 +357,10 @@ def latest_built(fresh=False):
                 applog("update", f"GitHub-tjek fejlede ({get.__name__}): {e}", "warn")
                 continue
             built = next((m.group(1) for _, msg in commits for m in [re.search(r"^Deploy image sha-([0-9a-f]{7,40})", msg)] if m), None)
-            code = next(((sha, msg) for sha, msg in commits if not msg.startswith("Deploy image")), None)
+            # a code change is only "being built" if no Deploy commit has come after it (newest first). The weekly
+            # catalogue build starts from a Deploy commit, so its image sha is not a code commit – that is not pending work
+            first = commits[0] if commits else ("", "")
+            code = first if first[1] and not first[1].startswith("Deploy image") else None
             if built:
                 _latest.update(sha=built, ok=1)
             _latest["pending"], _latest["pending_msg"] = code if code else ("", "")

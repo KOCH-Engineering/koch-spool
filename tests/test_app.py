@@ -189,3 +189,19 @@ def test_search_all(srv):
     assert len(r["filaments"]) == 1 and len(r["spools"]) == 1
     assert len(c.get("/api/search?q=kontor gulv").json()["locations"]) == 1
     assert c.get("/api/search?q=zzzz").json()["spools"] == []
+
+
+def test_scheduled_build_is_not_pending(monkeypatch):
+    """The weekly catalogue build is made from a Deploy commit; the code commit under it must not show as 'being built'."""
+    import app.server as srv
+    feed = [("a581d8c" + "0" * 33, "Deploy image sha-277a4893045cb5286087e793514acea3dd03177f-c119 [skip ci]"),
+            ("277a489" + "0" * 33, "Deploy image sha-2c393b90253081a486e84e220ba30d297934e1a2 [skip ci]"),
+            ("2c393b9" + "0" * 33, "Spools get a batch number")]
+    monkeypatch.setattr(srv, "_commits_feed", lambda: feed)
+    srv._latest.update(t=0, pending="", pending_msg="")
+    srv.latest_built(True)
+    assert srv._latest["pending"] == ""
+    feed.insert(0, ("abc1234" + "0" * 33, "New feature"))
+    srv._latest["t"] = 0
+    srv.latest_built(True)
+    assert srv._latest["pending"].startswith("abc1234")
