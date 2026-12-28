@@ -1313,4 +1313,6 @@ window.I18N_EN = {
   "gennemsigtig": "clear",
   "gennemsigtig (hvid tekst)": "clear (white text)",
   "mat gennemsigtig": "matte clear",
+  "3D-printere": "3D printers",
+  "+ 3D-printer": "+ 3D printer",
 };
