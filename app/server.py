@@ -4484,3 +4484,31 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 _DOCS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
 if os.path.isdir(_DOCS):
     app.mount("/brochure", StaticFiles(directory=_DOCS, html=True), name="brochure")
+
+
+def fix_285_imports():
+    """Once: filaments imported from the catalogue landed on 2.85 mm only because that package came first in the list.
+    Nothing here uses 2.85 mm, so move those to the same material's 1.75 mm package (diameter and EAN), and log it."""
+    try:
+        with tx() as c:
+            if _meta(c, "fix285"):
+                return 0
+            cat, n = catalog()["by_slug"], 0
+            for f in c.execute("SELECT id, catalog_slug, nominal_g, gtin FROM filaments WHERE catalog_slug IS NOT NULL AND diameter=2.85").fetchall():
+                m = cat.get(f["catalog_slug"])
+                if not m or not m.get("packages"):
+                    continue
+                pk = _best_package(m["packages"], 1.75, f["nominal_g"])
+                if abs((pk.get("d") or 0) - 1.75) < .05:
+                    c.execute("UPDATE filaments SET diameter=1.75, gtin=? WHERE id=?", (pk.get("gtin") or f["gtin"], f["id"]))
+                    n += 1
+            _set_meta(c, "fix285", "1")
+        if n:
+            applog("catalog", f"{n} filament(er) rettet fra 2,85 til 1,75 mm (pakken fra kataloget var valgt tilfældigt ved import)")
+        return n
+    except Exception as e:  # noqa: BLE001
+        applog("catalog", f"Kunne ikke rette 2,85 mm-filamenter: {e}", "warn")
+        return 0
+
+
+threading.Thread(target=fix_285_imports, daemon=True).start()

@@ -213,3 +213,18 @@ def test_best_package_prefers_known_diameter_then_175(srv):
     assert s._best_package(pk)["d"] == 1.75                       # nothing known: 1.75 mm, not 2.85 by chance
     assert s._best_package(pk, None, 2200)["gtin"] == "620"        # weight from Part-DB
     assert s._best_package(pk, 2.85, 2200)["gtin"] == "637"        # Part-DB says 2.85
+
+
+def test_fix_285_moves_catalogue_import_to_175(srv, monkeypatch):
+    s, cl = srv
+    m = {"slug": "x-cf", "brand": "X", "name": "CF", "type": "CPE", "color": "#000000", "tags": [], "props": {},
+         "packages": [{"w": 2200, "d": 2.85, "gtin": "637"}, {"w": 2200, "d": 1.75, "gtin": "620"}]}
+    monkeypatch.setattr(s, "catalog", lambda: {"by_slug": {"x-cf": m}, "materials": [m]})
+    with s.tx() as c:
+        c.execute("DELETE FROM meta WHERE k='fix285'")
+        fid = s._save_filament(c, {"catalog_slug": "x-cf", "brand": "X", "name": "CF", "type": "CPE", "diameter": 2.85, "nominal_g": 2200, "gtin": "637"})
+    assert s.fix_285_imports() == 1
+    with s.tx() as c:
+        f = s.one(c, "SELECT diameter, gtin FROM filaments WHERE id=?", fid)
+    assert f["diameter"] == 1.75 and f["gtin"] == "620"
+    assert s.fix_285_imports() == 0                                # only once
