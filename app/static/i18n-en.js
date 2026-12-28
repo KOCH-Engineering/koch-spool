@@ -1290,4 +1290,10 @@ window.I18N_EN = {
   "AI og butikker": "AI and shops",
   "Deling og adgang": "Sharing and access",
   "System": "System",
+  "blå (D)": "blue (D)",
+  "rød (D)": "red (D)",
+  "gul (F)": "yellow (F)",
+  "pink (F)": "pink (F)",
+  "blå (F)": "blue (F)",
+  "ingen kassette / ukompatibel": "no cassette / incompatible",
 };

@@ -19,16 +19,16 @@ MEDIA = {0x00: "ingen tape", 0x01: "lamineret", 0x03: "ikke-lamineret", 0x04: "s
 # status bytes 24/25 – tape and text colour (Brother raster command reference, PT-P900 series)
 TAPE_COLOR = {0x01: "hvid", 0x02: "anden farve", 0x03: "klar", 0x04: "rød", 0x05: "blå", 0x06: "gul", 0x07: "grøn", 0x08: "sort",
               0x09: "klar (hvid tekst)", 0x20: "mat hvid", 0x21: "mat klar", 0x22: "mat sølv", 0x23: "satin guld", 0x24: "satin sølv",
-              0x30: "blå", 0x31: "rød", 0x40: "fluorescerende orange", 0x41: "fluorescerende gul", 0x50: "bær-pink", 0x51: "lysegrå",
-              0x52: "limegrøn", 0x60: "gul", 0x61: "pink", 0x62: "blå", 0x70: "hvid (krympeflex)", 0x90: "hvid (Flexi)", 0x91: "gul (Flexi)",
-              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ukendt"}
-TEXT_COLOR = {0x01: "hvid", 0x02: "anden farve", 0x04: "rød", 0x05: "blå", 0x08: "sort", 0x0A: "guld", 0x62: "blå",
-              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ukendt"}
+              0x30: "blå (D)", 0x31: "rød (D)", 0x40: "fluorescerende orange", 0x41: "fluorescerende gul", 0x50: "bær-pink", 0x51: "lysegrå",
+              0x52: "limegrøn", 0x60: "gul (F)", 0x61: "pink (F)", 0x62: "blå (F)", 0x70: "hvid (krympeflex)", 0x90: "hvid (Flexi)", 0x91: "gul (Flexi)",
+              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ingen kassette / ukompatibel"}
+TEXT_COLOR = {0x01: "hvid", 0x02: "anden farve", 0x04: "rød", 0x05: "blå", 0x08: "sort", 0x0A: "guld", 0x62: "blå (F)",
+              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ingen kassette / ukompatibel"}
 # colours as #rrggbb for drawing the label preview in the loaded tape's colours
 COLOR_HEX = {"hvid": "#ffffff", "klar": "#f4f6f8", "klar (hvid tekst)": "#f4f6f8", "rød": "#d32f2f", "blå": "#1e5bc6", "gul": "#ffd600",
              "grøn": "#2e9d4b", "sort": "#000000", "mat hvid": "#fafafa", "mat klar": "#f0f2f4", "mat sølv": "#c0c4c8", "satin guld": "#c9a43c",
              "satin sølv": "#b8bcc0", "guld": "#c9a43c", "fluorescerende orange": "#ff7a1a", "fluorescerende gul": "#f4ff3a",
-             "bær-pink": "#d6336c", "lysegrå": "#cfd3d6", "limegrøn": "#9ad23c", "pink": "#ff7eb3", "hvid (krympeflex)": "#ffffff",
+             "blå (D)": "#1e5bc6", "rød (D)": "#d32f2f", "gul (F)": "#ffd600", "pink (F)": "#ff7eb3", "blå (F)": "#1e5bc6", "bær-pink": "#d6336c", "lysegrå": "#cfd3d6", "limegrøn": "#9ad23c", "pink": "#ff7eb3", "hvid (krympeflex)": "#ffffff",
              "hvid (Flexi)": "#ffffff", "gul (Flexi)": "#ffd600"}
 
 ERR1 = {0x01: "ingen tape", 0x02: "tapen er sluppet op", 0x04: "kniven sidder fast", 0x08: "svagt batteri",
