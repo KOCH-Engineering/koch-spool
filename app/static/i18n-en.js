@@ -1188,4 +1188,6 @@ window.I18N_EN = {
   "Dato": "Date",
   "I dag": "Today",
   "Gem dato": "Save date",
+  "Rulle {}": "Spool {}",
+  "Hvad er": "What is",
 };

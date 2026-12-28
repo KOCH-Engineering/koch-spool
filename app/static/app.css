@@ -245,3 +245,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media(max-width:600px){.sgrid{grid-template-columns:1fr}}
 .sgrid .facts{display:block}.sgrid .facts .kv{margin-top:1rem}
 .sgrid .facts .actions{margin:.8rem 0 0;gap:.35rem;flex-wrap:wrap}.sgrid .facts .actions button{padding:.35rem .7rem;font-size:.9rem}
+.fband{margin:0 0 1rem;padding:.8rem 1rem}
+.fbtop{align-items:center;flex-wrap:wrap;gap:.3rem 1rem}
+.fbname{font-size:1.15rem;font-weight:600;display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}.fbname a{color:inherit}
+.fis{display:flex;flex-wrap:wrap;gap:.35rem 1.4rem;margin-top:.5rem;align-items:center;font-size:.95rem}
+.fi .muted{margin-right:.2rem}
+.fbbtn{display:flex;gap:.4rem;margin-left:auto}
+.sph1{margin:.2rem 0 .7rem}
+.sgrid2{display:grid;gap:.8rem;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sgrid2 .facts .actions{margin:.8rem 0 0;gap:.35rem;flex-wrap:wrap}.sgrid2 .facts .actions button{padding:.35rem .7rem;font-size:.9rem}
+.sgrid2 .labelcard{grid-column:auto}
+@media(max-width:800px){.sgrid2{grid-template-columns:1fr}.fbbtn{margin-left:0}}
