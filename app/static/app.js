@@ -442,7 +442,7 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får nummer</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
+  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får ID</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   <h2>Lager</h2>${(() => {
     // one compact card: the total on one line, then one row per material with a bar for its share
@@ -1246,7 +1246,7 @@ route("scan", async () => {
   app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
-    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får nummer <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
+    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får ID <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
   <div class="card" style="margin-top:.5rem;padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
