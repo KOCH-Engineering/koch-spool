@@ -282,3 +282,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .kbox.lg{font-size:1.75rem}.kbox.sm{font-size:.9em}
 .kbox.lg{padding:5px .22em}
 .kbox.sm{padding:2px .22em}
+.aistats .aitab td:first-child{white-space:nowrap;width:auto}

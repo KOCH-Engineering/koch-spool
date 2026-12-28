@@ -280,3 +280,20 @@ def test_ai_steps_down_when_provider_refuses_json_schema(srv, monkeypatch):
     forms.clear()
     s._ai_call("k", "anthropic/m", [{"role": "system", "content": "x"}, {"role": "user", "content": "y"}], False)
     assert forms == ["prompt"]                      # remembered which form this model takes
+
+
+def test_ai_lookups_are_counted_per_model(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "openai/y-mini", "name": "Y", "created": 1, "cost": 0.002, "ctx": 100000}])
+    cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"})
+    monkeypatch.setattr(s, "_page_text", lambda u: "URL: " + u)
+    monkeypatch.setattr(s, "_ai_call", lambda *a: ({"brand": "eSUN", "type": "PETG", "density": 1.27}, {"cost": 0.001}))
+    r = cl.post("/api/ai/filament", json={"q": "https://x.test/p"}).json()
+    cl.post("/api/ai/used", json={"id": r["id"], "used": 2, "offered": 3})
+
+    def boom(*a):
+        raise s.HTTPException(422, "OpenRouter svarede HTTP 400")
+    monkeypatch.setattr(s, "_ai_call", boom)
+    assert cl.post("/api/ai/filament", json={"q": "https://x.test/q"}).status_code == 422
+    it = cl.get("/api/ai/stats").json()["items"]
+    assert len(it) == 1 and it[0]["n"] == 2 and it[0]["errors"] == 1 and it[0]["taken_pct"] == 67

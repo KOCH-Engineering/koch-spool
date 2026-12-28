@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS job_lines(
 CREATE TABLE IF NOT EXISTS pairs(
   id INTEGER PRIMARY KEY, type_a TEXT NOT NULL, type_b TEXT NOT NULL, relation TEXT NOT NULL, note TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS ai_lookups(id INTEGER PRIMARY KEY, ts REAL, model TEXT, web INTEGER, kind TEXT, offered INTEGER DEFAULT 0,
+  used INTEGER, cost REAL, secs REAL, error TEXT DEFAULT '', warned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS mounted(printer_id INTEGER NOT NULL, tool INTEGER NOT NULL DEFAULT 1, spool_id INTEGER NOT NULL, since TEXT,
   PRIMARY KEY(printer_id, tool));
 CREATE TABLE IF NOT EXISTS ocr_samples(id INTEGER PRIMARY KEY, ch TEXT NOT NULL, vec TEXT NOT NULL, created TEXT);
@@ -4609,7 +4611,13 @@ def ai_filament(body: dict = Body(...)):
     else:
         model = model or _ai_default(_ai_recommended(models or _ai_model_list()))
     t0 = time.time()
-    data, usage = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT}, {"role": "user", "content": ask}], web)
+    try:
+        data, usage = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT}, {"role": "user", "content": ask}], web)
+    except HTTPException as e:
+        with tx() as c:
+            c.execute("INSERT INTO ai_lookups(ts,model,web,kind,secs,error) VALUES(?,?,?,?,?,?)",
+                      (time.time(), model, int(web), "link" if url else "ean" if ean else "name", round(time.time() - t0, 1), str(e.detail)[:200]))
+        raise
     fields = _ai_clean(data)
     if url and "product_url" not in fields:
         fields["product_url"] = url
@@ -4626,7 +4634,33 @@ def ai_filament(body: dict = Body(...)):
             warn.append(f"Ingen af siderne bekræftede EAN {ean} – tjek forslagene ekstra grundigt")
     cost = usage.get("cost")
     applog("ai", f"Opslag '{q[:80]}' med {model}: {len(fields)} felter på {time.time() - t0:.0f} s" + (f" · ${cost:.4f}" if isinstance(cost, (int, float)) else ""))
-    return {"fields": fields, "sources": src, "field_sources": fsrc, "warnings": warn, "model": model, "web": web, "cost": cost}
+    with tx() as c:
+        lid = c.execute("INSERT INTO ai_lookups(ts,model,web,kind,offered,cost,secs,warned) VALUES(?,?,?,?,?,?,?,?)",
+                        (time.time(), model, int(web), "link" if url else "ean" if ean else "name", len(fields),
+                         cost if isinstance(cost, (int, float)) else None, round(time.time() - t0, 1), int(bool(warn)))).lastrowid
+    return {"id": lid, "fields": fields, "sources": src, "field_sources": fsrc, "warnings": warn, "model": model, "web": web, "cost": cost}
+
+
+@app.post("/api/ai/used")
+def ai_used(body: dict = Body(...)):
+    """How many of a look-up's suggestions were taken with 'Use selected' – the measure of whether a model got it right."""
+    with tx() as c:
+        c.execute("UPDATE ai_lookups SET used=?, offered=COALESCE(?, offered) WHERE id=?",
+                  (max(0, int(body.get("used") or 0)), int(body["offered"]) if str(body.get("offered", "")).isdigit() else None, int(body.get("id") or 0)))
+    return {"ok": True}
+
+
+@app.get("/api/ai/stats")
+def ai_stats():
+    """Per model and kind: look-ups, errors, suggestions offered and taken, EAN warnings, cost and time."""
+    with tx() as c:
+        rs = rows(c.execute("""SELECT model, CASE WHEN web=1 THEN 'web' ELSE 'link' END how, COUNT(*) n, SUM(error<>'') errors,
+            SUM(warned) warned, AVG(CASE WHEN error='' THEN offered END) offered, SUM(CASE WHEN used IS NOT NULL THEN 1 ELSE 0 END) rated,
+            SUM(COALESCE(used,0)) used, SUM(CASE WHEN used IS NOT NULL THEN offered ELSE 0 END) offered_rated,
+            SUM(cost) cost, AVG(secs) secs, MAX(ts) last FROM ai_lookups GROUP BY model, how ORDER BY last DESC"""))
+    for r in rs:
+        r["taken_pct"] = round(100 * r["used"] / r["offered_rated"]) if r["offered_rated"] else None
+    return {"items": rs}
 
 
 def _norm_q(x):

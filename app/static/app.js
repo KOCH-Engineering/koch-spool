@@ -631,6 +631,7 @@ function editFilament(f) {
         el.value = k === "diameter" ? (parseFloat(v) >= 2.3 ? "2.85" : "1.75") : v;
         el.classList.add("aifilled");
       });
+      if (r.id) post("/api/ai/used", { id: r.id, used: n, offered: $$("[data-ai]", res).length }).catch(() => {});
       res.innerHTML = `<div class="issue ok" style="margin-top:.4rem">${L`${n} felter udfyldt – tjek dem og tryk Gem.`}</div>`;
     };
   };
@@ -1718,6 +1719,14 @@ route("settings", async () => {
         ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}
         ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}</select></label>
       <div style="margin-top:.2rem">${a.recommended.length ? L`Opslag med et link bruger den første model. Med en EAN eller et navn søger AI'en selv på nettet og skal skelne mellem lignende produkter – her bruges den anden, stærkere model. Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud); websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
+    api("/api/ai/stats").then((st) => {
+      if (!st.items.length || !$("#aiBox")) return;
+      const pct = (v) => v == null ? "–" : v + " %";
+      $("#aiBox").insertAdjacentHTML("beforeend", `<details class="aistats" style="margin-top:.4rem"><summary>${L`Træfsikkerhed pr. model (${st.items.reduce((a, r) => a + r.n, 0)} opslag)`}</summary>
+        <table class="aitab"><tr><th>${L("Model")}</th><th>${L("Slags")}</th><th>${L("Opslag")}</th><th>${L("Fejl")}</th><th title="${esc(L("Andel af forslagene, du tog i brug med Brug valgte"))}">${L("Taget i brug")}</th><th>${L("EAN-advarsler")}</th><th>${L("Pris i alt")}</th><th>${L("Tid")}</th></tr>
+        ${st.items.map((r) => `<tr><td>${esc(r.model)}</td><td>${r.how === "web" ? L("websøgning") : L("link")}</td><td>${r.n}</td><td>${r.errors || 0}</td><td>${pct(r.taken_pct)}${r.rated ? ` <span class="muted">(${r.used}/${r.offered_rated})</span>` : ""}</td><td>${r.warned || 0}</td><td>${r.cost != null ? usd(r.cost) : "–"}</td><td>${r.secs != null ? Math.round(r.secs) + " s" : "–"}</td></tr>`).join("")}</table>
+        <div class="muted" style="margin-top:.2rem">${L("Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.")}</div></details>`);
+    }).catch(() => {});
     $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (!k) return; aiDraw(await run(() => put("/api/ai", { key: k }), L("Nøgle gemt"))); };
     if ($("#aiDel")) $("#aiDel").onclick = async () => { if (await confirmDlg(L("Fjern OpenRouter-nøglen?"))) aiDraw(await run(() => put("/api/ai", { clear_key: true }), L("Fjernet"))); };
     $("#aiModel").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")));
