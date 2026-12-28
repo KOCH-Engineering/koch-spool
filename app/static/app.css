@@ -270,3 +270,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ksibs{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .5rem;margin-top:.55rem;font-size:.95rem}
 .ksib{display:inline-flex;align-items:center;gap:.3rem;padding:.15rem .45rem .15rem .2rem;border:1px solid var(--line,#e5e7eb);border-radius:7px;color:inherit;text-decoration:none;background:#fff}
 .ksib:hover{border-color:var(--acc);text-decoration:none}.ksib.on{border-color:var(--acc);background:#fff7f0;box-shadow:0 0 0 1px var(--acc)}
+/* K-number frame: trim the text box to the capital letters so the number sits exactly in the middle (Chrome/Edge/Safari) */
+.kbox{line-height:1;padding:.22em .45em;text-box:trim-both cap alphabetic}
+.kbox.lg{padding:.2em .42em}
+.kbox.sm{padding:.2em .32em}
