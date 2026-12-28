@@ -1041,11 +1041,11 @@ route("locations", async () => {
   const [ls, rs, as] = await Promise.all([locs(true), rooms(true), api("/api/areas")]);
   const tp = () => lsGet("tape") || 24;
   const n = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
-  const lbl = (list, title) => list.length ? `<a class="ib" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="${esc(title)}">🏷️<small>${list.length}</small></a>` : "";
+  const lbl = (list, title) => list.length ? `<a class="ib" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="${esc(title)}">🖨️<small>${list.length}</small></a>` : "";
   // one place = one compact row
   const row = (l) => `<div class="lrow"><a href="#/location/${l.id}" class="grow"><b>${esc(l.name)}</b>${l.notes ? ` <span class="muted small">· ${esc(l.notes)}</span>` : ""}</a>
     <span class="muted small nowrap">${l.spools ? `${n(l.spools)} · ${gr(l.grams)}` : L("tom")}</span>
-    <a class="ib" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="${esc(L`Print label (${tp()} mm tape)`)}">🏷️</a></div>`;
+    <a class="ib" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="${esc(L`Print label (${tp()} mm tape)`)}">🖨️</a></div>`;
   const roomCard = (r) => {
     const rl = ls.filter((l) => l.room_id === r.id), ra = as.filter((a) => a.room_id === r.id);
     const free = rl.filter((l) => !l.area_id || !ra.some((a) => a.id === l.area_id));
