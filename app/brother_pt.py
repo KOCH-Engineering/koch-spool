@@ -150,11 +150,21 @@ SNMP_OIDS = {"1.3.6.1.2.1.1.1.0": "sysDescr", "1.3.6.1.2.1.43.8.2.1.12.1.1": "pr
              "1.3.6.1.2.1.43.8.2.1.22.1.1": "prtInputMediaColor", "1.3.6.1.2.1.43.8.2.1.4.1.1": "prtInputMediaDimXFeedDir"}
 
 
-def snmp_walk(host, root="1.3.6.1.4.1.2435", limit=600, seconds=25):
-    """GETNEXT through a subtree (Brother's own, by default): [(oid, type, bytes)]."""
+def _snmp_try(host, oids, tries=2, **k):
+    for i in range(tries):
+        try:
+            return _snmp_get(host, oids, **k)
+        except (TimeoutError, socket.timeout):
+            if i == tries - 1:
+                raise
+    return {}
+
+
+def snmp_walk(host, root="1.3.6.1.4.1.2435", limit=600, seconds=20):
+    """GETNEXT through a subtree (Brother's own, by default): [(oid, type, bytes)]. Each request is retried once."""
     out, oid, t0 = [], root, time.time()
     while len(out) < limit and time.time() - t0 < seconds:
-        got = _snmp_get(host, [oid], pdu_type=0xA1, raw=True, timeout=2.0)
+        got = _snmp_try(host, [oid], pdu_type=0xA1, raw=True, timeout=3.0)
         if not got:
             break
         nxt, (t, val) = next(iter(got.items()))
@@ -162,6 +172,12 @@ def snmp_walk(host, root="1.3.6.1.4.1.2435", limit=600, seconds=25):
             break
         out.append((nxt, t, val)); oid = nxt
     return out
+
+
+# Brother OIDs where label printers are known to keep their status/media info (tried with a plain GET)
+BROTHER_OIDS = ["1.3.6.1.4.1.2435.3.3.9.1.6.1.0", "1.3.6.1.4.1.2435.2.3.9.4.2.1.5.5.8.0", "1.3.6.1.4.1.2435.2.3.9.1.1.7.0",
+                "1.3.6.1.4.1.2435.2.4.3.2435.5.36.1.0"]
+WALK_ROOTS = ["1.3.6.1.2.1.43.8.2.1", "1.3.6.1.4.1.2435.3.3.9", "1.3.6.1.4.1.2435.2.3.9", "1.3.6.1.4.1.2435"]
 
 
 def _snmp_interesting(walk):
@@ -182,7 +198,7 @@ def probe(host):
     lines, found = [], None
     for i, (how, steps) in enumerate(VARIANTS):
         try:
-            b = _talk_steps(host, steps, timeout=3)
+            b = _talk_steps(host, steps, timeout=2)
         except Exception as e:  # noqa: BLE001
             lines.append(f"{how}: {e.__class__.__name__}: {e}"); continue
         if len(b) >= 32 and b[0] == 0x80:
@@ -197,23 +213,38 @@ def probe(host):
     except Exception as e:  # noqa: BLE001
         lines.append(f"SNMP: intet svar ({e.__class__.__name__})")
     if not found:
-        try:
-            walk = snmp_walk(host)
-            hits = _snmp_interesting(walk)
-            lines.append(f"Brother-SNMP: {len(walk)} felter læst, {len(hits)} med tape/farve/status")
-            for oid, kind, v in hits[:25]:
-                if kind == "status" or (len(v) >= 32 and v[0] == 0x80):
-                    try:
-                        st = parse_status(v[:32])
-                        lines.append(f"  {oid}: STATUS – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} ({v[:32].hex(' ')})")
-                        _snmp_status_oid[host] = oid; found = dict(st, source="snmp")
-                        continue
-                    except NoStatus:
-                        pass
-                txt = v.decode("latin-1", "replace")
-                lines.append(f"  {oid}: {txt[:120]!r}" + (f" [{v[:40].hex(' ')}]" if any(c < 32 and c not in (9, 10, 13) for c in v[:120]) else ""))
-        except Exception as e:  # noqa: BLE001
-            lines.append(f"Brother-SNMP: gennemgang stoppede ({e.__class__.__name__}: {e})")
+        hits = []
+        for oid in BROTHER_OIDS:                       # plain GETs first – they work even where GETNEXT doesn't
+            try:
+                got = _snmp_try(host, [oid], raw=True, timeout=3.0)
+                t, v = next(iter(got.values()))
+                if t in (0x80, 0x81, 0x82):
+                    lines.append(f"Brother-SNMP {oid}: findes ikke"); continue
+                lines.append(f"Brother-SNMP {oid}: {len(v)} byte"); hits.append((oid, "text", v))
+            except Exception as e:  # noqa: BLE001
+                lines.append(f"Brother-SNMP {oid}: {e.__class__.__name__}")
+        for root in WALK_ROOTS:
+            try:
+                walk = snmp_walk(host, root, seconds=8)
+                lines.append(f"SNMP-gennemgang {root}: {len(walk)} felter")
+                hits += _snmp_interesting(walk)
+            except Exception as e:  # noqa: BLE001
+                lines.append(f"SNMP-gennemgang {root}: stoppede ({e.__class__.__name__})")
+        seen = set()
+        for oid, kind, v in hits:
+            if oid in seen or len(seen) >= 30:
+                continue
+            seen.add(oid)
+            if len(v) >= 32 and v[0] == 0x80:
+                try:
+                    st = parse_status(v[:32])
+                    lines.append(f"  {oid}: STATUS – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} ({v[:32].hex(' ')})")
+                    _snmp_status_oid[host] = oid; found = dict(st, source="snmp")
+                    continue
+                except NoStatus:
+                    pass
+            txt = v.decode("latin-1", "replace")
+            lines.append(f"  {oid}: {txt[:120]!r}" + (f" [{v[:40].hex(' ')}]" if any(c < 32 and c not in (9, 10, 13) for c in v[:120]) else ""))
     return found, lines
 
 
