@@ -884,15 +884,26 @@ def shops_look_for(brand):
 
 
 def _shops_auto():
-    """Read the sources again once a week in the background."""
+    """Read the sources again once a week in the background – and a source whose last read failed (e.g. the shop said
+    "429 Too Many Requests") or found nothing again after 3 hours, so one busy evening doesn't leave the list empty for a week."""
+    time.sleep(120)                                   # not right at start-up: many restarts in a row looked like a flood to the shop
     while True:
         try:
             age = time.time() - os.path.getmtime(SHOPS_PATH) if os.path.exists(SHOPS_PATH) else 1e9
             if age > 7 * 86400:
                 shops_refresh()
+            else:
+                for url, src in list(_shops_load().get("sources", {}).items()):
+                    try:
+                        read = time.mktime(time.strptime(src.get("read", ""), "%Y-%m-%d %H:%M"))
+                    except ValueError:
+                        read = 0
+                    if (src.get("error") or not src.get("found")) and time.time() - read > 3 * 3600:
+                        applog("shops", f"{url}: sidste læsning fejlede ({src.get('error') or 'intet fundet'}) – prøver igen")
+                        shops_refresh(url)
         except Exception:  # noqa: BLE001
             pass
-        time.sleep(6 * 3600)
+        time.sleep(3600)
 
 
 @app.get("/api/log")

@@ -228,3 +228,6 @@ nav a .ic{width:1.1em;height:1.1em;vertical-align:-.2em}
 .tabbar{display:flex;flex-wrap:wrap;gap:.2rem 1.4rem;align-items:center;margin:1rem 0 .6rem}.tabbar .tabs{margin:0}
 .tapenote.offline{color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:.3rem .5rem;margin-top:.35rem}
 a[data-print].offline{background:#e5e7eb!important;color:#6b7280!important;border-color:#d1d5db!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.shoprow{padding:.25rem 0;border-bottom:1px dashed var(--line)}.shoprow:last-child{border-bottom:0}.shoperr{color:#9a3412;overflow-wrap:anywhere}
+.settings-rows .srow>div{min-width:0}
