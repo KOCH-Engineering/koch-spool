@@ -1676,9 +1676,9 @@ route("settings", async () => {
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
       <label class="f" style="width:9.5rem" title="Tape før og efter labelen. Printeren kan ikke gå under 1 mm">Margen i enderne (mm)<input name="margin" inputmode="decimal"></label>
-      <label class="row small" style="gap:.35rem;align-self:flex-end" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
-      <label class="row small" style="gap:.35rem;align-self:flex-end" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
-      <label class="row small" style="gap:.35rem;align-self:flex-end"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri" style="align-self:flex-end">Gem og test</button></form>
+      <label class="row small ctl" style="gap:.35rem" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
+      <label class="row small ctl" style="gap:.35rem" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
+      <label class="row small ctl" style="gap:.35rem"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri ctl">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>

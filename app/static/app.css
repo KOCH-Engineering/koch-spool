@@ -285,3 +285,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .aistats .aitab td:first-child{white-space:nowrap;width:auto}
 .tapesw{display:inline-block;padding:0 .3rem;border:1px solid #0003;border-radius:3px;font-weight:700;font-size:.85em;line-height:1.3;vertical-align:1px}
 #foot .sysline .dot{margin-right:.4em;vertical-align:.08em}#foot .sysline:hover{text-decoration:underline}
+/* one height for fields in a row: inputs, and the checkboxes/buttons that stand next to them (.ctl) – so all share one centre line */
+:root{--fh:calc(1.1875rem + .8rem + 2px)}
+label.f input:not([type=checkbox]):not([type=radio]),label.f select{line-height:1.25rem;height:var(--fh);box-sizing:border-box}
+.row>.ctl{align-self:flex-end;height:var(--fh);display:inline-flex;align-items:center;box-sizing:border-box;margin-top:0;margin-bottom:0}
+.row>button.ctl{padding-top:0;padding-bottom:0}
