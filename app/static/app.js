@@ -1690,7 +1690,7 @@ route("settings", async () => {
   </section>
   <section class="stab" data-tab="materialer">
   <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
-  <div class="card pairs"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
+  <div class="card pairs"><table><tr><th class="sortable" data-psort="mat">Materialer</th><th class="sortable" data-psort="rel">Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr data-mat="${esc(p.type_a + " " + p.type_b)}" data-rel="${esc(p.relation)}"><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
   </section>
   <section class="stab" data-tab="kilder">
@@ -1718,6 +1718,18 @@ route("settings", async () => {
   };
   $$("[data-stab]").forEach((b) => (b.onclick = () => showTab(b.dataset.stab)));
   showTab(tab);
+  // material pairs: sort by materials or by relation (most useful first); click again to reverse; remembered
+  const RELORD = { bonds: 0, soluble: 1, weak: 2, avoid: 3 };
+  const sortPairs = (key, dir) => {
+    const tb = $(".pairs tbody") || $(".pairs table"); if (!tb) return;
+    const rows = [...tb.querySelectorAll("tr[data-mat]")];
+    rows.sort((a, b) => dir * (key === "rel" ? (RELORD[a.dataset.rel] ?? 9) - (RELORD[b.dataset.rel] ?? 9) || a.dataset.mat.localeCompare(b.dataset.mat) : a.dataset.mat.localeCompare(b.dataset.mat)));
+    rows.forEach((r) => tb.appendChild(r));
+    $$("[data-psort]").forEach((th) => { th.dataset.dir = th.dataset.psort === key ? (dir > 0 ? "asc" : "desc") : ""; });
+    try { localStorage.setItem("pairSort", key + ":" + dir); } catch {}
+  };
+  $$("[data-psort]").forEach((th) => (th.onclick = () => sortPairs(th.dataset.psort, th.dataset.dir === "asc" ? -1 : 1)));
+  { const [k, d] = (lsGet("pairSort") || "mat:1").split(":"); sortPairs(k, +d || 1); }
   api("/api/system").then((x) => { if ($("#sysCards")) $("#sysCards").outerHTML = serverCard(x) || ""; }).catch(() => { if ($("#sysCards")) $("#sysCards").innerHTML = ""; });
   $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
   const mcpDraw = (m) => {
