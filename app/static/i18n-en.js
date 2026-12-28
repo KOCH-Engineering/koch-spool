@@ -1236,4 +1236,5 @@ window.I18N_EN = {
   "~Det ligner ikke en OpenRouter-nøgle (den starter med sk-or-)": "That doesn't look like an OpenRouter key (it starts with sk-or-)",
   "~Kunne ikke nå OpenRouter: {}": "Could not reach OpenRouter: {}",
   "~OpenRouter svarede HTTP {}": "OpenRouter answered HTTP {}",
+  "+{} flere →": "+{} more →",
 };
