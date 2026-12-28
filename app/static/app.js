@@ -574,7 +574,9 @@ const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (P
 // filament diameter is a choice, never free text: 1.75 (default) or 2.85 mm
 const diaSelect = (v, name = "diameter") => { const d = parseFloat(v) >= 2.3 ? "2.85" : "1.75";
   return `<label class="f">Diameter (mm)<select name="${name}"><option value="1.75" ${d === "1.75" ? "selected" : ""}>${(1.75).toLocaleString(LOCALE)} mm</option><option value="2.85" ${d === "2.85" ? "selected" : ""}>${(2.85).toLocaleString(LOCALE)} mm</option></select></label>`; };
-const tapeCol = (st) => st && st.tape_color ? ` · <span class="tapesw" style="background:${esc(st.tape_hex || "#fff")};color:${esc(st.text_hex || "#000")}">Aa</span> ${L`${esc(LS(st.text_color || "?"))} på ${esc(LS(st.tape_color))}`}` : "";
+const tapeCol = (st, fix) => st && st.tape_color ? ` · <span class="tapesw" style="background:${esc(st.tape_hex || "#fff")};color:${esc(st.text_hex || "#000")}">Aa</span> ${L`${esc(LS(st.text_color || "?"))} på ${esc(LS(st.tape_color))}`}`
+  + (st.color_fixed ? ` <span class="muted">${L`(rettet – kassetten melder ${esc(LS(st.reported_text || "?"))} på ${esc(LS(st.reported_tape || "?"))})`}</span>` : "")
+  + (fix && st.cassette_key ? ` <a href="#" class="small" data-colorfix>${st.color_fixed ? L("Ret igen") : L("Ret farve")}</a>` : "") : "";
 const AI_LBL = () => Object.fromEntries([...FFORM.map(([k, l]) => [k, l]), ["tags", L("Egenskaber")], ["link", L("Link og pris")]]);
 const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${esc(v)}"></span> ${esc(v)}` : k === "diameter" ? `${(+v).toLocaleString(LOCALE)} mm` : esc(Array.isArray(v) ? v.join(", ") : v);
 
@@ -1645,7 +1647,17 @@ async function brotherSettings() {
     $("#bStat").innerHTML = !b.configured ? L`<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
-      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status)}`;
+      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status, true)}`;
+    const cf = $("[data-colorfix]", $("#bStat"));
+    if (cf) cf.onclick = (e) => {
+      e.preventDefault();
+      const st = b.status, opt = (list, sel) => list.map((c) => `<option value="${esc(c)}" ${c === sel ? "selected" : ""}>${esc(LS(c))}</option>`).join("");
+      dialog(L`<h2>Kassettens rigtige farve</h2><p class="small muted">Kassetten melder <b>${esc(LS(st.reported_text || st.text_color))} på ${esc(LS(st.reported_tape || st.tape_color))}</b>. Uoriginale kassetter melder tit forkert. Vælg hvad den faktisk er – det huskes for kassetter, der melder det samme.</p>
+        <div class="row"><label class="f">Tekst<select name="text">${opt(st.colors.text, st.text_color)}</select></label><label class="f">Tape<select name="tape">${opt(st.colors.tape, st.tape_color)}</select></label></div>
+        <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${st.color_fixed ? L`<button type="button" id="cfClear">Brug det printeren melder</button>` : ""}</div>`,
+      async (form) => { show(BROTHER = await run(() => post("/api/brother/colorfix", { tape: form.tape.value, text: form.text.value }), L("Gemt"))); });
+      if ($("#cfClear")) $("#cfClear").onclick = async () => { $("#dlg").close(); show(BROTHER = await run(() => post("/api/brother/colorfix", { clear: true }), L("Gemt"))); };
+    };
     if (b.probe && b.probe.length) $("#bStat").insertAdjacentHTML("beforeend", `<details class="small muted" style="margin-top:.3rem"><summary>${L("Diagnose: sådan svarede printeren")}</summary><ul style="margin:.2rem 0 0 1rem;padding:0">${b.probe.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`);
   };
   show(await brotherInfo(true));

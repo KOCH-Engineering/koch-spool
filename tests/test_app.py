@@ -313,3 +313,23 @@ def test_brother_status_and_probe_never_touch_the_print_port(monkeypatch):
     assert st["source"] == "snmp" and st["tape_mm"] == 12 and st["media_name"] == "lamineret" and st["tape_color"] == "gul" and st["text_color"] == "sort"
     found, lines = b.probe("p.test")
     assert found and any("Rå bytes" in l for l in lines)
+
+
+def test_brother_colour_correction_per_cassette(srv, monkeypatch):
+    s, cl = srv
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+    import brother_pt as b
+    yellow = {"width_mm": 12, "tape_mm": 12, "media": 1, "media_name": "lamineret", "errors": [], "tape_color": "gul", "text_color": "sort",
+              "tape_hex": "#ffd600", "text_hex": "#000000", "color_codes": [6, 8], "source": "snmp"}
+    monkeypatch.setattr(b, "status", lambda host: dict(yellow))
+    with s.tx() as c:
+        s._set_meta(c, "brother_host", "p.test")
+    r = cl.post("/api/brother/colorfix", json={"tape": "hvid", "text": "sort"}).json()["status"]
+    assert r["tape_color"] == "hvid" and r["color_fixed"] and r["reported_tape"] == "gul"
+    other = dict(yellow, color_codes=[1, 8], tape_color="hvid")
+    monkeypatch.setattr(b, "status", lambda host: dict(other))
+    assert not cl.get("/api/brother").json()["status"].get("color_fixed")        # another kind of cassette is shown as reported
+    monkeypatch.setattr(b, "status", lambda host: dict(yellow))
+    cl.post("/api/brother/colorfix", json={"clear": True})
+    assert cl.get("/api/brother").json()["status"]["tape_color"] == "gul"

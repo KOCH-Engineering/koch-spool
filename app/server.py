@@ -3745,6 +3745,54 @@ def _brother(c):
             "half_cut": _meta(c, "brother_halfcut") == "1"}
 
 
+def _cassette_key(st):
+    """What a cassette reports – width, type and colour codes. A compatible (non-Brother) cassette may report the wrong colour."""
+    cc = st.get("color_codes") or []
+    return f"{st.get('width_mm')}/{st.get('media')}/{cc[0]}/{cc[1]}" if len(cc) == 2 else ""
+
+
+def _brother_colorfix(st):
+    """Apply the user's colour correction for this kind of cassette (saved per reported code)."""
+    import brother_pt
+    key = _cassette_key(st)
+    if not key:
+        return st
+    with tx() as c:
+        fixes = json.loads(_meta(c, "brother_colorfix") or "{}")
+    fx = fixes.get(key)
+    st = dict(st, cassette_key=key, colors={"tape": sorted(set(brother_pt.TAPE_COLOR.values()) - {"ukendt", "anden farve", "rensetape", "ingen kassette / ukompatibel"}),
+                                              "text": sorted(set(brother_pt.TEXT_COLOR.values()) - {"ukendt", "anden farve", "rensetape", "ingen kassette / ukompatibel"})})
+    if fx:
+        st.update(reported_tape=st.get("tape_color"), reported_text=st.get("text_color"), tape_color=fx["tape"], text_color=fx["text"],
+                  tape_hex=brother_pt.COLOR_HEX.get(fx["tape"]), text_hex=brother_pt.COLOR_HEX.get(fx["text"]), color_fixed=True)
+    return st
+
+
+@app.post("/api/brother/colorfix")
+def brother_colorfix(body: dict = Body(...)):
+    """Save (or clear) the real colours of the cassette that is in the printer now."""
+    import brother_pt
+    with tx() as c:
+        host = _brother(c)["host"]
+    if not host:
+        raise HTTPException(400, "Brother-printerens adresse er ikke sat")
+    key = _cassette_key(brother_pt.status(host))
+    if not key:
+        raise HTTPException(400, "Printeren melder ikke kassettens farve, så der er intet at rette")
+    with tx() as c:
+        fixes = json.loads(_meta(c, "brother_colorfix") or "{}")
+        if body.get("clear"):
+            fixes.pop(key, None)
+        else:
+            tape, text = str(body.get("tape") or ""), str(body.get("text") or "")
+            if tape not in brother_pt.TAPE_COLOR.values() or text not in brother_pt.TEXT_COLOR.values():
+                raise HTTPException(400, "Ukendt farve")
+            fixes[key] = {"tape": tape, "text": text}
+        _set_meta(c, "brother_colorfix", json.dumps(fixes))
+    applog("brother", f"Kassette {key}: farve " + ("nulstillet" if body.get("clear") else f"rettet til {body.get('text')} på {body.get('tape')}"))
+    return brother_get()
+
+
 @app.get("/api/brother")
 def brother_get():
     import brother_pt
@@ -3753,7 +3801,7 @@ def brother_get():
     out = {"host": cfg["host"], "flip": cfg["flip"], "shift": cfg["shift"], "margin": cfg["margin"], "chain": cfg["chain"], "half_cut": cfg["half_cut"], "configured": bool(cfg["host"])}
     if cfg["host"]:
         try:
-            out["status"] = brother_pt.status(cfg["host"])
+            out["status"] = _brother_colorfix(brother_pt.status(cfg["host"]))
         except brother_pt.NoStatus as e:
             out["reachable"] = True
             out["note"] = f"Printeren er på netværket, men melder ikke, hvilken tape der sidder i ({e}). Vælg tapebredden selv ved labelen."
