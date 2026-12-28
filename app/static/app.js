@@ -1589,7 +1589,7 @@ route("settings", async () => {
 
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
-      <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Flyt ned (mm)<input name="shift" inputmode="decimal"></label>
+      <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"><span class="small muted">Større tal = tryk længere ned på tapen</span></label>
       <label class="f" style="width:9.5rem" title="Tape før og efter labelen. Printeren kan ikke gå under 1 mm">Margen i enderne (mm)<input name="margin" inputmode="decimal"></label>
       <label class="row small" style="gap:.35rem;align-self:flex-end" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
       <label class="row small" style="gap:.35rem;align-self:flex-end" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>

@@ -465,6 +465,8 @@ window.I18N_EN = {
   "fx 10.0.0.150": "e.g. 10.0.0.150",
   "Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)": "If the print sits too high on the tape, enter a larger number; too low, a smaller one (can be negative)",
   "Flyt ned (mm)": "Move down (mm)",
+  "Topmargen (mm)": "Top margin (mm)",
+  "Større tal = tryk længere ned på tapen": "Larger number = print further down the tape",
   "Tape før og efter labelen. Printeren kan ikke gå under 1 mm": "Tape before and after the label. The printer can't go below 1 mm",
   "Margen i enderne (mm)": "Margin at the ends (mm)",
   "Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud": "The last label stays in the printer and is cut off when you print next time – saves the tape that is otherwise fed out",
