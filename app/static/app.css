@@ -290,3 +290,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 label.f input:not([type=checkbox]):not([type=radio]),label.f select{line-height:1.25rem;height:var(--fh);box-sizing:border-box}
 .row>.ctl{align-self:flex-end;height:var(--fh);display:inline-flex;align-items:center;box-sizing:border-box;margin-top:0;margin-bottom:0}
 .row>button.ctl{padding-top:0;padding-bottom:0}
+.stabs{gap:.3rem;margin:.4rem 0 1rem;border-bottom:1px solid var(--line);padding-bottom:0;flex-wrap:wrap}
+.stabs .tab{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:.45rem .8rem;color:var(--muted);font-weight:500;margin-bottom:-1px}
+.stabs .tab:hover{color:var(--ink)}.stabs .tab.on{color:var(--acc);border-bottom-color:var(--acc)}
+.stab>h2:first-child,.stab>.h2row:first-child{margin-top:.2rem}
+.fband.hasimg{display:grid;grid-template-columns:5.5rem minmax(0,1fr);gap:1rem;align-items:start}
+.fbimg img{width:5.5rem;height:5.5rem;object-fit:contain;border-radius:8px;border:1px solid var(--line);background:#fff;display:block}
+@media(max-width:600px){.fband.hasimg{grid-template-columns:3.5rem minmax(0,1fr);gap:.7rem}.fbimg img{width:3.5rem;height:3.5rem}}
+/* update banner: as wide as the page content (main is 1180px with 1rem padding) */
+.updbar{width:calc(100% - 2rem);max-width:calc(1180px - 2rem);margin:.6rem auto 0;box-sizing:border-box}

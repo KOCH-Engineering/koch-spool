@@ -602,7 +602,7 @@ function editFilament(f) {
     btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:.4rem">${L("Søger … (op til et minut)")}</div>`;
     let r;
     try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value } }); }
-    catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:.4rem">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
+    catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:.4rem">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings?tab=kilder" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
     finally { btn.disabled = false; }
     const F = r.fields, lbl = AI_LBL(), rows = [], FS = r.field_sources || {};
     const dom = (u) => u ? `<div class="aisrc">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</div>` : "";
@@ -858,11 +858,11 @@ route("spool", async ([id]) => {
   const ff = await api(`/api/filaments/${f.id}`).catch(() => null);
   const TT = typTemps(f.type, ff ? ff.name : f.name);
   const fi = (k, v) => `<span class="fi"><span class="muted">${k}</span> ${v}</span>`;
-  const fband = ff ? `<div class="card fband"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
+  const fband = ff ? `<div class="card fband${ff.image ? " hasimg" : ""}">${ff.image ? `<a href="#/filament/${ff.id}" class="fbimg"><img src="${esc(ff.image)}" alt="" loading="lazy"></a>` : ""}<div class="fbbody"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
       <div class="fis">${fi(L("Materiale"), `<a href="#/glossary?m=${encodeURIComponent(ff.type || "")}" title="${esc(L("Hvad er"))} ${esc(ff.type || "")}?">${esc(ff.type || "–")}</a> · ${(ff.diameter ?? 1.75).toLocaleString(LOCALE)} mm`)}${fi(L("Dyse"), rangeOr(ff.nozzle_min, ff.nozzle_max, TT.nozzle, TT.k))}${fi(L("Plade"), rangeOr(ff.bed_min, ff.bed_max, TT.bed, TT.k))}${fi(L("Rulle"), (ff.nominal_g ? gr(ff.nominal_g) : "–") + (ff.empty_g ? L` · tom spole ${gr(ff.empty_g)}` : ""))}${fi("EAN", esc(ff.gtin || "–"))}
       </div>${(() => { const sib = ff.spools.filter((x) => x.status === "active" || x.id === s.id); const show = sib.slice(0, 14);
         return `<div class="ksibs"><span class="muted">${L("Ruller")}</span>${show.map((x) => `<a class="ksib ${x.id === s.id ? "on" : ""}" href="#/spool/${x.id}" title="${esc(x.location || "")}"><span class="kbox sm">${esc(x.code)}</span> ${gr(x.remaining_g)}</a>`).join("")}${sib.length > show.length ? `<a class="small" href="#/filament/${ff.id}">${L`+${sib.length - show.length} flere →`}</a>` : ""}<span class="small muted">${L`${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt`}</span>`; })()}
-      <span class="fbbtn"><button class="sm" id="editF" title="${esc(L("Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament"))}">${L("✎ Ret filament")}</button><button class="sm" id="swapF" title="${esc(L("Rullen er et andet filament end registreret – flyt den til det rigtige"))}">${L("⇄ Forkert filament?")}</button></span></div></div>` : "";
+      <span class="fbbtn"><button class="sm" id="editF" title="${esc(L("Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament"))}">${L("✎ Ret filament")}</button><button class="sm" id="swapF" title="${esc(L("Rullen er et andet filament end registreret – flyt den til det rigtige"))}">${L("⇄ Forkert filament?")}</button></span></div></div></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/spools">← Ruller</a></p>
   ${fband}
   ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
@@ -1661,18 +1661,18 @@ route("settings", async () => {
       t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
   };
   const REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
+  const STABS = [["printere", L("Printere")], ["materialer", L("Materialer")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
+  const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
+  const tab = STABS.some(([k]) => k === qtab) ? qtab : (lsGet("settingsTab") || "printere");
   app.innerHTML = L`<h1>Indstillinger</h1>
+  <div class="tabbar stabs" role="tablist">${STABS.map(([k, t]) => `<button class="tab ${k === tab ? "on" : ""}" data-stab="${k}" role="tab">${t}</button>`).join("")}</div>
+  <section class="stab" data-tab="printere">
   <h2>Printere</h2><div class="grid wide">${ps.map((p) => L`<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
     <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : L(" (mangler nøgle)")) : "–"}</dd></dl>
     <div class="small muted" style="margin-top:.3rem">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
     ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
     ${p.link_url ? L`<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
-
-  <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
-  <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
-  <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
-
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -1681,17 +1681,37 @@ route("settings", async () => {
       <label class="row small ctl" style="gap:.35rem" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
       <label class="row small ctl" style="gap:.35rem"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri ctl">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
-  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
-    <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
-
-  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div><div class="srow"><b>AI-opslag</b><div id="aiBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
+  </section>
+  <section class="stab" data-tab="materialer">
+  <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
+  <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
+  <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
+  </section>
+  <section class="stab" data-tab="kilder">
+  <h2>AI og butikker</h2><div class="card settings-rows"><div class="srow"><b>AI-opslag</b><div id="aiBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
     <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:.3rem"></div>
-    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
-
+    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div></div>
+  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
+    <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
+  </section>
+  <section class="stab" data-tab="deling">
+  <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
+  </section>
+  <section class="stab" data-tab="system">
+  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
   <h2>Om</h2><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
-    <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>`;
+    <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div>
+  </section>`;
+  const showTab = (k) => {
+    $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
+    $$("[data-stab]").forEach((b) => b.classList.toggle("on", b.dataset.stab === k));
+    try { localStorage.setItem("settingsTab", k); } catch {}
+    history.replaceState(null, "", "#/settings?tab=" + k);
+  };
+  $$("[data-stab]").forEach((b) => (b.onclick = () => showTab(b.dataset.stab)));
+  showTab(tab);
   $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
   const mcpDraw = (m) => {
     $("#mcpBox").innerHTML = m.on

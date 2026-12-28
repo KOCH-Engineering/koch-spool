@@ -1285,4 +1285,9 @@ window.I18N_EN = {
   "Serveren har en advarsel – klik for detaljer": "The server has a warning – click for details",
   "Serveren kører fint – klik for detaljer": "The server is running fine – click for details",
   "Diagnose: sådan svarede printeren": "Diagnosis: how the printer answered",
+  "Kilder og AI": "Sources and AI",
+  "Deling": "Sharing",
+  "AI og butikker": "AI and shops",
+  "Deling og adgang": "Sharing and access",
+  "System": "System",
 };
