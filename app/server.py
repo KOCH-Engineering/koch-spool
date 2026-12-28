@@ -4454,17 +4454,17 @@ def _ai_call(key, model, messages, web):
             msg = json.loads(e.read()).get("error", {}).get("message", "")
         except Exception:
             msg = ""
-        raise HTTPException(502, {401: "OpenRouter afviste nøglen – tjek den under Indstillinger",
+        raise HTTPException(422, {401: "OpenRouter afviste nøglen – tjek den under Indstillinger",
                                   402: "Ingen kredit tilbage på OpenRouter-kontoen",
                                   429: "OpenRouter beder om en pause – prøv igen om lidt"}.get(e.code, f"OpenRouter svarede HTTP {e.code} {msg}".strip()))
     except (urllib.error.URLError, TimeoutError) as e:
-        raise HTTPException(502, f"Kunne ikke nå OpenRouter: {e}")
+        raise HTTPException(422, f"Kunne ikke nå OpenRouter: {e}")
     txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     m = re.search(r"\{.*\}", txt, re.S)
     try:
         return json.loads(m.group(0) if m else txt), r.get("usage") or {}
     except ValueError:
-        raise HTTPException(502, "AI'en svarede ikke med brugbare data – prøv en anden model")
+        raise HTTPException(422, "AI'en svarede ikke med brugbare data – prøv en anden model")
 
 
 def _ai_clean(d):

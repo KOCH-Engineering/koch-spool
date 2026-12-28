@@ -44,7 +44,12 @@ async function api(path, opt = {}) {
   let r;
   try { r = await fetch(path, o); }
   catch (e) { throw Object.assign(new Error(L("Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.")), { down: true }); }
-  if ([502, 503, 504].includes(r.status)) throw Object.assign(new Error(L("Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.")), { down: true });
+  if ([502, 503, 504].includes(r.status)) {
+    // our own server answers 502 with {"detail": …} when a device or service behind it fails – show that; anything else means the app itself is down
+    const j = (r.headers.get("content-type") || "").includes("json") ? await r.json().catch(() => null) : null;
+    if (j && j.detail) throw new Error(LS(typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail)));
+    throw Object.assign(new Error(L("Serveren svarer ikke lige nu – den genstarter måske efter en opdatering.")), { down: true });
+  }
   if (r.status === 401 && !path.startsWith("/api/login")) { await login(); return api(path, opt); }
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.text();
