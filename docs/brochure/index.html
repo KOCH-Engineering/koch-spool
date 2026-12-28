@@ -34,6 +34,7 @@
   .tile { border: 1px solid var(--line); border-radius: 10px; padding: 3mm 3.5mm; background: #fff; }
   .tile .ic { font-size: 22px; line-height: 1; margin-bottom: 6px; }
   .tile p { font-size: 13.2px; color: var(--muted); margin: 0; }
+  .terms { gap: 4mm; } .terms .tile h3 { margin: 0 0 1.5mm; } .terms .tile p { font-size: 12.4px; line-height: 1.42; }
   ul.ticks { list-style: none; padding: 0; margin: 0 0 10px; }
   ul.ticks li { padding-left: 22px; position: relative; margin: 0 0 6px; font-size: 14px; }
   ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--acc); font-weight: 800; }
@@ -176,7 +177,7 @@
   <div class="grid3" style="margin-top:4mm">
     <div class="tile"><div class="ic">🕸️</div><h3>Reads the shops</h3><p>Add a shop's filament page – e.g. 3D Eksperten for 3DE Premium, 3DE MAX and 3DSUPREME – and its filaments join the catalogue with colour, temperatures, price and EAN. Read again every week.</p></div>
     <div class="tile"><div class="ic">🧠</div><h3>Remembers where to look</h3><p>Everything found is kept and the table only grows. A shop link on a filament of a new brand teaches it a new place; a barcode it doesn't know makes it look there again.</p></div>
-    <div class="tile"><div class="ic">🔎</div><h3>AI fills it in</h3><p>Paste a product link, an EAN or a name: your own OpenRouter key lets an AI of your choice – Claude, Gemini, GPT … – fill in the fields. You tick what to use.</p></div>
+    <div class="tile"><div class="ic">🔎</div><h3>AI fills it in</h3><p>Paste a product link, an EAN or a name. An AI reads the page and suggests brand, temperatures, weights and price – you tick what to keep. Uses your own OpenRouter account (page 6).</p></div>
   </div>
 
   <div class="kicker" style="margin-top:7mm">People</div>
@@ -222,6 +223,27 @@
     </div>
   </div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>5</span></div>
+</section>
+
+<!-- 6 · in plain words -->
+<section class="page">
+  <div class="kicker">In plain words</div>
+  <h2>What the names mean.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:3mm">The app talks to a handful of services and standards. Here is what each one is – and what it does for you.</p>
+  <div class="grid2 terms">
+    <div class="tile"><h3>OpenRouter</h3><p>A website that gives you one account and one key for many AI models – Claude, Gemini, GPT, DeepSeek and more. You top up credit (e.g. $5) and pay only for what you use. KOCH Spool uses it for the AI look-up: with a product link a look-up costs well under 1 cent with a small model; letting the AI search the web costs a few cents. You pick the models in Settings; the key stays on your server.</p></div>
+    <div class="tile"><h3>AI look-up</h3><p>You paste a link, an EAN or a name. Your server fetches the page, the AI picks out brand, material, temperatures, drying, weights, EAN and price, and you see each suggestion next to what is there now – with the page it came from. Nothing is saved until you press Save. The app also counts how often each model's suggestions were used, so you can choose models from experience.</p></div>
+    <div class="tile"><h3>MCP</h3><p>Model Context Protocol – an open standard that lets an AI assistant such as Claude use tools. KOCH Spool offers read-only tools, so you can ask "do I have enough black PETG for a 300 g print?" and the assistant looks in your stock. It can't change anything, and its address can be switched off at once.</p></div>
+    <div class="tile"><h3>PrusaLink</h3><p>The web interface built into Prusa printers on your network. KOCH Spool reads what is printing, the temperatures and the filament each print used – so the spool in the printer is updated when the print ends.</p></div>
+    <div class="tile"><h3>OpenPrintTag</h3><p>An open standard and database for filament data – temperatures, drying, density, colour – also meant for NFC tags on spools. KOCH Spool includes the whole database as its catalogue and rebuilds it every week.</p></div>
+    <div class="tile"><h3>SNMP</h3><p>A common way for network devices to report their state. The Brother printer tells over SNMP which tape is loaded – width, type and colour – without anything being printed or fed.</p></div>
+    <div class="tile"><h3>K-number</h3><p>Your spool's own ID – K001, K002 … – printed in a frame on its label. Scan it, or type it in the search field, and the spool opens. Several spools of the same filament each get their own.</p></div>
+    <div class="tile"><h3>EAN</h3><p>The barcode on the box or spool. Scanning it finds the filament in the catalogue, the shops you added, or by AI look-up.</p></div>
+    <div class="tile"><h3>Docker &amp; Portainer</h3><p>Docker runs the app as a sealed package on your server. Portainer is a web panel that starts it and pulls each new version from GitHub by itself.</p></div>
+    <div class="tile"><h3>Part-DB &amp; WLED</h3><p>Part-DB is an open-source parts inventory – filament kept there can be imported. WLED is open firmware for LED strips – the app can light the shelf where a spool is.</p></div>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>6</span></div>
 </section>
 
 </body>
