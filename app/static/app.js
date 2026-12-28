@@ -134,7 +134,7 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {
   const f = s.filament || {};
   return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted">${esc(s.code)} · ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">🤝 hos ${esc(s.loan_to)}</span>` : ""}</div>
+    <div class="small muted">${esc(s.code)} · ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}</div>
     ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
@@ -479,7 +479,7 @@ route("overview", async () => {
       const what = many ? `<b>${L`${x.items.length} ruller`}</b> <span class="muted small">${x.items.slice(0, 4).map((i) => `<a href="#/spool/${i.spool_id}">${esc(i.code)}</a>`).join(", ")}${x.items.length > 4 ? " …" : ""}</span>`
         : `${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}`;
       const when = new Date(e.ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-      return `<div class="lrow latest"><span class="muted small nowrap when">${esc(when)}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${what}</span><span class="small nowrap what">${esc(KIND[e.kind] || e.kind)}${e.note ? ` <span class="muted">– ${esc(e.note)}</span>` : ""}${!many && e.delta_g ? " · " + gr(e.delta_g) : ""}</span></div>`;
+      return `<div class="lrow latest"><span class="muted small nowrap when">${esc(when)}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${what}</span><span class="small nowrap what">${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` <span class="muted">– ${esc(L(e.note))}</span>` : ""}${!many && e.delta_g ? " · " + gr(e.delta_g) : ""}</span></div>`;
     };
     return `<div class="card" style="padding:.3rem .8rem">${g.slice(0, 6).map(line).join("")}</div>`;
   })()}`;
@@ -795,6 +795,8 @@ route("spools", async (_, q) => {
   draw();
 });
 
+const dday = (v) => { if (!v) return "–"; const d = new Date(v + "T12:00"); return isNaN(d) ? esc(v) : d.toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }); };
+
 route("spool", async ([id]) => {
   const [s] = await Promise.all([api(`/api/spools/${id}`), locs()]);
   const f = s.filament;
@@ -806,13 +808,13 @@ route("spool", async ([id]) => {
       <div class="row" style="margin-top:.6rem"><button class="sm pri" id="editF" title="Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament">✎ Ret filament</button><button class="sm" id="swapF" title="Rullen er et andet filament end registreret – flyt den til det rigtige">⇄ Forkert filament?</button></div></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/spools">← Ruller</a></p>
   <h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1>
-  ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>🤝 Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
+  ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="sgrid">
     <div class="card facts"><div><div class="row sp" style="margin-bottom:.5rem"><b>Rulle</b><span class="small muted">${esc(s.code)}</span></div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
-      <dt>Åbnet</dt><dd>${esc(s.opened_at || "–")}</dd><dt>Tørret</dt><dd>${esc(s.dried_at || "–")}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
-      <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">🤝 Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
+      <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
+      <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried" title="Notér hvornår rullen sidst blev tørret">Tørret…</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
     ${fcard}
     <div class="card labelcard"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
@@ -821,7 +823,7 @@ route("spool", async ([id]) => {
       <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
-    ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
+    ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   $("#tape").value = lsGet("tape") || "24";
@@ -832,7 +834,7 @@ route("spool", async ([id]) => {
     <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag"> I plastikpose (−${pk.bag_g} g)</label><label class="row small" style="gap:.4rem"><input type="checkbox" name="box"> I papæske (−${pk.box_g} g)</label>`;
   if ($("#lend")) $("#lend").onclick = async () => {
     const [pk, tr] = await Promise.all([api("/api/packaging"), api("/api/trusted").catch(() => ({ items: [] }))]);
-    dialog(L`<h2>🤝 Lån ${esc(s.code)} ud</h2>
+    dialog(L`<h2>Lån ${esc(s.code)} ud</h2>
       <label class="f">Til hvem?<input name="to" list="lendTo" required autofocus placeholder="fx Martin"><datalist id="lendTo">${tr.items.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist></label>
       <p class="small muted" style="margin:.6rem 0 .3rem">Vej rullen, før den går – så kan du se, hvor meget der er brugt, når den kommer tilbage. Lad feltet stå tomt for at bruge den nuværende mængde (${gr(s.remaining_g)}).</p>
       ${loanWeigh(pk)}
@@ -876,7 +878,13 @@ route("spool", async ([id]) => {
     <div class="row" style="margin-top:1rem"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), L("Trukket fra")); render(); });
   $("#adj").onclick = () => dialog(L`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`, async (form) => { await run(() => put(`/api/spools/${s.id}`, { remaining_g: form.g.value }), L("Gemt")); render(); });
-  $("#dried").onclick = async () => { await run(() => put(`/api/spools/${s.id}`, { dried_at: new Date().toISOString().slice(0, 10) }), L("Noteret")); render(); };
+  $("#dried").onclick = () => {
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    dialog(L`<h2>Tørret – ${esc(s.code)}</h2><label class="f">Dato<input name="d" type="date" value="${today}" max="${today}" required></label>
+      <div class="row" style="margin-top:1rem"><button type="button" class="pri" id="dToday">I dag</button><button>Gem dato</button></div>`,
+    async (form) => { await run(() => put(`/api/spools/${s.id}`, { dried_at: form.d.value }), L("Noteret")); render(); });
+    $("#dToday").onclick = async () => { $("dialog[open]") && $("dialog[open]").close(); await run(() => put(`/api/spools/${s.id}`, { dried_at: today }), L("Noteret")); render(); };
+  };
   if ($("#find")) $("#find").onclick = () => run(() => post(`/api/spools/${s.id}/find`), L("LED tændt"));
   $("#editS").onclick = () => dialog(L`<h2>Ret ${esc(s.code)}</h2><div class="form">
     <label class="f">Placering<select name="location_id">${locOptions(s.location_id)}</select></label>
