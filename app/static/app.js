@@ -798,9 +798,15 @@ route("spools", async (_, q) => {
 route("spool", async ([id]) => {
   const [s] = await Promise.all([api(`/api/spools/${id}`), locs()]);
   const f = s.filament;
-  app.innerHTML = L`<p class="small"><a href="#/filament/${f.id}">← ${esc(f.brand)} ${esc(f.name)}</a></p>
+  const ff = await api(`/api/filaments/${f.id}`).catch(() => null);
+  const TT = typTemps(f.type, ff ? ff.name : f.name);
+  const fcard = ff ? L`<div class="card fcard"><div class="row sp" style="margin-bottom:.5rem"><b>Filament</b><a class="small" href="#/filament/${ff.id}">Alt om filamentet →</a></div>
+      <dl class="kv"><dt>Materiale</dt><dd>${esc(ff.type || "–")} · ${(ff.diameter ?? 1.75).toLocaleString(LOCALE)} mm</dd><dt>Dyse</dt><dd>${rangeOr(ff.nozzle_min, ff.nozzle_max, TT.nozzle, TT.k)}</dd><dt>Plade</dt><dd>${rangeOr(ff.bed_min, ff.bed_max, TT.bed, TT.k)}</dd>
+        <dt>Rulle</dt><dd>${ff.nominal_g ? gr(ff.nominal_g) : "–"}${ff.empty_g ? L` · tom spole ${gr(ff.empty_g)}` : ""}</dd><dt>EAN</dt><dd>${esc(ff.gtin || "–")}</dd><dt>Ruller</dt><dd>${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt</dd></dl>
+      <div class="row" style="margin-top:.6rem"><button class="sm pri" id="editF" title="Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament">✎ Ret filament</button></div></div>` : "";
+  app.innerHTML = L`<p class="small"><a href="#/spools">← Ruller</a></p>
   <div class="row sp"><h1>${sw(f.color)} ${esc(s.code)} · ${esc(f.brand)} ${esc(f.name)}</h1><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type)}</a></div>
-  <div class="row actions"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button><button id="editS">Ret rulle</button><button id="swapF">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">🤝 Lån ud</button>`}</div>
+  <div class="row actions"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button><button id="editS">Ret rulle</button><button id="swapF" title="Rullen er et andet filament end registreret – flyt den til det rigtige">Skift filament</button><button id="dried">Tørret i dag</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">🤝 Lån ud</button>`}</div>
   ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>🤝 Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="grid wide nostretch">
     <div class="card facts"><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div></div>
@@ -812,11 +818,13 @@ route("spool", async ([id]) => {
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
       <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
+    ${fcard}
   </div>
   ${s.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(s.notes)}</div>` : ""}
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note ? ` – <span class="muted">${esc(e.note)}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
+  if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   $("#tape").value = lsGet("tape") || "24";
   tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };

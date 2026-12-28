@@ -1174,4 +1174,12 @@ window.I18N_EN = {
   "Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på {}": "The invitation is open in your mail program – when you send it, you get a copy at {}",
   "Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi": "The invitation is open in your mail program – once sent, it is in Sent. Enter your e-mail at the top to get a copy",
   "~Invitation åbnet i mailprogrammet for betroet #{}": "Invitation opened in the mail program for trusted #{}",
+  "Alt om filamentet →": "All about the filament →",
+  "{} aktive · {} i alt": "{} active · {} total",
+  "✎ Ret filament": "✎ Edit filament",
+  "Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament": "Edit name, temperatures, weight, EAN etc. – applies to every spool of this filament",
+  "← Ruller": "← Spools",
+  "Rullen er et andet filament end registreret – flyt den til det rigtige": "The spool is a different filament than registered – move it to the right one",
+  "EAN": "EAN",
+  "Filament": "Filament",
 };
