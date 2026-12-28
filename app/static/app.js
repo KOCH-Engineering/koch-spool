@@ -249,13 +249,13 @@ route("trusted", async () => {
   draw();
 });
 
-// ------------------------------------------------------------------ support / partner finder for multi-material prints
+// ------------------------------------------------------------------ material combinations: support / release layers and materials that bond, for multi-material prints
 const PAIR_REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
 async function pairFinder(type) {
   const [ps, st] = await Promise.all([api("/api/pairs"), api("/api/stock").catch(() => ({ items: [] }))]);
   const fam = (t) => (String(t || "").toUpperCase().match(/^(PLA|PETG|PCTG|ABS|ASA|PC|PA|TPU|TPE|PVA|BVOH|HIPS|PP|PVB|PEEK|PEI|PEKK)/) || [String(t || "").toUpperCase()])[0];
   const mats = [...new Set([...ps.flatMap((p) => [fam(p.type_a), fam(p.type_b)]), ...(st.items || []).filter((i) => i.spools).map((i) => fam(i.type))])].filter(Boolean).sort();
-  const f = dialog(L`<h2>🧩 Find støtte eller partner</h2>
+  const f = dialog(L`<h2>🧩 Materialekombinationer</h2>
     <label class="f">Det, du printer i<select name="t">${mats.map((m) => `<option ${m === fam(type) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
     <div id="pfRes" style="margin-top:.6rem"></div>
     <p class="small muted">Ud fra materialeparrene under Indstillinger – generelle tommelfingerregler, ret dem efter din erfaring.</p>`, null);
@@ -1072,7 +1072,7 @@ async function catalogItem(slug, pk) {
 route("jobs", async (_, q) => {
   if (q.new) return newJob(q);
   const list = await api("/api/jobs");
-  app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Støtte og partnere</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Materialekombinationer</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
   <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
     <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
     <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${mt(l.type, "")} ${gr(l.grams)}</span>`).join("")}</div>
@@ -1668,7 +1668,7 @@ route("settings", async () => {
     ${p.link_url ? L`<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:.6rem"><button id="addP">+ Printer</button></div>
 
-  <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Find støtte eller partner</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
+  <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
   <div class="card"><table><tr><th>Materialer</th><th>Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr><td><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td>${esc(REL[p.relation])}</td><td class="small">${esc(p.note)}</td><td style="text-align:right;white-space:nowrap"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
 

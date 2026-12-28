@@ -4759,7 +4759,7 @@ MCP_TOOLS = [
     ("what_worked", "Slicer settings that worked for a filament: the median of my own prints rated good (per printer and nozzle) and of other people's shared prints.",
      {"filament": "string*"}, _mcp_worked),
     ("printers", "The printers: state, progress, temperatures, current file and which spool is in each tool.", {}, _mcp_printers),
-    ("support_and_partners", "For one material: which materials work as support or release layer (don't bond or dissolve), which bond well, which to avoid – with what is in stock.",
+    ("material_combinations", "For one material: which materials work as support or release layer (don't bond or dissolve), which bond well, which to avoid – with what is in stock.",
      {"material": "string*"}, lambda a: pairs_for(a.get("material") or "")),
     ("next_spool_number", "The K-number the next new spool gets.", {}, lambda a: next_code()),
     ("trusted_people_stock", "Search the stock of trusted people (friends who share their stock with me).", {"query": "string"}, _mcp_trusted),
@@ -4789,7 +4789,8 @@ def _mcp_handle(msg):
     if method == "tools/list":
         return ok({"tools": [{"name": n, "description": d, "inputSchema": _tool_schema(p), "annotations": {"readOnlyHint": True}} for n, d, p, _ in MCP_TOOLS]})
     if method == "tools/call":
-        t = next((x for x in MCP_TOOLS if x[0] == params.get("name")), None)
+        name = {"support_and_partners": "material_combinations"}.get(params.get("name"), params.get("name"))   # old name still works
+        t = next((x for x in MCP_TOOLS if x[0] == name), None)
         if not t:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": f"unknown tool {params.get('name')}"}}
         try:
