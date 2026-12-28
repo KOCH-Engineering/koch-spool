@@ -1641,7 +1641,11 @@ async function brotherSettings() {
     const cf = $("[data-colorfix]", $("#bStat"));
     if (cf) cf.onclick = (e) => {
       e.preventDefault();
-      const st = b.status, opt = (list, sel) => list.map(([code, name]) => `<option value="${code}" ${LS(name) === LS(sel || "") ? "selected" : ""}>${esc(LS(name))}</option>`).join("");   // value = Brother's colour code
+      const st = b.status, COMMON = [0x01, 0x03, 0x08, 0x06, 0x04, 0x05, 0x07, 0x0A];   // white, clear, black, yellow, red, blue, green, gold first
+      const one = ([code, name]) => `<option value="${code}" ${LS(name) === LS(sel0 || "") ? "selected" : ""}>${esc(LS(name))}</option>`;   // value = Brother's colour code
+      let sel0 = "";
+      const opt = (list, sel) => { sel0 = sel; const c = COMMON.map((k) => list.find((x) => x[0] === k)).filter(Boolean), r = list.filter((x) => !COMMON.includes(x[0]));
+        return `<optgroup label="${esc(L("Almindelige"))}">${c.map(one).join("")}</optgroup>` + (r.length ? `<optgroup label="${esc(L("Særlige"))}">${r.map(one).join("")}</optgroup>` : ""); };
       dialog(L`<h2>Kassettens rigtige farve</h2><p class="small muted">Kassetten melder <b>${esc(LS(st.reported_text || st.text_color))} på ${esc(LS(st.reported_tape || st.tape_color))}</b>. Uoriginale kassetter melder tit forkert. Vælg hvad den faktisk er – det huskes for kassetter, der melder det samme.</p>
         <div class="row"><label class="f">Tekst<select name="text">${opt(st.colors.text, st.text_color)}</select></label><label class="f">Tape<select name="tape">${opt(st.colors.tape, st.tape_color)}</select></label></div>
         <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${st.color_fixed ? L`<button type="button" id="cfClear">Brug det printeren melder</button>` : ""}</div>`,
