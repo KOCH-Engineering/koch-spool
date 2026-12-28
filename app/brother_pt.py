@@ -194,57 +194,33 @@ def _snmp_interesting(walk):
 
 
 def probe(host):
-    """Try every way of asking for the status and report exactly what came back – for the log, and to remember what works."""
+    """Diagnosis for 'Save and test': what the printer tells over SNMP (read only – nothing is sent to the print port,
+    which on the PT-P900W can feed and cut tape). Shows the raw status bytes, so a wrong colour can be traced."""
     lines, found = [], None
-    for i, (how, steps) in enumerate(VARIANTS):
-        try:
-            b = _talk_steps(host, steps, timeout=2)
-        except Exception as e:  # noqa: BLE001
-            lines.append(f"{how}: {e.__class__.__name__}: {e}"); continue
-        if len(b) >= 32 and b[0] == 0x80:
-            st = parse_status(b)
-            lines.append(f"{how}: SVAR {len(b)} byte – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} (bytes 24/25 = {b[24]:#04x}/{b[25]:#04x})")
-            _variant[host] = i; _silent.pop(host, None); found = st
-            break
-        lines.append(f"{how}: {len(b)} byte" + (f" ({b[:32].hex(' ')})" if b else " – intet svar"))
+    _snmp_cache.pop(host, None)
+    st = snmp_status(host)
+    if st:
+        found = st
+        lines.append(f"SNMP-status ({SNMP_STATUS_OID}): {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')}"
+                     f" – byte 24/25 = {st['color_codes'][0]:#04x}/{st['color_codes'][1]:#04x}, statussen starter ved byte {st['offset']}")
+        lines.append(f"Rå bytes: {st['raw']}")
+    else:
+        lines.append(f"SNMP-status ({SNMP_STATUS_OID}): ingen 32-byte status")
     try:
         got = _snmp_get(host, list(SNMP_OIDS))
         lines.append("SNMP: " + "; ".join(f"{SNMP_OIDS.get(k, k)} = {v}" for k, v in got.items()))
     except Exception as e:  # noqa: BLE001
         lines.append(f"SNMP: intet svar ({e.__class__.__name__})")
     if not found:
-        hits = []
-        for oid in BROTHER_OIDS:                       # plain GETs first – they work even where GETNEXT doesn't
-            try:
-                got = _snmp_try(host, [oid], raw=True, timeout=3.0)
-                t, v = next(iter(got.values()))
-                if t in (0x80, 0x81, 0x82):
-                    lines.append(f"Brother-SNMP {oid}: findes ikke"); continue
-                lines.append(f"Brother-SNMP {oid}: {len(v)} byte"); hits.append((oid, "text", v))
-            except Exception as e:  # noqa: BLE001
-                lines.append(f"Brother-SNMP {oid}: {e.__class__.__name__}")
-        for root in WALK_ROOTS:
+        for root in WALK_ROOTS[1:]:
             try:
                 walk = snmp_walk(host, root, seconds=8)
                 lines.append(f"SNMP-gennemgang {root}: {len(walk)} felter")
-                hits += _snmp_interesting(walk)
+                for oid, kind, v in _snmp_interesting(walk)[:20]:
+                    lines.append(f"  {oid}: {v[:120].decode('latin-1', 'replace')!r} [{v[:40].hex(' ')}]")
             except Exception as e:  # noqa: BLE001
                 lines.append(f"SNMP-gennemgang {root}: stoppede ({e.__class__.__name__})")
-        seen = set()
-        for oid, kind, v in hits:
-            if oid in seen or len(seen) >= 30:
-                continue
-            seen.add(oid)
-            if len(v) >= 32 and v[0] == 0x80:
-                try:
-                    st = parse_status(v[:32])
-                    lines.append(f"  {oid}: STATUS – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} ({v[:32].hex(' ')})")
-                    _snmp_status_oid[host] = oid; found = dict(st, source="snmp")
-                    continue
-                except NoStatus:
-                    pass
-            txt = v.decode("latin-1", "replace")
-            lines.append(f"  {oid}: {txt[:120]!r}" + (f" [{v[:40].hex(' ')}]" if any(c < 32 and c not in (9, 10, 13) for c in v[:120]) else ""))
+    lines.append("Port 9100 bruges kun til at printe – en statusforespørgsel dér kan få printeren til at føre tape frem og klippe.")
     return found, lines
 
 
@@ -269,23 +245,41 @@ def parse_status(b):
 _silent = {}      # host -> time it last gave no status on port 9100 (then the web page is asked straight away)
 
 
+SNMP_STATUS_OID = "1.3.6.1.4.1.2435.3.3.9.1.6.1.0"     # Brother: the same 32-byte status as ESC i S
+_snmp_cache = {}
+
+
+def snmp_status(host):
+    """The 32-byte status read over SNMP (UDP 161) – asks the printer nothing that can feed or cut tape. Cached 15 s."""
+    hit = _snmp_cache.get(host)
+    if hit and time.time() - hit[0] < 15:
+        return hit[1]
+    res = None
+    try:
+        oid = _snmp_status_oid.get(host, SNMP_STATUS_OID)
+        t, v = next(iter(_snmp_get(host, [oid], raw=True, timeout=2.0).values()))
+        if t == 0x04 and len(v) >= 32:
+            k = v.find(b"\x80")                 # the status starts with 0x80 – there may be bytes in front of it over SNMP
+            if 0 <= k <= len(v) - 32:
+                res = dict(parse_status(v[k:k + 32]), source="snmp", raw=v.hex(" "), offset=k)
+    except Exception:  # noqa: BLE001
+        res = None
+    _snmp_cache[host] = (time.time(), res)
+    return res
+
+
 def status(host):
     """Which tape is loaded, and any errors (cover open, no tape …).
-    Some printers (Henrik's PT-P900W in P-touch Template mode) never answer on port 9100; waiting for that costs
-    seconds on every print, so after one silent answer the web page is used for 10 minutes."""
-    if time.time() - _silent.get(host, 0) > 600:
+    Never opens the print port (9100) just to ask: on Henrik's PT-P900W anything sent there – even a status request –
+    can make the printer feed and cut tape, and it never answers there over the network anyway. SNMP first, then the web page."""
+    if host in _variant:                 # only if a 9100 status request has been seen to answer on this printer
         try:
-            # initialise FIRST, then switch to raster mode – the other way round ESC @ puts a printer in
-            # P-touch Template mode straight back into it, and it never answers the status request
-            return parse_status(_talk_steps(host, VARIANTS[_variant.get(host, 0)][1], timeout=3))
+            return parse_status(_talk_steps(host, VARIANTS[_variant[host]][1], timeout=3))
         except NoStatus:
-            _silent[host] = time.time()
-    if host in _snmp_status_oid:
-        try:
-            t, v = next(iter(_snmp_get(host, [_snmp_status_oid[host]], raw=True).values()))
-            return dict(parse_status(v[:32]), source="snmp")
-        except Exception:  # noqa: BLE001
-            pass
+            _variant.pop(host, None)
+    st = snmp_status(host)
+    if st:
+        return st
     web = web_status(host)              # the printer's own web page also shows the tape ("Media Type 12mm")
     if web:
         return web

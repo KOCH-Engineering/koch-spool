@@ -299,33 +299,17 @@ def test_ai_lookups_are_counted_per_model(srv, monkeypatch):
     assert len(it) == 1 and it[0]["n"] == 2 and it[0]["errors"] == 1 and it[0]["taken_pct"] == 67
 
 
-def test_brother_status_initialises_before_switching_to_raster_and_reads_colours():
-    import sys, os
+def test_brother_status_and_probe_never_touch_the_print_port(monkeypatch):
+    import sys, os, socket
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
     import brother_pt as b
-    sent = {}
-    r = bytearray(32); r[0] = 0x80; r[10] = 12; r[11] = 1; r[24] = 0x01; r[25] = 0x08
-    b._talk_steps, old = (lambda host, steps, **k: sent.update(p=b"".join(x for x in steps if isinstance(x, bytes))) or bytes(r)), b._talk_steps
-    try:
-        b._silent.clear(); b._variant.clear()
-        st = b.status("printer.test")
-    finally:
-        b._talk_steps = old
-    p = sent["p"]
-    assert p.find(b"\x1b@") < p.find(b"\x1bia\x01") < p.find(b"\x1biS")     # ESC @ after the switch puts template mode back
-    assert st["tape_color"] == "hvid" and st["text_color"] == "sort" and st["tape_hex"] == "#ffffff"
-
-
-def test_brother_probe_finds_and_remembers_the_variant_that_answers(monkeypatch):
-    import sys, os
-    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
-    import brother_pt as b
-    r = bytearray(32); r[0] = 0x80; r[10] = 12; r[11] = 1; r[24] = 0x01; r[25] = 0x08
-    def fake(host, steps, **k):                       # this "printer" only answers a bare status request
-        return bytes(r) if steps == [b"\x1biS"] else b""
-    monkeypatch.setattr(b, "_talk_steps", fake)
-    monkeypatch.setattr(b, "_snmp_get", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
-    b._variant.clear(); b._silent.clear()
-    st, lines = b.probe("p.test")
-    assert st["text_color"] == "sort" and b._variant["p.test"] == 1 and "SVAR" in lines[1]
-    assert b.status("p.test")["tape_color"] == "hvid"                  # uses the remembered variant
+    def no_tcp(*a, **k):
+        raise AssertionError("port 9100 must not be opened just to ask for status")   # it can feed and cut tape
+    monkeypatch.setattr(socket, "create_connection", no_tcp)
+    data = bytes.fromhex("80 20 42 30 6f 30 04 00 00 00 0c 01" + " 00" * 12 + " 06 08" + " 00" * 6)   # Henrik's printer, over SNMP
+    monkeypatch.setattr(b, "_snmp_get", lambda host, oids, raw=False, **k: {oids[0]: (0x04, data)} if raw else {"1.3.6.1.2.1.1.1.0": "Brother"})
+    b._variant.clear(); b._snmp_cache.clear()
+    st = b.status("p.test")
+    assert st["source"] == "snmp" and st["tape_mm"] == 12 and st["media_name"] == "lamineret" and st["tape_color"] == "gul" and st["text_color"] == "sort"
+    found, lines = b.probe("p.test")
+    assert found and any("Rå bytes" in l for l in lines)
