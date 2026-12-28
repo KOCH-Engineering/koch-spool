@@ -283,3 +283,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .kbox.lg{padding:5px .22em}
 .kbox.sm{padding:2px .22em}
 .aistats .aitab td:first-child{white-space:nowrap;width:auto}
+.tapesw{display:inline-block;padding:0 .3rem;border:1px solid #0003;border-radius:3px;font-weight:700;font-size:.85em;line-height:1.3;vertical-align:1px}

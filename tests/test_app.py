@@ -297,3 +297,20 @@ def test_ai_lookups_are_counted_per_model(srv, monkeypatch):
     assert cl.post("/api/ai/filament", json={"q": "https://x.test/q"}).status_code == 422
     it = cl.get("/api/ai/stats").json()["items"]
     assert len(it) == 1 and it[0]["n"] == 2 and it[0]["errors"] == 1 and it[0]["taken_pct"] == 67
+
+
+def test_brother_status_initialises_before_switching_to_raster_and_reads_colours():
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+    import brother_pt as b
+    sent = {}
+    r = bytearray(32); r[0] = 0x80; r[10] = 12; r[11] = 1; r[24] = 0x01; r[25] = 0x08
+    b._talk, old = (lambda host, payload, **k: sent.update(p=payload) or bytes(r)), b._talk
+    try:
+        b._silent.clear()
+        st = b.status("printer.test")
+    finally:
+        b._talk = old
+    p = sent["p"]
+    assert p.find(b"\x1b@") < p.find(b"\x1bia\x01") < p.find(b"\x1biS")     # ESC @ after the switch puts template mode back
+    assert st["tape_color"] == "hvid" and st["text_color"] == "sort" and st["tape_hex"] == "#ffffff"

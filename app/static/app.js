@@ -387,7 +387,7 @@ route("system", async () => {
   app.innerHTML = L`<p class="small"><a href="#/">← Oversigt</a></p><h1>System</h1><div class="grid wide">${x ? serverCard(x) : ""}
     <div class="card"><div class="row sp"><b>Labelprinter</b><span class="pill ${b.configured && !b.error ? "ok" : ""}">${b.configured ? (b.error ? L("Svarer ikke") : L("Klar")) : L("Ikke sat op")}</span></div>
       <dl class="kv" style="margin-top:.5rem"><dt>Printer</dt><dd>${b.configured ? `Brother · ${esc(b.host)}` : L("Browserens print")}</dd>
-      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(LS(b.status.media_name || ""))}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
+      ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status)}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
       <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
     <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
       <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd>
@@ -574,6 +574,7 @@ const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (P
 // filament diameter is a choice, never free text: 1.75 (default) or 2.85 mm
 const diaSelect = (v, name = "diameter") => { const d = parseFloat(v) >= 2.3 ? "2.85" : "1.75";
   return `<label class="f">Diameter (mm)<select name="${name}"><option value="1.75" ${d === "1.75" ? "selected" : ""}>${(1.75).toLocaleString(LOCALE)} mm</option><option value="2.85" ${d === "2.85" ? "selected" : ""}>${(2.85).toLocaleString(LOCALE)} mm</option></select></label>`; };
+const tapeCol = (st) => st && st.tape_color ? ` · <span class="tapesw" style="background:${esc(st.tape_hex || "#fff")};color:${esc(st.text_hex || "#000")}">Aa</span> ${L`${esc(LS(st.text_color || "?"))} på ${esc(LS(st.tape_color))}`}` : "";
 const AI_LBL = () => Object.fromEntries([...FFORM.map(([k, l]) => [k, l]), ["tags", L("Egenskaber")], ["link", L("Link og pris")]]);
 const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${esc(v)}"></span> ${esc(v)}` : k === "diameter" ? `${(+v).toLocaleString(LOCALE)} mm` : esc(Array.isArray(v) ? v.join(", ") : v);
 
@@ -1644,7 +1645,7 @@ async function brotherSettings() {
     $("#bStat").innerHTML = !b.configured ? L`<span class="muted">Ikke sat op – labels printes via browserens print.</span>`
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
-      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}`;
+      : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status)}`;
   };
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };

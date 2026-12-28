@@ -16,6 +16,21 @@ WIDTH_MM = {4: 3.5}            # the printer reports 3.5 mm tape as 4
 
 MEDIA = {0x00: "ingen tape", 0x01: "lamineret", 0x03: "ikke-lamineret", 0x04: "stof", 0x11: "krympeflex 2:1",
          0x13: "Flexi", 0x17: "krympeflex 3:1", 0xFF: "ukendt tape"}
+# status bytes 24/25 – tape and text colour (Brother raster command reference, PT-P900 series)
+TAPE_COLOR = {0x01: "hvid", 0x02: "anden farve", 0x03: "klar", 0x04: "rød", 0x05: "blå", 0x06: "gul", 0x07: "grøn", 0x08: "sort",
+              0x09: "klar (hvid tekst)", 0x20: "mat hvid", 0x21: "mat klar", 0x22: "mat sølv", 0x23: "satin guld", 0x24: "satin sølv",
+              0x30: "blå", 0x31: "rød", 0x40: "fluorescerende orange", 0x41: "fluorescerende gul", 0x50: "bær-pink", 0x51: "lysegrå",
+              0x52: "limegrøn", 0x60: "gul", 0x61: "pink", 0x62: "blå", 0x70: "hvid (krympeflex)", 0x90: "hvid (Flexi)", 0x91: "gul (Flexi)",
+              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ukendt"}
+TEXT_COLOR = {0x01: "hvid", 0x02: "anden farve", 0x04: "rød", 0x05: "blå", 0x08: "sort", 0x0A: "guld", 0x62: "blå",
+              0xF0: "rensetape", 0xF1: "stencil", 0xFF: "ukendt"}
+# colours as #rrggbb for drawing the label preview in the loaded tape's colours
+COLOR_HEX = {"hvid": "#ffffff", "klar": "#f4f6f8", "klar (hvid tekst)": "#f4f6f8", "rød": "#d32f2f", "blå": "#1e5bc6", "gul": "#ffd600",
+             "grøn": "#2e9d4b", "sort": "#000000", "mat hvid": "#fafafa", "mat klar": "#f0f2f4", "mat sølv": "#c0c4c8", "satin guld": "#c9a43c",
+             "satin sølv": "#b8bcc0", "guld": "#c9a43c", "fluorescerende orange": "#ff7a1a", "fluorescerende gul": "#f4ff3a",
+             "bær-pink": "#d6336c", "lysegrå": "#cfd3d6", "limegrøn": "#9ad23c", "pink": "#ff7eb3", "hvid (krympeflex)": "#ffffff",
+             "hvid (Flexi)": "#ffffff", "gul (Flexi)": "#ffd600"}
+
 ERR1 = {0x01: "ingen tape", 0x02: "tapen er sluppet op", 0x04: "kniven sidder fast", 0x08: "svagt batteri",
         0x40: "forkert strømforsyning"}
 ERR2 = {0x01: "forkert tape", 0x04: "kommunikationsfejl", 0x08: "bufferen er fuld", 0x10: "låget er åbent",
@@ -47,8 +62,11 @@ def parse_status(b):
     if len(b) < 32 or b[0] != 0x80:
         raise NoStatus(f"svarede med {len(b)} byte" + (f": {b[:32].hex(' ')}" if b else ""))
     errs = [t for k, t in ERR1.items() if b[8] & k] + [t for k, t in ERR2.items() if b[9] & k]
+    tape_c, text_c = TAPE_COLOR.get(b[24]), TEXT_COLOR.get(b[25])
     return {"model": chr(b[4]), "width_mm": b[10], "tape_mm": WIDTH_MM.get(b[10], b[10]), "media": b[11],
-            "media_name": MEDIA.get(b[11], f"type {b[11]:#04x}"), "errors": errs, "status_type": b[18]}
+            "media_name": MEDIA.get(b[11], f"type {b[11]:#04x}"), "errors": errs, "status_type": b[18],
+            "tape_color": tape_c, "text_color": text_c, "tape_hex": COLOR_HEX.get(tape_c or ""), "text_hex": COLOR_HEX.get(text_c or ""),
+            "color_codes": [b[24], b[25]], "source": "printer"}
 
 
 _silent = {}      # host -> time it last gave no status on port 9100 (then the web page is asked straight away)
@@ -60,7 +78,9 @@ def status(host):
     seconds on every print, so after one silent answer the web page is used for 10 minutes."""
     if time.time() - _silent.get(host, 0) > 600:
         try:
-            return parse_status(_talk(host, b"\x00" * 200 + b"\x1bia\x01" + b"\x1b@" + b"\x1biS", timeout=3))
+            # initialise FIRST, then switch to raster mode – the other way round ESC @ puts a printer in
+            # P-touch Template mode straight back into it, and it never answers the status request
+            return parse_status(_talk(host, b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01" + b"\x1biS", timeout=3))
         except NoStatus:
             _silent[host] = time.time()
     web = web_status(host)              # the printer's own web page also shows the tape ("Media Type 12mm")
