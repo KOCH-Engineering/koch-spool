@@ -256,3 +256,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .sgrid2 .facts .actions{margin:.8rem 0 0;gap:.35rem;flex-wrap:wrap}.sgrid2 .facts .actions button{padding:.35rem .7rem;font-size:.9rem}
 .sgrid2 .labelcard{grid-column:auto}
 @media(max-width:800px){.sgrid2{grid-template-columns:1fr}.fbbtn{margin-left:0}}
+.chead{align-items:center;margin:0 0 .55rem;min-height:1.6rem}.chead b{font-size:1.05rem}
+.kbox{display:inline-block;border:2px solid var(--ink,#1d232b);border-radius:5px;padding:.05rem .45rem;font-family:"B612 Mono",ui-monospace,Consolas,monospace;font-weight:800;letter-spacing:.03em;line-height:1.25;background:#fff;color:var(--ink,#1d232b)}
+.kbox.sm{border-width:1.5px;border-radius:4px;padding:0 .3rem;font-size:.85em;font-weight:700}
+.sgrid2 .facts{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.sgrid2 .facts>.chead{grid-column:1/-1}

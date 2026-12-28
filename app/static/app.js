@@ -134,7 +134,7 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {
   const f = s.filament || {};
   return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted">${esc(s.code)} · ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}</div>
+    <div class="small muted"><span class="kbox sm">${esc(s.code)}</span> ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}</div>
     ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
@@ -803,20 +803,19 @@ route("spool", async ([id]) => {
   const ff = await api(`/api/filaments/${f.id}`).catch(() => null);
   const TT = typTemps(f.type, ff ? ff.name : f.name);
   const fi = (k, v) => `<span class="fi"><span class="muted">${k}</span> ${v}</span>`;
-  const fband = ff ? `<div class="card fband"><div class="row sp fbtop"><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a> <span class="small muted">${L("Filament")}</span></div><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div>
+  const fband = ff ? `<div class="card fband"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
       <div class="fis">${fi(L("Materiale"), `<a href="#/glossary?m=${encodeURIComponent(ff.type || "")}" title="${esc(L("Hvad er"))} ${esc(ff.type || "")}?">${esc(ff.type || "–")}</a> · ${(ff.diameter ?? 1.75).toLocaleString(LOCALE)} mm`)}${fi(L("Dyse"), rangeOr(ff.nozzle_min, ff.nozzle_max, TT.nozzle, TT.k))}${fi(L("Plade"), rangeOr(ff.bed_min, ff.bed_max, TT.bed, TT.k))}${fi(L("Rulle"), (ff.nominal_g ? gr(ff.nominal_g) : "–") + (ff.empty_g ? L` · tom spole ${gr(ff.empty_g)}` : ""))}${fi("EAN", esc(ff.gtin || "–"))}${fi(L("Ruller"), `<a href="#/filament/${ff.id}">${L`${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt`}</a>`)}
       <span class="fbbtn"><button class="sm" id="editF" title="${esc(L("Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament"))}">${L("✎ Ret filament")}</button><button class="sm" id="swapF" title="${esc(L("Rullen er et andet filament end registreret – flyt den til det rigtige"))}">${L("⇄ Forkert filament?")}</button></span></div></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/spools">← Ruller</a></p>
   ${fband}
-  <h1 class="sph1">Rulle ${esc(s.code)}</h1>
   ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="sgrid2">
-    <div class="card facts"><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
+    <div class="card facts"><div class="row sp chead"><b>Rulle</b><span class="kbox">${esc(s.code)}</span></div><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
       <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried" title="Notér hvornår rullen sidst blev tørret">Tørret…</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
-    <div class="card labelcard"><b>Label</b><p class="small muted">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
+    <div class="card labelcard"><div class="row sp chead"><b>Label</b></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
