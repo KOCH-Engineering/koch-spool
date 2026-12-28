@@ -1315,4 +1315,6 @@ window.I18N_EN = {
   "mat gennemsigtig": "matte clear",
   "3D-printere": "3D printers",
   "+ 3D-printer": "+ 3D printer",
+  "Slukket eller offline": "Switched off or offline",
+  "PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk": "PrusaLink doesn't answer – the printer is probably switched off or off the network",
 };
