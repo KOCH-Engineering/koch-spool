@@ -261,3 +261,22 @@ def test_ai_key_is_never_returned_and_answer_is_cleaned(srv, monkeypatch):
     assert "color" not in f and "nozzle_min" not in f                                  # not #rrggbb / out of range → dropped
     cl.put("/api/ai", json={"clear_key": True})
     assert not cl.get("/api/ai").json()["key_set"]
+
+
+def test_ai_steps_down_when_provider_refuses_json_schema(srv, monkeypatch):
+    s, cl = srv
+    import io, urllib.error
+    forms = []
+
+    def fake_post(key, body):
+        rf = (body.get("response_format") or {}).get("type", "prompt")
+        forms.append(rf)
+        if rf != "prompt":
+            raise urllib.error.HTTPError("u", 400, "Bad", {}, io.BytesIO(b'{"error":{"message":"Provider returned error","metadata":{"raw":"{\\"error\\":{\\"message\\":\\"schema not supported\\"}}"}}}'))
+        return {"choices": [{"message": {"content": "```json\n{\"brand\": \"eSUN\", \"type\": \"pla\"}\n```"}}]}
+    monkeypatch.setattr(s, "_ai_post", fake_post)
+    data, _ = s._ai_call("k", "anthropic/m", [{"role": "system", "content": "x"}, {"role": "user", "content": "y"}], False)
+    assert data["brand"] == "eSUN" and forms == ["json_schema", "json_object", "prompt"]
+    forms.clear()
+    s._ai_call("k", "anthropic/m", [{"role": "system", "content": "x"}, {"role": "user", "content": "y"}], False)
+    assert forms == ["prompt"]                      # remembered which form this model takes

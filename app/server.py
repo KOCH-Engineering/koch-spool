@@ -4439,32 +4439,83 @@ def _page_text(url):
     return (f"URL: {url}\nPRODUCT DATA (JSON-LD): {json.dumps(ld, ensure_ascii=False)[:6000]}\nMETA: {meta[:1500]}\nPAGE TEXT: {body[:22000]}")
 
 
-def _ai_call(key, model, messages, web):
-    body = {"model": model, "messages": messages, "temperature": 0,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "filament", "strict": True, "schema": AI_SCHEMA}}}
-    if web:
-        body["plugins"] = [{"id": "web", "max_results": 5}]
+AI_JSON_HINT = ("\n\nAnswer with ONLY one JSON object (no markdown, no text around it) with exactly these keys: "
+                + ", ".join(list(AI_FIELDS) + ["tags", "sources"]) + ". Use null for unknown values, [] for empty lists.")
+
+
+def _ai_post(key, body):
     req = urllib.request.Request(f"{AI_BASE}/chat/completions", data=json.dumps(body).encode(), method="POST",
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
                                           "HTTP-Referer": f"https://github.com/{APP_REPO}", "X-Title": APP_NAME})
+    return json.loads(urllib.request.urlopen(req, timeout=120).read())
+
+
+def _ai_err(e):
+    """OpenRouter's error text – including the provider's own message (error.metadata.raw), which says what was wrong."""
     try:
-        r = json.loads(urllib.request.urlopen(req, timeout=120).read())
-    except urllib.error.HTTPError as e:
+        j = json.loads(e.read()).get("error", {})
+    except Exception:
+        return ""
+    msg, raw = str(j.get("message") or ""), (j.get("metadata") or {}).get("raw")
+    if raw:
         try:
-            msg = json.loads(e.read()).get("error", {}).get("message", "")
-        except Exception:
-            msg = ""
-        raise HTTPException(422, {401: "OpenRouter afviste nøglen – tjek den under Indstillinger",
-                                  402: "Ingen kredit tilbage på OpenRouter-kontoen",
-                                  429: "OpenRouter beder om en pause – prøv igen om lidt"}.get(e.code, f"OpenRouter svarede HTTP {e.code} {msg}".strip()))
-    except (urllib.error.URLError, TimeoutError) as e:
-        raise HTTPException(422, f"Kunne ikke nå OpenRouter: {e}")
-    txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    m = re.search(r"\{.*\}", txt, re.S)
-    try:
-        return json.loads(m.group(0) if m else txt), r.get("usage") or {}
-    except ValueError:
-        raise HTTPException(422, "AI'en svarede ikke med brugbare data – prøv en anden model")
+            r = json.loads(raw) if isinstance(raw, str) else raw
+            raw = (r.get("error") or {}).get("message") or r.get("message") or json.dumps(r)[:300]
+        except (ValueError, AttributeError):
+            raw = str(raw)[:300]
+        msg = f"{msg}: {raw}" if msg else str(raw)
+    return msg[:400]
+
+
+_ai_mode = {}       # model → the JSON form it accepted last time, so a refused form isn't tried on every look-up
+
+
+def _ai_call(key, model, messages, web):
+    """Ask the model for the record. Not every provider takes the same JSON options, so step down:
+    strict JSON schema → plain JSON mode → JSON asked for in the prompt only."""
+    base = {"model": model, "messages": messages, "temperature": 0}
+    if web:
+        base["plugins"] = [{"id": "web", "max_results": 5}]
+    hinted = [dict(m, content=m["content"] + AI_JSON_HINT) if m["role"] == "system" else m for m in messages]
+    tries = [("json_schema", dict(base, response_format={"type": "json_schema", "json_schema": {"name": "filament", "strict": True, "schema": AI_SCHEMA}})),
+             ("json_object", dict(base, messages=hinted, response_format={"type": "json_object"})),
+             ("prompt", dict(base, messages=hinted))]
+    if model in _ai_mode:
+        tries = [t for t in tries if t[0] == _ai_mode[model]] + [t for t in tries if t[0] != _ai_mode[model]]
+    last = ""
+    for how, body in tries:
+        try:
+            r = _ai_post(key, body)
+        except urllib.error.HTTPError as e:
+            msg = _ai_err(e)
+            if e.code in (400, 422) and how != "prompt":
+                applog("ai", f"{model} afviste {how} (HTTP {e.code}: {msg}) – prøver en enklere form", "warn")
+                last = msg
+                continue
+            raise HTTPException(422, {401: "OpenRouter afviste nøglen – tjek den under Indstillinger",
+                                      402: "Ingen kredit tilbage på OpenRouter-kontoen",
+                                      429: "OpenRouter beder om en pause – prøv igen om lidt"}.get(e.code, f"OpenRouter svarede HTTP {e.code} {msg or last}".strip()))
+        except (urllib.error.URLError, TimeoutError) as e:
+            raise HTTPException(422, f"Kunne ikke nå OpenRouter: {e}")
+        if r.get("error"):
+            last = str((r["error"] or {}).get("message") or r["error"])[:300]
+            applog("ai", f"{model} svarede med fejl ved {how}: {last}", "warn")
+            continue
+        txt = ((r.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        if isinstance(txt, list):
+            txt = "".join(p.get("text", "") for p in txt if isinstance(p, dict))
+        txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", txt.strip())
+        m = re.search(r"\{.*\}", txt, re.S)
+        try:
+            data = json.loads(m.group(0) if m else txt)
+            if how != "json_schema" and _ai_mode.get(model) != how:
+                applog("ai", f"{model}: svar hentet med {how}")
+            _ai_mode[model] = how
+            return data, r.get("usage") or {}
+        except ValueError:
+            last = "svaret var ikke JSON"
+            applog("ai", f"{model} svarede ikke med JSON ved {how}: {txt[:200]}", "warn")
+    raise HTTPException(422, f"AI'en svarede ikke med brugbare data – prøv en anden model ({last})" if last else "AI'en svarede ikke med brugbare data – prøv en anden model")
 
 
 def _ai_clean(d):
