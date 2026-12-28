@@ -274,3 +274,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .kbox{line-height:1;padding:.22em .45em;text-box:trim-both cap alphabetic}
 .kbox.lg{padding:.2em .42em}
 .kbox.sm{padding:.2em .32em}
+.aisrc{font-size:.75rem;color:var(--muted,#6b7280);font-weight:400}
+/* K-number standard = the printed label (_draw_spool_label): Helvetica Bold, padding .22em sides / .17em around the capitals,
+   line .06em, corner radius .12em, black. Sizes only change font-size, so every frame has the same proportions. */
+.kbox,.kbox.lg,.kbox.sm{font-family:Helvetica,Arial,"Liberation Sans",sans-serif;font-weight:700;letter-spacing:0;line-height:1;color:#000;background:#fff;
+  border:max(1px,.06em) solid #000;border-radius:.12em;padding:.17em .22em;text-box:trim-both cap alphabetic;display:inline-block}
+.kbox.lg{font-size:1.75rem}.kbox.sm{font-size:.9em}
+.kbox.lg{padding:5px .22em}
+.kbox.sm{padding:2px .22em}

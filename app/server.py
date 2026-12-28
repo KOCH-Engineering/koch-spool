@@ -4366,6 +4366,15 @@ def _ai_recommended(models):
     return rec
 
 
+def _ai_default_web(models, rec):
+    """Searching the web means picking the right page among similar products – worth a stronger model: newest Claude Sonnet, else the newest big-three model."""
+    son = sorted([m for m in models if m["id"].startswith("anthropic/") and "sonnet" in m["id"] and not AI_SKIP.search(m["id"])], key=lambda m: -m["created"])
+    if son:
+        return son[0]["id"]
+    best = [m for m in rec if m["tier"] == "best" and m["id"].split("/")[0] in ("anthropic", "google", "openai")]
+    return min(best, key=lambda m: m["cost"])["id"] if best else _ai_default(rec)
+
+
 def _ai_default(rec):
     """A good, cheap default: the cheapest 'cheap' pick from the big three, else anything recommended."""
     big = [m for m in rec if m["id"].split("/")[0] in ("google", "openai", "anthropic")]
@@ -4382,7 +4391,11 @@ def ai_settings():
     rec = _ai_recommended(models)
     rec_ids = {m["id"] for m in rec}
     strip = lambda m: {k: m[k] for k in ("id", "name", "cost")} | ({"tier": m["tier"]} if "tier" in m else {})
+    with tx() as c:
+        model_web = _meta(c, "openrouter_model_web") or ""
+    dweb = _ai_default_web(models, rec)
     return {"key_set": bool(key), "key_from_env": from_env, "model": model or _ai_default(rec), "default": _ai_default(rec),
+            "model_web": model_web or dweb, "default_web": dweb,
             "recommended": [strip(m) for m in rec],
             "all": [strip(m) for m in sorted(models, key=lambda m: m["id"]) if m["id"] not in rec_ids],
             "est_tokens": AI_EST}
@@ -4398,11 +4411,12 @@ def ai_settings_set(body: dict = Body(...)):
             if not re.fullmatch(r"[A-Za-z0-9_\-\.]{20,200}", k):
                 raise HTTPException(400, "Det ligner ikke en OpenRouter-nøgle (den starter med sk-or-)")
             _set_meta(c, "openrouter_key", k)
-        if "model" in body:
-            m = str(body.get("model") or "").strip()
-            if m and not re.fullmatch(r"[\w\-\.:/~]{3,120}", m):
-                raise HTTPException(400, "Ukendt model")
-            _set_meta(c, "openrouter_model", m)
+        for f, mk in (("model", "openrouter_model"), ("model_web", "openrouter_model_web")):
+            if f in body:
+                m = str(body.get(f) or "").strip()
+                if m and not re.fullmatch(r"[\w\-\.:/~]{3,120}", m):
+                    raise HTTPException(400, "Ukendt model")
+                _set_meta(c, mk, m)
     applog("ai", "AI-indstillinger gemt")
     return ai_settings()
 
@@ -4414,8 +4428,10 @@ AI_FIELDS = {"brand": "string", "name": "string", "type": "string", "color": "st
 AI_SCHEMA = {"type": "object", "additionalProperties": False,
              "properties": {**{k: {"type": [t, "null"]} for k, t in AI_FIELDS.items()},
                             "tags": {"type": "array", "items": {"type": "string"}},
-                            "sources": {"type": "array", "items": {"type": "string"}}},
-             "required": list(AI_FIELDS) + ["tags", "sources"]}
+                            "sources": {"type": "array", "items": {"type": "string"}},
+                            "field_sources": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                                              "properties": {"field": {"type": "string"}, "url": {"type": "string"}}, "required": ["field", "url"]}}},
+             "required": list(AI_FIELDS) + ["tags", "sources", "field_sources"]}
 AI_PROMPT = """You fill in a 3D-printing filament record for a stock app. Use ONLY facts found in the page text or web results – never guess.
 Return null for anything you did not find stated for THIS exact product (brand + product line + colour).
 Rules: brand = manufacturer brand as printed (e.g. "eSUN", "Prusament", "Bambu Lab"). name = product line and colour without the brand, e.g. "PETG Solid White".
@@ -4424,7 +4440,10 @@ diameter in mm (1.75 or 2.85). nominal_g = net filament weight in grams; empty_g
 Temperatures in °C as integers (nozzle_min/max, bed_min/max, chamber). dry_temp in °C, dry_time in MINUTES. density in g/cm³.
 gtin = the EAN/UPC barcode digits for this exact colour and weight. price + currency (ISO code) as sold on the page.
 tags: short lower-case properties that are stated (e.g. "matte", "silk", "carbon fiber", "abrasive", "high speed").
-sources: the URLs you used."""
+sources: the URLs you used. field_sources: for every field you filled in, {"field": <key>, "url": <the page it came from>}.
+Never combine facts from pages about different products (e.g. "PETG" and "PETG-Basic", or another colour or weight) – if pages disagree, keep the one that matches the product exactly."""
+AI_EAN_RULE = ("\nIt is an EAN/GTIN barcode. Use ONLY pages that show exactly this barcode number ({ean}) for the product – "
+               "ignore pages about similar products without it. gtin must be {ean} if you found it; if no page shows it, return null for everything.")
 
 
 def _page_text(url):
@@ -4440,7 +4459,7 @@ def _page_text(url):
 
 
 AI_JSON_HINT = ("\n\nAnswer with ONLY one JSON object (no markdown, no text around it) with exactly these keys: "
-                + ", ".join(list(AI_FIELDS) + ["tags", "sources"]) + ". Use null for unknown values, [] for empty lists.")
+                + ", ".join(list(AI_FIELDS) + ["tags", "sources", "field_sources"]) + ". Use null for unknown values, [] for empty lists.")
 
 
 def _ai_post(key, body):
@@ -4563,11 +4582,11 @@ def ai_filament(body: dict = Body(...)):
     if not q:
         raise HTTPException(400, "Skriv et produkt-link, en EAN eller et navn")
     with tx() as c:
-        key, model = _ai_key(c), _meta(c, "openrouter_model") or ""
+        key, model, model_web = _ai_key(c), _meta(c, "openrouter_model") or "", _meta(c, "openrouter_model_web") or ""
     if not key:
         raise HTTPException(400, "Ingen OpenRouter-nøgle – sæt den under Indstillinger → AI-opslag")
-    model = model or _ai_default(_ai_recommended(_ai_model_list()))
     url = q if re.match(r"https?://", q) else ""
+    ean = re.sub(r"\D", "", q) if re.fullmatch(r"[\d\s-]{8,20}", q) and 8 <= len(re.sub(r"\D", "", q)) <= 14 else ""
     page, web = "", not url
     if url:
         try:
@@ -4577,19 +4596,37 @@ def ai_filament(body: dict = Body(...)):
             web = True
     ask = (f"Product page:\n{page}" if page else
            f"Find this filament on the web (prefer the manufacturer's own page, then big shops) and fill in the record: {q}"
-           + (f"\nIt is an EAN/GTIN barcode – make sure the product found has exactly this barcode." if re.fullmatch(r"\d{8,14}", q) else ""))
+           + (AI_EAN_RULE.format(ean=ean) if ean else ""))
     hint = body.get("current") or {}
     if hint.get("brand") or hint.get("name"):
         ask += f"\nThe user thinks it is: {str(hint.get('brand') or '')[:60]} {str(hint.get('name') or '')[:100]}".rstrip()
+    models = None
+    if web:
+        if not model_web:
+            models = _ai_model_list()
+            model_web = _ai_default_web(models, _ai_recommended(models))
+        model = model_web
+    else:
+        model = model or _ai_default(_ai_recommended(models or _ai_model_list()))
     t0 = time.time()
     data, usage = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT}, {"role": "user", "content": ask}], web)
     fields = _ai_clean(data)
     if url and "product_url" not in fields:
         fields["product_url"] = url
     src = [s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] or ([url] if url else [])
+    fsrc = {}
+    for x in data.get("field_sources") or []:
+        if isinstance(x, dict) and str(x.get("url", "")).startswith("http") and x.get("field") in list(AI_FIELDS) + ["tags"]:
+            fsrc[x["field"]] = x["url"]
+    warn = []
+    if ean:
+        if fields.get("gtin") and fields["gtin"].lstrip("0") != ean.lstrip("0"):
+            warn.append(f"AI'en fandt en anden EAN ({fields['gtin']}) end den du søgte på ({ean}) – det er sandsynligvis et andet produkt")
+        elif not fields.get("gtin"):
+            warn.append(f"Ingen af siderne bekræftede EAN {ean} – tjek forslagene ekstra grundigt")
     cost = usage.get("cost")
     applog("ai", f"Opslag '{q[:80]}' med {model}: {len(fields)} felter på {time.time() - t0:.0f} s" + (f" · ${cost:.4f}" if isinstance(cost, (int, float)) else ""))
-    return {"fields": fields, "sources": src, "model": model, "web": web, "cost": cost}
+    return {"fields": fields, "sources": src, "field_sources": fsrc, "warnings": warn, "model": model, "web": web, "cost": cost}
 
 
 def _norm_q(x):

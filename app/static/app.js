@@ -603,22 +603,24 @@ function editFilament(f) {
     try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value } }); }
     catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:.4rem">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
     finally { btn.disabled = false; }
-    const F = r.fields, lbl = AI_LBL(), rows = [];
+    const F = r.fields, lbl = AI_LBL(), rows = [], FS = r.field_sources || {};
+    const dom = (u) => u ? `<div class="aisrc">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</div>` : "";
     const cur = (k) => k === "tags" ? form.tags.value : (form[k] ? form[k].value : "");
     for (const k of [...FFORM.map(([k]) => k), "tags"]) {
       if (F[k] == null) continue;
       const now = cur(k), sug = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
       const same = k === "diameter" ? parseFloat(now) === parseFloat(sug) : now.toLowerCase() === sug.toLowerCase();
       if (same) continue;
-      rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b></td></tr>`);
+      rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b>${dom(FS[k])}</td></tr>`);
     }
     if (F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="link" ${F.price != null ? "checked" : ""}></td><td class="muted">${lbl.link}</td><td class="muted">–</td><td><a href="${esc(F.product_url)}" target="_blank" rel="noopener">${esc(F.product_url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40))} ↗</a>${F.price != null ? ` · <b>${F.price.toLocaleString(LOCALE)} ${esc(F.currency || "")}</b>` : ""}</td></tr>`);
     const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
-    res.innerHTML = rows.length
+    const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(LS(w))}</div>`).join("");
+    res.innerHTML = warn + (rows.length
       ? `<table class="aitab"><tr><th></th><th>${L("Felt")}</th><th>${L("Nu")}</th><th>${L("Forslag")}</th></tr>${rows.join("")}</table>
         <div class="row" style="margin-top:.4rem"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
         <div class="muted" style="margin-top:.2rem">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
-      : `<div class="muted" style="margin-top:.4rem">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`;
+      : `<div class="muted" style="margin-top:.4rem">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`);
     if ($("#aiUse")) $("#aiUse").onclick = () => {
       let n = 0;
       $$("[data-ai]:checked", res).forEach((c) => {
@@ -1712,10 +1714,14 @@ route("settings", async () => {
       <label class="f" style="margin-top:.35rem">Model<select id="aiModel">${known ? "" : `<option selected>${esc(a.model)}</option>`}
         ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}
         ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}</select></label>
-      <div style="margin-top:.2rem">${a.recommended.length ? L`Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud). Søgning på nettet (EAN eller navn i stedet for link) koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
+      <label class="f" style="margin-top:.35rem">${L("Model til websøgning (EAN eller navn)")}<select id="aiModelWeb">${[...a.recommended, ...a.all].some((m) => m.id === a.model_web) ? "" : `<option selected>${esc(a.model_web)}</option>`}
+        ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}
+        ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}</select></label>
+      <div style="margin-top:.2rem">${a.recommended.length ? L`Opslag med et link bruger den første model. Med en EAN eller et navn søger AI'en selv på nettet og skal skelne mellem lignende produkter – her bruges den anden, stærkere model. Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud); websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
     $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (!k) return; aiDraw(await run(() => put("/api/ai", { key: k }), L("Nøgle gemt"))); };
     if ($("#aiDel")) $("#aiDel").onclick = async () => { if (await confirmDlg(L("Fjern OpenRouter-nøglen?"))) aiDraw(await run(() => put("/api/ai", { clear_key: true }), L("Fjernet"))); };
     $("#aiModel").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")));
+    $("#aiModelWeb").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model_web: e.target.value }), L("Gemt")));
   };
   api("/api/ai").then(aiDraw).catch(() => {});
   const shopRead = async (url) => {
