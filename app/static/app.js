@@ -374,7 +374,7 @@ route("system", async () => {
       ${b.status ? `<dt>Tape</dt><dd>${esc(b.status.tape_mm)} mm ${esc(b.status.media_name)}</dd>` : ""}${b.error ? L`<dt>Fejl</dt><dd>${esc(b.error)}</dd>` : ""}</dl>
       <div class="small" style="margin-top:.5rem"><a href="#/settings">Indstillinger →</a></div></div>
     <div class="card"><b>Version</b><dl class="kv" style="margin-top:.5rem"><dt>Kører</dt><dd>${esc(VERSION.short || "?")}${VERSION.msg ? ` – ${esc(VERSION.msg)}` : ""}</dd>
-      <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? "nyeste" : "–"}</dd>
+      <dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd>
       ${VERSION.catalog ? L`<dt>Katalog</dt><dd>${(VERSION.catalog.count || 0).toLocaleString(LOCALE)} filamenter · ${esc(VERSION.catalog.built || "")}</dd>` : ""}</dl></div></div>`;
 });
 function serverCard(x) {
@@ -1789,7 +1789,19 @@ async function tapeFromPrinter(sel, after) {
     chip.textContent = "🏷️ " + L`${w} mm tape`; chip.title = L("Læst fra Brother-printeren – skift tapen i printeren, så følger appen med");
     lsSet("tape", String(w)); after && after();
   }
-  else if (b.configured) note.textContent = b.error ? L("Brother svarer ikke") : b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+  else if (b.configured && b.error) {
+    // the printer is off (it switches itself off after a while) or off the network: say so plainly, and don't look ready
+    note.hidden = false; note.className = "small tapenote offline";
+    note.innerHTML = `🔌 ${L("Labelprinteren er slukket eller ikke på netværket – tænd den på knappen (den slukker selv efter et stykke tid).")} <a href="#" class="retry">${L("Tjek igen")}</a>`;
+    note.querySelector(".retry").onclick = (e) => { e.preventDefault(); note.textContent = L("Tjekker…"); tapeFromPrinter(sel, after); };
+    const box = sel.closest(".card") || document;
+    box.querySelectorAll("a[data-print]").forEach((a) => { a.classList.add("offline"); a.title = L("Printeren svarer ikke lige nu"); });
+  }
+  else if (b.configured) {
+    note.textContent = b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+    const box = sel.closest(".card") || document;
+    box.querySelectorAll("a[data-print].offline").forEach((a) => { a.classList.remove("offline"); a.title = ""; });
+  }
 }
 function printPdf(url) {
   // print through the browser's own print dialog (default printer pre-selected, any other can be chosen).
