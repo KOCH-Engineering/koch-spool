@@ -1184,9 +1184,9 @@ function parseLabel(txt, brands) {
   const all = lines.join(" ");
   const g = {};
   const bl = [...brands].sort((a, b) => b.length - a.length);
-  g.brand = bl.find((b) => b.length > 2 && new RegExp(`(^|[^a-z0-9])${reEsc(b)}([^a-z0-9]|$)`, "i").test(all)) || (lines.find((l) => /^[A-Z0-9][A-Z0-9 &.-]{2,}$/.test(l) && !/\d{4,}/.test(l)) || "").trim();
+  g.brand = bl.find((b) => b.length > 2 && new RegExp(`(^|[^a-z0-9])${reEsc(b)}([^a-z0-9]|$)`, "i").test(all)) || (lines.find((l) => /^[A-Z0-9][A-Z0-9 &.-]{2,}$/.test(l) && /[A-Z]{3,}/.test(l) && !/\d{4,}/.test(l)) || "").trim();
   const TY = ["PETG-CF", "PLA-CF", "PA-CF", "PCTG", "PETG", "PLA+", "PLA", "ABS", "ASA", "TPU", "PC", "PA12", "PA6", "PA", "PBT", "PP", "PVA", "HIPS", "NYLON"];
-  const has = (l, t) => new RegExp(`(^|[^A-Za-z])${reEsc(t)}([^A-Za-z]|$)`, "i").test(l);
+  const has = (l, t) => new RegExp(`(^|[^A-Za-z])${reEsc(t)}([^A-Za-z]|$)`).test(l.replace(/nylon/i, "NYLON"));
   const tl = lines.find((l) => TY.some((t) => has(l, t))) || "";
   const ty = TY.find((t) => has(tl, t));
   if (ty) g.type = ty.replace("+", "").replace("NYLON", "PA");
@@ -1205,24 +1205,32 @@ function parseLabel(txt, brands) {
   }
   return g;
 }
+let liveLast = "";
 function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
 // read a barcode/QR from a picture: the whole picture and enlarged bands across the middle, with two ways of turning it black and white
 const ZX_FORMATS = () => [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.DATA_MATRIX];
-function zxDecode(cv) {
+function zxDecode(cv, all) {
   const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, ZX_FORMATS()); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+  const got = [];
   for (const B of [ZXing.HybridBinarizer, ZXing.GlobalHistogramBinarizer]) {
-    try { return new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new B(new ZXing.HTMLCanvasElementLuminanceSource(cv))), hints).getText(); } catch {}
+    try { const t = new ZXing.MultiFormatReader().decode(new ZXing.BinaryBitmap(new B(new ZXing.HTMLCanvasElementLuminanceSource(cv))), hints).getText(); if (!all) return t; got.push(t); } catch {}
   }
-  return null;
+  return all ? got : null;
 }
+// a plain number (EAN/UPC/ITF) can be "found" in noise – a trouser leg, wood grain – so it only counts when two
+// different reads agree (another crop or the other black-and-white method). QR codes and codes with letters count at once.
 function zxPicture(src, w, h) {
-  const tries = [[0, 0, 1, 1, 1600], [0, .3, 1, .4, 2000], [.1, .25, .8, .5, 2000], [0, .15, 1, .35, 2000], [0, .5, 1, .35, 2000], [.2, .35, .6, .3, 1800]];
+  const tries = [[0, 0, 1, 1, 1600], [0, .3, 1, .4, 2000], [.1, .25, .8, .5, 2000], [0, .15, 1, .35, 2000], [0, .5, 1, .35, 2000], [.2, .35, .6, .3, 1800], [.05, .05, .9, .9, 1300]];
+  const seen = {};
   for (const [x, y, ww, hh, max] of tries) {
     const sw = w * ww, sh = h * hh, k = Math.min(3, max / sw);
     const cv = document.createElement("canvas"); cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
     const g = cv.getContext("2d", { willReadFrequently: true }); g.imageSmoothingEnabled = true; g.drawImage(src, x * w, y * h, sw, sh, 0, 0, cv.width, cv.height);
-    const t = zxDecode(cv); if (t) return t;
+    for (const t of zxDecode(cv, true)) {
+      if (!/^\d+$/.test(t)) return t;
+      if ((seen[t] = (seen[t] || 0) + 1) >= 2) return t;
+    }
   }
   return null;
 }
@@ -1342,7 +1350,7 @@ route("scan", async () => {
     } else if (r.ean) {
       // a barcode that is neither yours nor in the catalogue (e.g. 3DSUPREME): show what was found and make a new filament with it in one tap
       const g = r.guess || {};
-      res.innerHTML = L`<div class="card"><div class="issue warn">Stregkoden <b>${esc(r.code)}</b> er ikke i kataloget endnu.</div>
+      res.innerHTML = L`<div class="card"><div class="issue warn"><span>Stregkoden <b>${esc(r.code)}</b> er ikke i kataloget endnu.</span></div>
         ${r.online ? L`<div style="margin-top:.4rem">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
         ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
         ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>` : ""}
@@ -1359,8 +1367,11 @@ route("scan", async () => {
           const [txt, fac, fl] = await Promise.all([KochOCR.text(pic), api("/api/catalog/facets").catch(() => ({ brands: [] })), api("/api/filaments").catch(() => [])]);
           fromLabel = Object.fromEntries(Object.entries(parseLabel(txt, new Set([...fl.map((f) => f.brand), ...fac.brands.map((b) => b[0]), g.brand].filter(Boolean)))).filter(([, v]) => v));
           if (!$("#eanTxt")) return;
+          const known = new Set([...fl.map((f) => f.brand), ...fac.brands.map((b) => b[0])].map((b) => String(b).toLowerCase()));
+          const looksLikeLabel = (fromLabel.brand && known.has(fromLabel.brand.toLowerCase())) || (fromLabel.type && (fromLabel.nominal_g || fromLabel.diameter));
+          if (!looksLikeLabel) fromLabel = {};
           const parts = [fromLabel.brand, fromLabel.name || fromLabel.type, fromLabel.nominal_g ? gr(fromLabel.nominal_g) : "", fromLabel.diameter ? fromLabel.diameter + " mm" : ""].filter(Boolean);
-          $("#eanTxt").innerHTML = parts.length ? L`Læst på etiketten: <b>${esc(parts.join(" · "))}</b> – bruges i det nye filament.` : L("Kunne ikke læse teksten på etiketten.");
+          $("#eanTxt").innerHTML = parts.length ? `${L("Læst på etiketten:")} <b>${esc(parts.join(" · "))}</b> ${L("– bruges i det nye filament.")}` : L("Ingen filament-etiket i billedet – tjek at stregkoden er rigtig.");
         } catch { if ($("#eanTxt")) $("#eanTxt").textContent = ""; } })();
       }
     } else {
@@ -1375,7 +1386,7 @@ route("scan", async () => {
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
-      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) { const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(result.getText()); } });
+      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) { const t = result.getText(); if (/^\d+$/.test(t) && liveLast !== t) { liveLast = t; return; } liveLast = ""; const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(t); } });
     } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
   // extra reader next to ZXing's own: every 0.7 s the middle of the picture is enlarged and tried again – small barcodes on boxes
