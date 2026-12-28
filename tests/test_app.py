@@ -191,9 +191,9 @@ def test_search_all(srv):
     assert c.get("/api/search?q=zzzz").json()["spools"] == []
 
 
-def test_scheduled_build_is_not_pending(monkeypatch):
+def test_scheduled_build_is_not_pending(srv, monkeypatch):
     """The weekly catalogue build is made from a Deploy commit; the code commit under it must not show as 'being built'."""
-    import app.server as srv
+    srv, _ = srv
     feed = [("a581d8c" + "0" * 33, "Deploy image sha-277a4893045cb5286087e793514acea3dd03177f-c119 [skip ci]"),
             ("277a489" + "0" * 33, "Deploy image sha-2c393b90253081a486e84e220ba30d297934e1a2 [skip ci]"),
             ("2c393b9" + "0" * 33, "Spools get a batch number")]
