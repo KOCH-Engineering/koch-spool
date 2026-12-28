@@ -305,12 +305,12 @@ def test_brother_status_initialises_before_switching_to_raster_and_reads_colours
     import brother_pt as b
     sent = {}
     r = bytearray(32); r[0] = 0x80; r[10] = 12; r[11] = 1; r[24] = 0x01; r[25] = 0x08
-    b._talk, old = (lambda host, payload, **k: sent.update(p=payload) or bytes(r)), b._talk
+    b._talk_steps, old = (lambda host, steps, **k: sent.update(p=b"".join(x for x in steps if isinstance(x, bytes))) or bytes(r)), b._talk_steps
     try:
-        b._silent.clear()
+        b._silent.clear(); b._variant.clear()
         st = b.status("printer.test")
     finally:
-        b._talk = old
+        b._talk_steps = old
     p = sent["p"]
     assert p.find(b"\x1b@") < p.find(b"\x1bia\x01") < p.find(b"\x1biS")     # ESC @ after the switch puts template mode back
     assert st["tape_color"] == "hvid" and st["text_color"] == "sort" and st["tape_hex"] == "#ffffff"
