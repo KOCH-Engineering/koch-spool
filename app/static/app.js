@@ -1562,6 +1562,10 @@ async function brotherSettings() {
       : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
       : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.join(", ")) : L("Klar")}</span> Tape i printeren: <b>${b.status.tape_mm} mm</b> ${esc(b.status.media_name)}`;
   };
+  // ▲ moves the print up the tape, ▼ down – 0.2 mm a press, saved at once
+  f.querySelectorAll("[data-shift]").forEach((b) => (b.onclick = async () => {
+    const v = Math.round(((parseFloat(String(f.shift.value).replace(",", ".")) || 0) + parseFloat(b.dataset.shift)) * 10) / 10;
+    f.shift.value = v; BROTHER = await run(() => put("/api/brother", { shift: v }), L`Topmargen ${v} mm`); }));
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
@@ -1589,7 +1593,7 @@ route("settings", async () => {
 
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
-      <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"><span class="small muted">Større tal = tryk længere ned på tapen</span></label>
+      <label class="f" style="width:11rem" title="Sidder printet for højt på tapen, så tryk ▼; for lavt, ▲ (0,2 mm pr. tryk)">Topmargen (mm)<span class="row stepper" style="gap:.25rem;flex-wrap:nowrap"><button type="button" class="sm" data-shift="-0.2" title="${esc(L("Flyt tryk op på tapen"))}">▲</button><input name="shift" inputmode="decimal" style="min-width:0;text-align:center"><button type="button" class="sm" data-shift="0.2" title="${esc(L("Flyt tryk ned på tapen"))}">▼</button></span></label>
       <label class="f" style="width:9.5rem" title="Tape før og efter labelen. Printeren kan ikke gå under 1 mm">Margen i enderne (mm)<input name="margin" inputmode="decimal"></label>
       <label class="row small" style="gap:.35rem;align-self:flex-end" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
       <label class="row small" style="gap:.35rem;align-self:flex-end" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
