@@ -3779,7 +3779,19 @@ def brother_put(body: dict = Body(...)):
         if "shift" in body:
             v = clean_field("density", body["shift"])
             _set_meta(c, "brother_shift", str(max(-5.0, min(5.0, v))) if v is not None else "")
-    return brother_get()
+    out = {}
+    with tx() as c:
+        host = _brother(c)["host"]
+    if host:
+        import brother_pt
+        try:
+            _, lines = brother_pt.probe(host)
+        except Exception as e:  # noqa: BLE001
+            lines = [f"Diagnose fejlede: {e}"]
+        for ln in lines:
+            applog("brother", f"Statustest {host} – {ln}")
+        out["probe"] = lines
+    return {**brother_get(), **out}
 
 
 @app.post("/api/brother/print")

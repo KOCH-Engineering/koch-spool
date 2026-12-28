@@ -1646,6 +1646,7 @@ async function brotherSettings() {
       : b.error ? `<div class="issue warn">${esc(b.error)}</div>`
       : b.note ? L`<span class="pill ok">Forbundet</span> <span class="muted">${esc(b.note)}</span>`
       : L`<span class="pill ${b.status.errors.length ? "err" : "ok"}">${b.status.errors.length ? esc(b.status.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> Tape i printeren nu: <b>${b.status.tape_mm} mm</b> ${esc(LS(b.status.media_name || ""))}${tapeCol(b.status)}`;
+    if (b.probe && b.probe.length) $("#bStat").insertAdjacentHTML("beforeend", `<details class="small muted" style="margin-top:.3rem"><summary>${L("Diagnose: sådan svarede printeren")}</summary><ul style="margin:.2rem 0 0 1rem;padding:0">${b.probe.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`);
   };
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };

@@ -54,6 +54,121 @@ def _talk(host, payload, want=32, timeout=8):
         return buf
 
 
+def _talk_steps(host, steps, want=32, timeout=4):
+    """Send a list of byte strings, with pauses (numbers, seconds) between them, then read the reply."""
+    with socket.create_connection((host, PORT), timeout=timeout) as s:
+        for st in steps:
+            if isinstance(st, (int, float)):
+                time.sleep(st)
+            else:
+                s.sendall(st)
+        buf, t0 = b"", time.time()
+        while len(buf) < want and time.time() - t0 < timeout:
+            try:
+                chunk = s.recv(want - len(buf))
+            except socket.timeout:
+                break
+            if not chunk:
+                break
+            buf += chunk
+        return buf
+
+
+INV = b"\x00" * 200
+# ways to ask for the status – printers in P-touch Template mode differ; probe() tries them and remembers the one that works
+VARIANTS = [
+    ("nulstil → raster → status", [INV + b"\x1b@" + b"\x1bia\x01" + b"\x1biS"]),
+    ("kun status", [b"\x1biS"]),
+    ("nulstil, pause, status", [INV + b"\x1b@", 0.5, b"\x1biS"]),
+    ("nulstil → raster, pause, status", [INV + b"\x1b@" + b"\x1bia\x01", 0.5, b"\x1biS"]),
+    ("raster → status (uden nulstil)", [b"\x1bia\x01" + b"\x1biS"]),
+    ("raster → nulstil → status", [INV + b"\x1bia\x01" + b"\x1b@" + b"\x1biS"]),
+]
+_variant = {}     # host -> index into VARIANTS that answered
+
+
+def _snmp_get(host, oids, community=b"public", timeout=2.0):
+    """Minimal SNMPv1 GET (no library): returns {oid: value as text}. Used only to see what the printer tells over SNMP."""
+    def enc_len(n):
+        return bytes([n]) if n < 128 else (lambda b: bytes([0x80 | len(b)]) + b)(n.to_bytes((n.bit_length() + 7) // 8, "big"))
+    def tlv(t, v):
+        return bytes([t]) + enc_len(len(v)) + v
+    def enc_oid(o):
+        p = [int(x) for x in o.split(".")]
+        out = bytes([40 * p[0] + p[1]])
+        for n in p[2:]:
+            b = [n & 0x7F]
+            n >>= 7
+            while n:
+                b.insert(0, 0x80 | (n & 0x7F)); n >>= 7
+            out += bytes(b)
+        return out
+    vbs = b"".join(tlv(0x30, tlv(0x06, enc_oid(o)) + b"\x05\x00") for o in oids)
+    pdu = tlv(0xA0, tlv(0x02, b"\x01") + tlv(0x02, b"\x00") + tlv(0x02, b"\x00") + tlv(0x30, vbs))
+    msg = tlv(0x30, tlv(0x02, b"\x00") + tlv(0x04, community) + pdu)
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(timeout)
+    try:
+        s.sendto(msg, (host, 161)); data = s.recv(4096)
+    finally:
+        s.close()
+    def rd(b, i):
+        t = b[i]; n = b[i + 1]; i += 2
+        if n & 0x80:
+            k = n & 0x7F; n = int.from_bytes(b[i:i + k], "big"); i += k
+        return t, b[i:i + n], i + n
+    def dec_oid(v):
+        p = [v[0] // 40, v[0] % 40]; n = 0
+        for x in v[1:]:
+            n = (n << 7) | (x & 0x7F)
+            if not x & 0x80:
+                p.append(n); n = 0
+        return ".".join(map(str, p))
+    out = {}
+    _, msgv, _ = rd(data, 0)
+    i = 0
+    for _ in range(2):
+        _, _, i = rd(msgv, i)
+    _, pduv, _ = rd(msgv, i)
+    j = 0
+    for _ in range(3):
+        _, _, j = rd(pduv, j)
+    _, vbl, _ = rd(pduv, j)
+    k = 0
+    while k < len(vbl):
+        _, vb, k = rd(vbl, k)
+        _, ov, m = rd(vb, 0)
+        t, val, _ = rd(vb, m)
+        out[dec_oid(ov)] = (val.decode("latin-1", "replace") if t == 0x04 else str(int.from_bytes(val, "big")) if t in (0x02, 0x41, 0x42, 0x43) else val.hex())
+    return out
+
+
+# Printer-MIB (RFC 3805) input tray 1: media name, type, colour, width – what a printer may report over SNMP
+SNMP_OIDS = {"1.3.6.1.2.1.1.1.0": "sysDescr", "1.3.6.1.2.1.43.8.2.1.12.1.1": "prtInputMediaName", "1.3.6.1.2.1.43.8.2.1.21.1.1": "prtInputMediaType",
+             "1.3.6.1.2.1.43.8.2.1.22.1.1": "prtInputMediaColor", "1.3.6.1.2.1.43.8.2.1.4.1.1": "prtInputMediaDimXFeedDir"}
+
+
+def probe(host):
+    """Try every way of asking for the status and report exactly what came back – for the log, and to remember what works."""
+    lines, found = [], None
+    for i, (how, steps) in enumerate(VARIANTS):
+        try:
+            b = _talk_steps(host, steps, timeout=3)
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"{how}: {e.__class__.__name__}: {e}"); continue
+        if len(b) >= 32 and b[0] == 0x80:
+            st = parse_status(b)
+            lines.append(f"{how}: SVAR {len(b)} byte – {st['tape_mm']} mm {st['media_name']}, {st.get('text_color')} på {st.get('tape_color')} (bytes 24/25 = {b[24]:#04x}/{b[25]:#04x})")
+            _variant[host] = i; _silent.pop(host, None); found = st
+            break
+        lines.append(f"{how}: {len(b)} byte" + (f" ({b[:32].hex(' ')})" if b else " – intet svar"))
+    try:
+        got = _snmp_get(host, list(SNMP_OIDS))
+        lines.append("SNMP: " + "; ".join(f"{SNMP_OIDS.get(k, k)} = {v}" for k, v in got.items()))
+    except Exception as e:  # noqa: BLE001
+        lines.append(f"SNMP: intet svar ({e.__class__.__name__})")
+    return found, lines
+
+
 class NoStatus(Exception):
     """The printer took the connection but sent no status back (some network setups only print, one way)."""
 
@@ -80,7 +195,7 @@ def status(host):
         try:
             # initialise FIRST, then switch to raster mode – the other way round ESC @ puts a printer in
             # P-touch Template mode straight back into it, and it never answers the status request
-            return parse_status(_talk(host, b"\x00" * 200 + b"\x1b@" + b"\x1bia\x01" + b"\x1biS", timeout=3))
+            return parse_status(_talk_steps(host, VARIANTS[_variant.get(host, 0)][1], timeout=3))
         except NoStatus:
             _silent[host] = time.time()
     web = web_status(host)              # the printer's own web page also shows the tape ("Media Type 12mm")

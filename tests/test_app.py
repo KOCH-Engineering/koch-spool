@@ -314,3 +314,18 @@ def test_brother_status_initialises_before_switching_to_raster_and_reads_colours
     p = sent["p"]
     assert p.find(b"\x1b@") < p.find(b"\x1bia\x01") < p.find(b"\x1biS")     # ESC @ after the switch puts template mode back
     assert st["tape_color"] == "hvid" and st["text_color"] == "sort" and st["tape_hex"] == "#ffffff"
+
+
+def test_brother_probe_finds_and_remembers_the_variant_that_answers(monkeypatch):
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "app"))
+    import brother_pt as b
+    r = bytearray(32); r[0] = 0x80; r[10] = 12; r[11] = 1; r[24] = 0x01; r[25] = 0x08
+    def fake(host, steps, **k):                       # this "printer" only answers a bare status request
+        return bytes(r) if steps == [b"\x1biS"] else b""
+    monkeypatch.setattr(b, "_talk_steps", fake)
+    monkeypatch.setattr(b, "_snmp_get", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))
+    b._variant.clear(); b._silent.clear()
+    st, lines = b.probe("p.test")
+    assert st["text_color"] == "sort" and b._variant["p.test"] == 1 and "SVAR" in lines[1]
+    assert b.status("p.test")["tape_color"] == "hvid"                  # uses the remembered variant

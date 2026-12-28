@@ -1284,4 +1284,5 @@ window.I18N_EN = {
   "Flexi": "Flexi",
   "Serveren har en advarsel – klik for detaljer": "The server has a warning – click for details",
   "Serveren kører fint – klik for detaljer": "The server is running fine – click for details",
+  "Diagnose: sådan svarede printeren": "Diagnosis: how the printer answered",
 };
