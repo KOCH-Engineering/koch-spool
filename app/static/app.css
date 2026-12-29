@@ -1,3 +1,4 @@
+[hidden]{display:none!important}   /* hidden always wins over a display rule (row, flex, grid) */
 :root{--ink:#1f2933;--muted:#6b7682;--bg:#f4f5f7;--card:#fff;--line:#e3e6ea;--acc:#e8590c;--acc2:#b8470a;--ok:#2f9e44;--warn:#e67700;--err:#d6336c;--r:12px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -395,3 +396,4 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 .lsubrow:hover .t{color:var(--acc)}
 @media (max-width:760px){.lsub{padding-left:1rem}}
 .lsub[hidden]{display:none}
+.newarea{gap:.4rem;align-items:center}.newarea[hidden]{display:none}

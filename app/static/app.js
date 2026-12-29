@@ -1312,7 +1312,8 @@ async function editLoc(l) {
   const names = [...new Set(ls.filter((x) => x.id !== l.id).map((x) => x.name))].sort((a, b) => a.localeCompare(b, "da"));
   dialog(L`<h2>${l.id ? L("Ret placering") : L("Ny placering")}</h2><div class="form">
     <label class="f full">Rum<select name="room_id"><option value="">(intet rum)</option>${rs.map((r) => `<option value="${r.id}" ${l.room_id === r.id ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
-    <label class="f full">Område<select name="area_id"></select></label>
+    <label class="f full">${L("Område (valgfrit – samler flere placeringer, fx Reol 2 med hylderne)")}<select name="area_id"></select></label>
+    <div class="full row newarea" id="newArea" hidden><input id="naName" placeholder="${esc(L("Navn på det nye område, fx Kasser"))}" autocomplete="off" data-lpignore="true" data-1p-ignore style="flex:1"><button type="button" class="sm pri" id="naMake">${L("Opret område")}</button><button type="button" class="sm" id="naCancel">${L("Fortryd")}</button></div>
     <label class="f full">Navn<input name="name" required value="${esc(l.name || "")}" placeholder="fx Reol A, hylde 2" list="locNames" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <datalist id="locNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <div class="full small muted" id="locSame"></div>
@@ -1326,12 +1327,28 @@ async function editLoc(l) {
     const rid = f.room_id.value ? +f.room_id.value : null;
     const inRoom = ls.filter((x) => x.id !== l.id && (x.room_id || null) === rid).map((x) => x.name).sort((a, b) => a.localeCompare(b, "da"));
     const room = rs.find((r) => r.id === rid);
-    same.innerHTML = inRoom.length ? L`Allerede ${room ? "i " + esc(room.name) : L("uden rum")}: ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? L`Ingen placeringer i ${esc(room.name)} endnu.` : "");
+    same.innerHTML = inRoom.length ? (room ? L`Allerede i ${esc(room.name)}:` : L("Allerede uden rum:")) + ` ${inRoom.map((n) => `<a href="#" class="chip" data-nm="${esc(n)}">${esc(n)}</a>`).join(" ")}` : (room ? L`Ingen placeringer i ${esc(room.name)} endnu.` : "");
     $$("[data-nm]", same).forEach((a) => (a.onclick = (e) => { e.preventDefault(); f.name.value = a.dataset.nm; f.name.focus(); }));
   };
   const fillAreas = () => { const rid = f.room_id.value ? +f.room_id.value : null; const cur = f.area_id.value || l.area_id;
-    f.area_id.innerHTML = L`<option value="">(intet område)</option>` + as.filter((a) => a.room_id === rid).map((a) => `<option value="${a.id}" ${String(a.id) === String(cur) ? "selected" : ""}>${esc(a.name)}</option>`).join(""); };
-  f.room_id.onchange = () => { fillAreas(); showSame(); };
+    f.area_id.innerHTML = L`<option value="">(intet område)</option>` + as.filter((a) => a.room_id === rid).map((a) => `<option value="${a.id}" ${String(a.id) === String(cur) ? "selected" : ""}>${esc(a.name)}</option>`).join("")
+      + (rid ? `<option value="new">${L("+ Nyt område …")}</option>` : ""); f.area_id.dataset.prev = f.area_id.value; };
+  // "+ New area …" right in the list: a small field under it makes the area in the chosen room and selects it
+  const na = $("#newArea"), naName = $("#naName");
+  f.area_id.onchange = () => {
+    if (f.area_id.value !== "new") { f.area_id.dataset.prev = f.area_id.value; na.hidden = true; return; }
+    na.hidden = false; naName.value = ""; naName.focus();
+  };
+  const naDone = () => { na.hidden = true; if (f.area_id.value === "new") f.area_id.value = f.area_id.dataset.prev || ""; };
+  $("#naCancel").onclick = naDone;
+  const naMake = async () => {
+    const name = naName.value.trim(); if (!name) { naName.focus(); return; }
+    try { const r = await post("/api/areas", { name, room_id: +f.room_id.value }); as.push({ id: r.id, name, room_id: +f.room_id.value }); l.area_id = r.id; fillAreas(); f.area_id.value = String(r.id); f.area_id.dataset.prev = f.area_id.value; na.hidden = true; locs(true); f.name.focus(); }
+    catch (e) { toast(e.message); }
+  };
+  $("#naMake").onclick = naMake;
+  naName.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); naMake(); } if (e.key === "Escape") { e.preventDefault(); naDone(); } };
+  f.room_id.onchange = () => { na.hidden = true; fillAreas(); showSame(); };
   fillAreas(); showSame();
 }
 route("location", async ([id]) => {

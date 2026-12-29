@@ -1385,4 +1385,10 @@ window.I18N_EN = {
   "🖨️ Labelprinter: {} mm tape": "🖨️ Label printer: {} mm tape",
   "Labels på denne side printes til den tape, der sidder i Brother-printeren nu – skift tapen, så følger appen med": "Labels on this page print for the tape that is in the Brother printer now – change the tape and the app follows",
   "Vis alle ruller": "Show all spools",
+  "Område (valgfrit – samler flere placeringer, fx Reol 2 med hylderne)": "Area (optional – groups several locations, e.g. Rack 2 with its shelves)",
+  "+ Nyt område …": "+ New area …",
+  "Allerede i {}:": "Already in {}:",
+  "Allerede uden rum:": "Already without a room:",
+  "Navn på det nye område, fx Kasser": "Name of the new area, e.g. Boxes",
+  "Opret område": "Create area",
 };
