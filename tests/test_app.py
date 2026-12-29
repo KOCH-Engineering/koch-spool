@@ -287,6 +287,11 @@ def test_ai_key_is_never_returned_and_answer_is_cleaned(srv, monkeypatch):
     f = out["fields"]
     assert f["type"] == "PETG" and f["diameter"] == 1.75 and f["gtin"] == "6922572264090" and f["dry_time"] == 240 and f["tags"] == ["silk"]
     assert "color" not in f and "nozzle_min" not in f                                  # not #rrggbb / out of range → dropped
+    monkeypatch.setattr(s, "_ai_call", lambda *a: ({"brand": "Creality", "maker_url": "https://motivs.eu/p", "product_url": "https://motivs.eu/p",
+                                                     "sources": []}, {}))
+    assert "maker_url" not in cl.post("/api/ai/filament", json={"q": "6971636402138"}).json()["fields"]   # a shop is not the maker
+    monkeypatch.setattr(s, "_ai_call", lambda *a: ({"brand": "Creality", "maker_url": "https://www.creality.com/p", "sources": []}, {}))
+    assert cl.post("/api/ai/filament", json={"q": "6971636402138"}).json()["fields"]["maker_url"].startswith("https://www.creality.com")
     cl.put("/api/ai", json={"clear_key": True})
     assert not cl.get("/api/ai").json()["key_set"]
 
@@ -361,3 +366,28 @@ def test_brother_colour_correction_per_cassette(srv, monkeypatch):
     monkeypatch.setattr(b, "status", lambda host: dict(yellow))
     cl.post("/api/brother/colorfix", json={"clear": True})
     assert cl.get("/api/brother").json()["status"]["tape_color"] == "gul"
+
+
+def test_maker_site_is_the_brands_own(srv):
+    s, _ = srv
+    assert s._is_maker_site("https://www.creality.com/products/hyper-petg", "Creality")
+    assert s._is_maker_site("https://www.prusa3d.com/product/prusament-petg/", "Prusament")
+    assert s._is_maker_site("https://esun3d.com/petg", "eSUN")
+    assert s._is_maker_site("https://3dsupreme.dk/x", "3DSUPREME")
+    assert not s._is_maker_site("https://motivs.eu/creality-hyper-petg", "Creality")
+    assert not s._is_maker_site("https://www.amazon.de/dp/B0", "Creality")
+
+
+def test_shop_link_called_maker_page_is_renamed(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Creality", "name": "Hyper PETG Grey", "type": "PETG"}).json()["id"]
+    with s.tx() as db:
+        db.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)", (fid, "product", "Producentens produktside", "https://motivs.eu/x", 0))
+        db.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)", (fid, "product", "Producentens produktside", "https://www.creality.com/x", 0))
+        db.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)", (fid, "buy", "", "https://shop.dk/a", 0))
+        db.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)", (fid, "product", "Producentens produktside", "https://shop.dk/a?x", 0))
+        s._fix_maker_links(db)
+        rows = {r["url"]: (r["kind"], r["label"]) for r in db.execute("SELECT * FROM links WHERE filament_id=?", (fid,))}
+    assert rows["https://motivs.eu/x"] == ("buy", "motivs.eu")
+    assert rows["https://www.creality.com/x"] == ("product", "Producentens produktside")
+    assert "https://shop.dk/a?x" not in rows and "https://shop.dk/a" in rows      # duplicate of a shop link: removed

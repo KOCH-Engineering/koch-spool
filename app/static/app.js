@@ -572,7 +572,7 @@ const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${es
 
 function editFilament(f, opts = {}) {
   f = f || { diameter: 1.75, color: "#888888" };
-  let aiLink = null;
+  let aiLinks = [];
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
     <div class="aibox"><div class="row"><input id="aiQ" placeholder="Produkt-link, EAN eller navn" value="${esc(f.gtin || [f.brand, f.name].filter(Boolean).join(" "))}"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
     <div class="form">
@@ -582,7 +582,7 @@ function editFilament(f, opts = {}) {
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
-    const addLink = async (id) => { if (aiLink) await post(`/api/filaments/${id}/links`, aiLink).catch(() => {}); };
+    const addLink = async (id) => { for (const l of aiLinks) await post(`/api/filaments/${id}/links`, l).catch(() => {}); };
     if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); await addLink(f.id); render(); }
     else {
       const r = await run(() => post("/api/filaments", b), L("Oprettet")); await addLink(r.id); go(`#/filament/${r.id}`);
@@ -610,6 +610,7 @@ function editFilament(f, opts = {}) {
       if (same) continue;
       rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b>${dom(FS[k])}</td></tr>`);
     }
+    if (F.maker_url && F.maker_url !== F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="maker" checked></td><td class="muted">${L("Producentens side")}</td><td class="muted">–</td><td><a href="${esc(F.maker_url)}" target="_blank" rel="noopener">${esc(F.maker_url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a></td></tr>`);
     if (F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="link" ${F.price != null ? "checked" : ""}></td><td class="muted">${lbl.link}</td><td class="muted">–</td><td><a href="${esc(F.product_url)}" target="_blank" rel="noopener">${esc(F.product_url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40))} ↗</a>${F.price != null ? ` · <b>${F.price.toLocaleString(LOCALE)} ${esc(F.currency || "")}</b>` : ""}</td></tr>`);
     const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
     const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(LS(w))}</div>`).join("");
@@ -623,7 +624,8 @@ function editFilament(f, opts = {}) {
       let n = 0;
       $$("[data-ai]:checked", res).forEach((c) => {
         const k = c.dataset.ai; n++;
-        if (k === "link") { aiLink = { url: F.product_url, kind: "buy", price: F.price ?? null, currency: F.currency || "" }; return; }
+        if (k === "link") { aiLinks.push({ url: F.product_url, kind: F.product_url === F.maker_url ? "product" : "buy", price: F.price ?? null, currency: F.currency || "" }); return; }
+        if (k === "maker") { aiLinks.push({ url: F.maker_url, kind: "product", label: "Producentens produktside" }); return; }
         const v = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
         const el = form[k]; if (!el) return;
         el.value = k === "diameter" ? (parseFloat(v) >= 2.3 ? "2.85" : "1.75") : v;
@@ -667,13 +669,13 @@ route("filament", async ([id]) => {
   <div class="row sp h2row"><h2>Ruller</h2><button class="pri sm" id="addS">+ Tilføj rulle(r)</button></div>
   <div class="list">${f.spools.map(spoolItem).join("") || L`<div class="small muted">Ingen ruller endnu.</div>`}</div>
 
-  <div class="grid wide nostretch" style="margin-top:1rem">
-  <div class="card"><h3 style="margin-top:0">Links</h3>${Object.entries(links).filter(([, v]) => v.length).map(([k, v]) => `<h3>${LINK[k]}</h3>${v.map((l) => L`<div class="row sp" style="margin:.2rem 0"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label || l.url)} ↗</a><span class="row">${l.price != null ? `<b>${l.price.toLocaleString(LOCALE)} ${esc(l.currency || "")}</b>` : ""}<button class="sm" data-el="${l.id}">Ret</button><button class="sm del" data-dl="${l.id}">✕</button></span></div>`).join("")}`).join("") || L`<span class="muted">Ingen links endnu.</span>`}
-    <div class="row" style="margin-top:.6rem"><button class="sm" id="addL">+ Tilføj link</button>
+  <div class="lpgrid">
+  <div class="card"><h3 class="chead">Links</h3>${f.links.length ? `<div class="lrows">${[...f.links].sort((x, y) => (x.kind !== "product") - (y.kind !== "product")).map((l) => { const h = (l.url || "").replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"); return `<div class="lrow2"><span class="ltag k-${esc(l.kind)}">${esc(LINK[l.kind] || l.kind)}</span><a class="lname" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.url)}">${esc(l.label && l.label !== h ? LS(l.label) : h)}${l.label && l.label !== h ? ` <span class="muted small">${esc(h)}</span>` : ""} ↗</a><span class="lprice">${l.price != null ? `${l.price.toLocaleString(LOCALE)} ${esc(l.currency || "")}` : ""}</span><span class="lbtns">${L`<button class="sm" data-el="${l.id}">Ret</button>`}<button class="sm del" data-dl="${l.id}" title="${esc(L("Slet"))}">✕</button></span></div>`; }).join("")}</div>` : L`<div class="muted small">Ingen links endnu.</div>`}
+    <div class="row cbtns"><button class="sm" id="addL">+ Tilføj link</button>
     <a class="btn sm" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=shop&q=${encodeURIComponent(L`${f.brand} ${f.name} ${f.type} filament`)}">Find priser ↗</a></div></div>
 
-  <div class="card"><h3 style="margin-top:0">Billeder</h3><div class="gallery">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a><figcaption>${n ? L`<button class="sm" data-im="${i.id}">Hovedbillede</button>` : L`<span class="pill acc">Hoved</span>`}<button class="sm del" data-di="${i.id}">✕</button></figcaption></figure>`).join("") || L`<span class="muted">Ingen billeder endnu.</span>`}</div>
-    <div class="row" style="margin-top:.6rem"><label class="btn sm">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button class="sm" id="addU">🔗 Billede fra adresse</button><button class="sm" id="getImg">🌐 Hent fra producenten</button></div></div>
+  <div class="card"><h3 class="chead">Billeder</h3>${f.images.length ? `<div class="thumbs">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a>${n ? L`<button class="sm tmain" data-im="${i.id}">Gør til hoved</button>` : L`<span class="pill acc tmain">★ Hovedbillede</span>`}<button class="sm del tdel" data-di="${i.id}" title="${esc(L("Slet"))}">✕</button></figure>`).join("")}</div>` : L`<div class="muted small">Ingen billeder endnu.</div>`}
+    <div class="row cbtns"><label class="btn sm">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button class="sm" id="addU">🔗 Billede fra adresse</button><button class="sm" id="getImg" title="${esc(L("Henter billedet fra producentens egen side – ellers fra en forhandler, du har link til"))}">🌐 Hent fra producenten</button></div></div>
   </div>
 
   <h2>Printere</h2>
@@ -699,7 +701,7 @@ route("filament", async ([id]) => {
     toast(L("Billede gemt")); render();
   };
   const fetchImg = async (quiet) => {
-    try { await post(`/api/filaments/${f.id}/images/online`, {}); if (!quiet) toast(L("Billede hentet")); render(); }
+    try { const r = await post(`/api/filaments/${f.id}/images/online`, {}); if (!quiet) toast(r.maker ? L`Billede hentet fra producenten (${r.host})` : L`Producentens side blev ikke fundet – billedet er fra ${r.host}`); render(); }
     catch (e) { if (!quiet) toast(e.message, true); }
   };
   $("#getImg").onclick = () => fetchImg(false);

@@ -175,6 +175,36 @@ def tx():
             c.close()
 
 
+def _host(u):
+    m = re.match(r"^https?://(?:www\.)?([^/:?#]+)", u or "")
+    return m.group(1).lower() if m else ""
+
+
+def _is_maker_site(url, brand):
+    """True if the address belongs to the brand itself (creality.com for Creality, prusa3d.com for Prusament):
+    the host shares a piece of at least 5 letters (or the whole short brand) with the brand name."""
+    h = re.sub(r"[^a-z0-9]", "", _host(url).rsplit(".", 1)[0]) if _host(url) else ""
+    b = re.sub(r"[^a-z0-9]", "", (brand or "").lower())
+    if not h or not b:
+        return False
+    n = min(5, len(b))
+    return any(b[i:i + n] in h for i in range(len(b) - n + 1))
+
+
+def _fix_maker_links(c):
+    """Links called "Producentens produktside" that point at a shop get the shop's name instead."""
+    for r in c.execute("SELECT l.id, l.url, l.filament_id, f.brand FROM links l JOIN filaments f ON f.id=l.filament_id"
+                       " WHERE l.label='Producentens produktside'").fetchall():
+        if _is_maker_site(r["url"], r["brand"]):
+            continue
+        same = [o for o in c.execute("SELECT id, url FROM links WHERE filament_id=? AND id<>?", (r["filament_id"], r["id"]))
+                if _host(o["url"]) == _host(r["url"])]
+        if same:      # the shop is already linked (with its price) – the wrongly named copy goes
+            c.execute("DELETE FROM links WHERE id=?", (r["id"],))
+        else:
+            c.execute("UPDATE links SET kind='buy', label=? WHERE id=?", (_host(r["url"]), r["id"]))
+
+
 def init_db():
     with tx() as c:
         c.executescript(SCHEMA)
@@ -209,6 +239,9 @@ def init_db():
         if not c.execute("SELECT v FROM meta WHERE k='indxfix'").fetchone():
             c.execute("UPDATE printers SET tools=8 WHERE tools=1 AND (name LIKE '%INDX%' OR model LIKE '%INDX%')")
             c.execute("INSERT INTO meta VALUES('indxfix','1')")
+        if not c.execute("SELECT v FROM meta WHERE k='makerlinks1'").fetchone():
+            _fix_maker_links(c)
+            c.execute("INSERT INTO meta VALUES('makerlinks1','1')")
         if not c.execute("SELECT v FROM meta WHERE k='chamber55'").fetchone():
             c.execute("UPDATE printers SET max_chamber=55 WHERE max_chamber IS NULL AND (model LIKE '%CORE One%' OR name LIKE '%CORE One%')")
             c.execute("INSERT INTO meta VALUES('chamber55','1')")
@@ -1192,8 +1225,9 @@ def filament_create(body: dict = Body(...)):
                 c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
                           (fid, "buy", m["source"], pk["url"], pk.get("price"), pk.get("currency") or "DKK", now()))
             elif pk.get("url"):
+                mk = _is_maker_site(pk["url"], data.get("brand"))
                 c.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)",
-                          (fid, "product", "Producentens produktside", pk["url"], now()))
+                          (fid, "product" if mk else "buy", "Producentens produktside" if mk else _host(pk["url"]), pk["url"], now()))
             return {"id": fid}
         if not (body.get("name") or body.get("brand")):
             raise HTTPException(400, "Navn eller brand mangler")
@@ -1309,7 +1343,8 @@ def _page_image(html, base):
 
 def _online_image(c, f):
     """Find a picture of a filament online: its product/shop links, then Prusa's own shop for Prusament."""
-    urls = [r["url"] for r in c.execute("SELECT url FROM links WHERE filament_id=? ORDER BY kind<>'product', id", (f["id"],))]
+    urls = sorted((r["url"] for r in c.execute("SELECT url FROM links WHERE filament_id=? ORDER BY kind<>'product', id", (f["id"],))),
+                  key=lambda u: not _is_maker_site(u, f["brand"]))     # the brand's own site first, then shops
     if (f["brand"] or "").lower().startswith("prusament"):
         slug = re.sub(r"[^a-z0-9]+", "-", f"prusament {f['name']}".lower()).strip("-")
         w = int(f["nominal_g"] or 1000)
@@ -1336,9 +1371,12 @@ def _add_online_image(fid, url, page=None):
     name = _store_image(data)
     with tx() as c:
         c.execute("INSERT INTO images(filament_id,url,file,sort,created) VALUES(?,?,?,?,?)", (fid, url, name, _next_sort(c, fid), now()))
-        if page and not one(c, "SELECT id FROM links WHERE filament_id=? AND url=?", fid, page):
+        known = [_host(r["url"]) for r in c.execute("SELECT url FROM links WHERE filament_id=?", (fid,))]
+        if page and _host(page) not in known:     # the picture came from a page we had no link to yet
+            f = one(c, "SELECT brand FROM filaments WHERE id=?", fid) or {"brand": ""}
+            maker = _is_maker_site(page, f["brand"])
             c.execute("INSERT INTO links(filament_id,kind,label,url,created) VALUES(?,?,?,?,?)",
-                      (fid, "product", "Producentens produktside", page, now()))
+                      (fid, "product" if maker else "buy", "Producentens produktside" if maker else _host(page), page, now()))
 
 
 @app.post("/api/filaments/{fid}/images/online")
@@ -1354,7 +1392,9 @@ def image_online(fid: int):
         _add_online_image(fid, img, page)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(400, f"Kunne ikke hente billedet: {e}")
-    return {"ok": True, "url": img, "page": page}
+    with tx() as c:
+        f = one(c, "SELECT brand FROM filaments WHERE id=?", fid)
+    return {"ok": True, "url": img, "page": page, "host": _host(page), "maker": _is_maker_site(page, f["brand"] if f else "")}
 
 
 @app.post("/api/images/{iid}/main")
@@ -4519,7 +4559,7 @@ def ai_settings_set(body: dict = Body(...)):
 AI_FIELDS = {"brand": "string", "name": "string", "type": "string", "color": "string", "diameter": "number", "density": "number",
              "nozzle_min": "integer", "nozzle_max": "integer", "bed_min": "integer", "bed_max": "integer", "chamber": "integer",
              "dry_temp": "integer", "dry_time": "integer", "nominal_g": "number", "empty_g": "number", "gtin": "string",
-             "price": "number", "currency": "string", "product_url": "string"}
+             "price": "number", "currency": "string", "product_url": "string", "maker_url": "string"}
 AI_SCHEMA = {"type": "object", "additionalProperties": False,
              "properties": {**{k: {"type": [t, "null"]} for k, t in AI_FIELDS.items()},
                             "tags": {"type": "array", "items": {"type": "string"}},
@@ -4534,6 +4574,7 @@ type = base material in capitals (PLA, PETG, ABS, ASA, TPU, PA, PA-CF, PC …). 
 diameter in mm (1.75 or 2.85). nominal_g = net filament weight in grams; empty_g = weight of the empty spool in grams.
 Temperatures in °C as integers (nozzle_min/max, bed_min/max, chamber). dry_temp in °C, dry_time in MINUTES. density in g/cm³.
 gtin = the EAN/UPC barcode digits for this exact colour and weight. price + currency (ISO code) as sold on the page.
+product_url = the page you took the price from (often a shop). maker_url = the product page on the brand's OWN website (e.g. creality.com for Creality) – null if you did not find that exact page; never a shop or marketplace.
 tags: short lower-case properties that are stated (e.g. "matte", "silk", "carbon fiber", "abrasive", "high speed").
 sources: the URLs you used. field_sources: for every field you filled in, {"field": <key>, "url": <the page it came from>}.
 Never combine facts from pages about different products (e.g. "PETG" and "PETG-Basic", or another colour or weight) – if pages disagree, keep the one that matches the product exactly."""
@@ -4649,7 +4690,7 @@ def _ai_clean(d):
                 v = v if 8 <= len(v) <= 14 else None
             elif k == "type":
                 v = v.upper()[:20]
-            elif k == "product_url":
+            elif k in ("product_url", "maker_url"):
                 v = v if v.startswith(("http://", "https://")) else None
         else:
             v = num(v)
@@ -4712,6 +4753,11 @@ def ai_filament(body: dict = Body(...)):
                       (time.time(), model, int(web), "link" if url else "ean" if ean else "name", round(time.time() - t0, 1), str(e.detail)[:200]))
         raise
     fields = _ai_clean(data)
+    brand = fields.get("brand") or hint.get("brand") or ""
+    if fields.get("maker_url") and not _is_maker_site(fields["maker_url"], brand):
+        fields.pop("maker_url")                                   # a shop given as the maker's page – drop it
+    if url and _is_maker_site(url, brand) and "maker_url" not in fields:
+        fields["maker_url"] = url
     if url and "product_url" not in fields:
         fields["product_url"] = url
     src = [s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] or ([url] if url else [])

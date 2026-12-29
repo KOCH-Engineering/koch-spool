@@ -1319,4 +1319,12 @@ window.I18N_EN = {
   "PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk": "PrusaLink doesn't answer – the printer is probably switched off or off the network",
   "🔎 Find med AI": "🔎 Find with AI",
   "Åbner Nyt filament og lader AI'en finde produktet på nettet ud fra stregkoden – du vælger selv, hvad der bruges (koster typisk et par cent)": "Opens New filament and lets the AI find the product on the web from the barcode – you choose what to use (usually a few cents)",
+  "Gør til hovedbillede": "Make main picture",
+  "Henter billedet fra producentens egen side – ellers fra en forhandler, du har link til": "Takes the picture from the maker's own site – otherwise from a shop you have a link to",
+  "Billede hentet fra producenten ({})": "Picture taken from the maker ({})",
+  "Producentens side blev ikke fundet – billedet er fra {}": "The maker's page was not found – the picture is from {}",
+  "Producentens produktside": "Maker's product page",
+  "Producentens side": "Maker's page",
+  "Gør til hoved": "Make main",
+  "★ Hovedbillede": "★ Main picture",
 };
