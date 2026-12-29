@@ -584,7 +584,11 @@ function editFilament(f, opts = {}) {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
     const addLink = async (id) => { if (aiLink) await post(`/api/filaments/${id}/links`, aiLink).catch(() => {}); };
     if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); await addLink(f.id); render(); }
-    else { const r = await run(() => post("/api/filaments", b), L("Oprettet")); await addLink(r.id); go(`#/filament/${r.id}`); }
+    else {
+      const r = await run(() => post("/api/filaments", b), L("Oprettet")); await addLink(r.id); go(`#/filament/${r.id}`);
+      // made from a scanned box: the spool is in your hand – ask for it right away (else it is in no stock and no "Latest")
+      if (opts.scan) { await new Promise((ok) => setTimeout(ok, 350)); addSpools(await api(`/api/filaments/${r.id}`)); }
+    }
   });
   const form = $("#dlgForm");
   $("#aiQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#aiGo").click(); } };
@@ -1489,8 +1493,8 @@ route("scan", async () => {
         <div id="eanTxt" class="small muted" style="margin-top:.4rem"></div>
         <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
       let fromLabel = {};
-      $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code });
-      $("#eanAi").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { ai: r.code });
+      $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { scan: true });
+      $("#eanAi").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { ai: r.code, scan: true });
       // read the label's text from the same picture: brand, material, colour and weight fill in the new filament
       if (lastPic) {
         const pic = lastPic; $("#eanTxt").textContent = L("🔤 Læser teksten på etiketten…");
