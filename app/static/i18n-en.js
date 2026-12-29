@@ -1406,9 +1406,11 @@ window.I18N_EN = {
   "Kredit tilbage:": "Credit left:",
   "af {} på kontoen": "of {} on the account",
   "Denne nøgle har brugt {} i alt · {} i dag": "This key has spent {} in all · {} today",
-  " · grænse på nøglen: {} tilbage": " · limit on the key: {} left",
+  "grænse på nøglen: {} tilbage": "limit on the key: {} left",
   "Management key gemt": "Management key saved",
   "Vis kredit tilbage på hele kontoen": "Show the credit left on the whole account",
   "En almindelig nøgle kan kun se sit eget forbrug. Til saldoen på hele kontoen – som Part-DB og andre også bruger af – skal OpenRouter have en management key: openrouter.ai → Settings → Management keys → Create. Den bruges kun til at læse saldoen og vises aldrig igen.": "A normal key can only see what it spent itself. For the balance of the whole account – which Part-DB and others spend from too – OpenRouter needs a management key: openrouter.ai → Settings → Management keys → Create. It is only used to read the balance and is never shown again.",
   "Nøglen er ikke en management key": "The key is not a management key",
+  "Management key gemt – tryk for at skifte": "Management key saved – tap to change it",
+  "🔑 Indtast management key for at se kreditten på hele kontoen": "🔑 Enter a management key to see the credit on the whole account",
 };

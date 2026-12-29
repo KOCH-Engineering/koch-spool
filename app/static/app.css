@@ -408,3 +408,4 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 @media (max-width:760px){.lochelp{flex-direction:column;align-items:flex-start}.lochelp .lhsvg{width:100%;max-width:300px}}
 .aicredit{margin-top:.3rem;line-height:1.5}.aicredit .crleft b{font-size:1.05em}.aicredit .crleft.low b{color:var(--err)}.aicredit .warn{color:var(--warn)}
 .aicredit .crm{margin-top:.2rem}.aicredit .crm summary{cursor:pointer;color:var(--muted)}
+.aicredit .crm summary{color:var(--acc);font-weight:600;list-style-position:inside}

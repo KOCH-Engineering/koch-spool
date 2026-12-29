@@ -2041,9 +2041,9 @@ route("settings", async () => {
         const top = `<a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a>`;
         el.innerHTML = (acc ? `<span class="crleft${acc.left < 1 ? " low" : ""}">${L("Kredit tilbage:")} <b>${cash(acc.left)}</b></span> <span class="muted">${L`af ${cash(acc.credits)} på kontoen`}</span> · `
             : c.account_error ? `<span class="warn">${esc(LS(c.account_error))}</span> · ` : "")
-          + (c.key ? `<span class="muted">${L`Denne nøgle har brugt ${cash(k.usage || 0)} i alt · ${cash(k.usage_daily || 0)} i dag`}${k.limit_remaining != null ? L` · grænse på nøglen: ${cash(k.limit_remaining)} tilbage` : ""}</span> · ` : c.key_error ? `<span class="warn">${esc(c.key_error)}</span> · ` : "")
+          + (c.key ? `<span class="muted">${L`Denne nøgle har brugt ${cash(k.usage || 0)} i alt · ${cash(k.usage_daily || 0)} i dag`}${k.limit_remaining != null ? " · " + L`grænse på nøglen: ${cash(k.limit_remaining)} tilbage` : ""}</span> · ` : c.key_error ? `<span class="warn">${esc(c.key_error)}</span> · ` : "")
           + top
-          + `<details class="crm"><summary>${c.mgmt_set ? L("Management key gemt") : L("Vis kredit tilbage på hele kontoen")}</summary>
+          + `<details class="crm"><summary>${c.mgmt_set ? L("Management key gemt – tryk for at skifte") : L("🔑 Indtast management key for at se kreditten på hele kontoen")}</summary>
              <div class="small muted" style="margin:.2rem 0">${L("En almindelig nøgle kan kun se sit eget forbrug. Til saldoen på hele kontoen – som Part-DB og andre også bruger af – skal OpenRouter have en management key: openrouter.ai → Settings → Management keys → Create. Den bruges kun til at læse saldoen og vises aldrig igen.")}</div>
              <div class="row"><input type="password" id="aiMgmt" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:12rem" placeholder="${c.mgmt_set ? esc(L("gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiMgmtSave">${L("Gem")}</button>${c.mgmt_set ? `<button class="sm del" id="aiMgmtClr">${L("Fjern")}</button>` : ""}</div></details>`;
         const save = async (b) => { try { await put("/api/ai", b); crDraw(await api("/api/ai/credit?fresh=1")); } catch (e) { toast(e.message); } };
