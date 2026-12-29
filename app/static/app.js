@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
-const sw = (c, cls = "") => `<span class="sw ${cls}${c ? "" : " nocol"}"${c ? ` style="background:${esc(c)}"` : ""} data-hex="${esc(c || "")}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"></span>`;
+const sw = (c, cls = "") => `<span class="sw ${cls}${!c ? " nocol" : String(c).toLowerCase() === "#e8eef0" ? " see" : ""}"${c && String(c).toLowerCase() !== "#e8eef0" ? ` style="background:${esc(c)}"` : ""} data-hex="${esc(c || "")}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"></span>`;
 const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
 const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
@@ -566,6 +566,29 @@ const FFORM = [["brand", "Brand"], ["name", L("Navn")], ["type", L("Materiale (P
   ["dry_temp", L("Tørring °C")], ["dry_time", L("Tørretid (min)")], ["shore_d", L("Hårdhed Shore D")], ["shore_a", L("Hårdhed Shore A")],
   ["nominal_g", L("Netto pr. rulle (g)")], ["empty_g", L("Tom spole (g)")], ["gtin", "EAN / GTIN"], ["low_g", L("Advar under (g)")]];
 
+// filament colour: a list of named colours (see-through first) – "Other colour …" opens the browser's picker
+const SEE_HEX = "#e8eef0";          // the server uses the same value for "transparent / clear"
+const COLOUR_LIST = () => [[SEE_HEX, L("Gennemsigtig")], ["#efe8d8", L("Natur")], ["#f4f4f4", L("Hvid")], ["#1a1a1a", L("Sort")],
+  ["#c8c8c8", L("Lysegrå")], ["#8a8a8a", L("Grå")], ["#4a4a4a", L("Mørkegrå")], ["#b8bcc2", L("Sølv")], ["#d32f2f", L("Rød")], ["#ef6c00", L("Orange")],
+  ["#fbc02d", L("Gul")], ["#c9a227", L("Guld")], ["#9ccc3d", L("Lime")], ["#2e7d32", L("Grøn")], ["#16a39a", L("Turkis")], ["#64b5f6", L("Lyseblå")],
+  ["#1565c0", L("Blå")], ["#1a237e", L("Mørkeblå")], ["#7b1fa2", L("Lilla")], ["#e91e78", L("Pink")], ["#6d4c41", L("Brun")], ["#d8c8a8", L("Beige")]];
+function colourField(v, label) {
+  v = /^#[0-9a-f]{6}$/i.test(v || "") ? v.toLowerCase() : "";
+  const list = COLOUR_LIST(), known = list.some(([h]) => h === v);
+  return `<label class="f">${label}<span class="colfield"><span class="sw" id="colSw"></span><select id="colSel">
+    <option value="">${L("– ingen farve –")}</option>${list.map(([h, n]) => `<option value="${h}" ${h === v ? "selected" : ""}>${esc(n)}</option>`).join("")}
+    ${v && !known ? `<option value="${v}" selected>${L`Egen farve (${v.toUpperCase()})`}</option>` : ""}<option value="custom">${L("Anden farve …")}</option></select>
+    <input type="color" id="colPick" value="${esc(v || "#888888")}" tabindex="-1" aria-hidden="true"><input type="hidden" name="color" value="${esc(v)}"></span></label>`;
+}
+function wireColourField(form) {
+  const sel = $("#colSel", form), pick = $("#colPick", form), dot = $("#colSw", form); if (!sel) return;
+  const show = (v) => { form.color.value = v; dot.className = "sw" + (!v ? " nocol" : v === SEE_HEX ? " see" : ""); dot.style.background = v && v !== SEE_HEX ? v : ""; dot.dataset.hex = v; };
+  const set = (v) => { v = (v || "").toLowerCase(); if (v && ![...sel.options].some((o) => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${L`Egen farve (${v.toUpperCase()})`}</option>`); sel.value = v; show(v); };
+  sel.onchange = () => { if (sel.value === "custom") { pick.click(); sel.value = form.color.value; } else show(sel.value); };
+  pick.oninput = pick.onchange = () => set(pick.value);
+  form.color.setColour = set;          // used when the AI look-up fills in a colour
+  show(form.color.value);
+}
 // filament diameter is a choice, never free text: 1.75 (default) or 2.85 mm
 const diaSelect = (v, name = "diameter") => { const d = parseFloat(v) >= 2.3 ? "2.85" : "1.75";
   return `<label class="f">Diameter (mm)<select name="${name}"><option value="1.75" ${d === "1.75" ? "selected" : ""}>${(1.75).toLocaleString(LOCALE)} mm</option><option value="2.85" ${d === "2.85" ? "selected" : ""}>${(2.85).toLocaleString(LOCALE)} mm</option></select></label>`; };
@@ -581,7 +604,7 @@ function editFilament(f, opts = {}) {
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
     <div class="aibox"><div class="row"><input id="aiQ" placeholder="Produkt-link, EAN eller navn" value="${esc(f.gtin || [f.brand, f.name].filter(Boolean).join(" "))}"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
     <div class="form">
-    ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}" ${t === "color" ? "" : ""}></label>`).join("")}
+    ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : k === "color" ? colourField(f.color, l) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}"></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
     <label class="f full">Noter<textarea name="notes">${esc(f.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
@@ -596,6 +619,7 @@ function editFilament(f, opts = {}) {
     }
   });
   const form = $("#dlgForm");
+  wireColourField(form);
   $("#aiQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#aiGo").click(); } };
   $("#aiGo").onclick = async () => {
     const q = $("#aiQ").value.trim(); if (!q) return;
@@ -633,6 +657,7 @@ function editFilament(f, opts = {}) {
         if (k === "maker") { aiLinks.push({ url: F.maker_url, kind: "product", label: "Producentens produktside" }); return; }
         const v = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
         const el = form[k]; if (!el) return;
+        if (k === "color" && el.setColour) { el.setColour(v); $("#colSel", form)?.classList.add("aifilled"); return; }
         el.value = k === "diameter" ? (parseFloat(v) >= 2.3 ? "2.85" : "1.75") : v;
         el.classList.add("aifilled");
       });
@@ -824,7 +849,7 @@ function colourInfo(el) {
   const full = (a ? a.textContent : (row && (row.querySelector(".t, .fbname, h1") || {}).textContent) || "").trim();
   const brand = full.split(/\s+/)[0] || "";
   const maker = makerColour(full, brand), guess = el.dataset.hex ? colourName(el.dataset.hex) : "";
-  return { maker, guess, see: SEE_THROUGH.test(maker || full), full };
+  return { maker, guess, see: SEE_THROUGH.test(maker || full) || (el.dataset.hex || "").toLowerCase() === "#e8eef0", full };
 }
 const colDot = (hex, see, cls) => hex ? `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex)}"></i></span>` : `<span class="${cls} nocol"></span>`;
 const colTitle = (c, hex) => c.maker || c.guess || (hex ? L("Ukendt farve") : L("Ingen farve angivet"));
