@@ -803,19 +803,40 @@ function colourName(hex) {
   const tone = plain ? "" : c.l > 0.72 ? L("lys") : c.l < 0.3 ? L("mørk") : "";
   return tone ? `${tone} ${n.toLowerCase()}`.replace(/^./, (x) => x.toUpperCase()) : n;
 }
+// the maker's colour name, read from the filament's name: "PVB Natural Transparent 500g" → "Natural Transparent"
+const SEE_THROUGH = /\b(transparent|translucent|clear|klar|gennemsigtig|natural|natur)\b/i;
+const COLOURISH = new RegExp([...Object.values(COLOUR_WORDS).map((r) => r.source.replace(/^\\b/, "")), "transparent|translucent|clear|klar|gennemsigtig|galaxy|neon|pastel|metallic|pearl"].join("|"), "i");
+const NOT_COLOUR = /^(pla|petg|pctg|abs|asa|pc|pa\d*|pa-?cf|tpu|tpe|pvb|pp|pva|hips|cpe|blend|basic|pro|plus|hyper|high|speed|matte|matt|silk|cf\d*|gf\d*|carbon|fiber|fibre|esd|hs|hf|prusament|filament|\d.*)$/i;
+function makerColour(name, brand) {
+  const w = String(name || "").replace(new RegExp("^" + String(brand || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*", "i"), "").split(/\s+/).filter(Boolean);
+  const i = w.findIndex((x) => COLOURISH.test(x) && !/^\d/.test(x)); if (i < 0) return "";
+  let j = i; while (j > 0 && !NOT_COLOUR.test(w[j - 1]) && !/\d/.test(w[j - 1]) && j > i - 2) j--;     // "Mango Yellow", "Galaxy Black"
+  return w.slice(j).filter((x) => !/^\d+(\.\d+)?\s*(k?g|kg|mm)$/i.test(x) && !/^\d/.test(x)).join(" ");
+}
+function colourInfo(el) {
+  const row = el.closest("tr, .item, .lrow, .latest, .fband, .card, .ksib");
+  const a = row && row.querySelector("a[href^='#/filament/']");
+  const full = (a ? a.textContent : (row && (row.querySelector(".t, .fbname, h1") || {}).textContent) || "").trim();
+  const brand = full.split(/\s+/)[0] || "";
+  const maker = makerColour(full, brand), guess = colourName(el.dataset.hex);
+  return { maker, guess, see: SEE_THROUGH.test(maker || full), full };
+}
+const colDot = (hex, see, cls) => `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex)}"></i></span>`;
 function showColour(el) {
-  const hex = el.dataset.hex, row = el.closest("tr, .item, .lrow, .fband, .card");
-  const name = row ? (row.querySelector("a[href^='#/filament/'], a[href^='#/spool/'] + a, .t, .fbname a") || {}).textContent || "" : "";
-  dialog(`<div class="colpop"><span class="bigsw" style="background:${esc(hex)}"></span><div><div class="colname">${esc(colourName(hex) || L("Ukendt farve"))}</div>
-    <div class="muted small">${esc(hex.toUpperCase())}${name ? " · " + esc(name.trim()) : ""}</div></div></div>`, null);
+  const c = colourInfo(el), hex = el.dataset.hex;
+  dialog(`<div class="colpop">${colDot(hex, c.see, "bigsw")}<div><div class="colname">${esc(c.maker || c.guess || L("Ukendt farve"))}</div>
+    ${c.see ? `<div>${L("Gennemsigtig")}</div>` : ""}
+    ${c.maker && c.guess ? `<div class="muted small">${L`ligner ${esc(c.guess.toLowerCase())} på skærmen`}</div>` : !c.maker ? `<div class="muted small">${L("gættet ud fra farven på skærmen")}</div>` : ""}
+    ${c.full ? `<div class="muted small" style="margin-top:.3rem">${esc(c.full)}</div>` : ""}</div></div>`, null);
 }
 document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("a, button, label, .chip, #dlg")) { e.preventDefault(); showColour(el); } });
 // hover: a small card with the colour bigger and its name (mouse only – touch uses the click)
 let colTip = null;
 document.addEventListener("pointerover", (e) => {
   const el = e.pointerType === "mouse" && e.target.closest?.(".sw[data-hex]"); if (!el || el.closest("#dlg")) return;
+  const c = colourInfo(el);
   colTip?.remove(); colTip = document.createElement("div"); colTip.className = "coltip";
-  colTip.innerHTML = `<span class="midsw" style="background:${esc(el.dataset.hex)}"></span><span><b>${esc(colourName(el.dataset.hex) || L("Ukendt farve"))}</b><br><span class="muted">${esc(el.dataset.hex.toUpperCase())}</span></span>`;
+  colTip.innerHTML = `${colDot(el.dataset.hex, c.see, "midsw")}<span><b>${esc(c.maker || c.guess || L("Ukendt farve"))}</b>${c.see ? `<br><span>${L("Gennemsigtig")}</span>` : ""}${!c.maker && c.guess ? `<br><span class="muted">${L("gættet ud fra skærmfarven")}</span>` : ""}</span>`;
   document.body.appendChild(colTip);
   const r = el.getBoundingClientRect(), t = colTip.getBoundingClientRect();
   colTip.style.left = Math.max(6, Math.min(innerWidth - t.width - 6, r.left + r.width / 2 - t.width / 2)) + "px";

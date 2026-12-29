@@ -1341,4 +1341,8 @@ window.I18N_EN = {
   "lys": "light",
   "mørk": "dark",
   "Ukendt farve": "Unknown colour",
+  "Gennemsigtig": "See-through",
+  "ligner {} på skærmen": "looks {} on screen",
+  "gættet ud fra farven på skærmen": "guessed from the colour on screen",
+  "gættet ud fra skærmfarven": "guessed from the screen colour",
 };
