@@ -347,6 +347,28 @@ def _commits_api():
     return [(c["sha"], c["commit"]["message"].split("\n")[0]) for c in json.loads(urllib.request.urlopen(req, timeout=6).read())]
 
 
+# what a push changes decides if a new image comes: these paths are ignored by the build workflow (keep in step
+# with paths-ignore in .github/workflows/docker.yml), so a commit touching only them is no new software
+DOCS_ONLY = (re.compile(r"^docs/"), re.compile(r"\.md$"), re.compile(r"^docker-compose\.yml$"))
+_docs_only = {}   # sha -> True/False, asked once per commit
+
+
+def _is_docs_only(sha):
+    """True if the commit changes only brochure/README-type files (no build follows). Unknown → False (assume code)."""
+    if sha in _docs_only:
+        return _docs_only[sha]
+    try:
+        req = urllib.request.Request(f"https://api.github.com/repos/{APP_REPO}/commits/{sha}",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": APP_NAME,
+                                              **({"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"} if os.environ.get("GITHUB_TOKEN") else {})})
+        files = [f["filename"] for f in json.loads(urllib.request.urlopen(req, timeout=6).read()).get("files", [])]
+    except Exception as e:  # noqa: BLE001
+        applog("update", f"Kunne ikke se filerne i {sha[:7]}: {e}", "warn")
+        return False
+    _docs_only[sha] = bool(files) and all(any(r.search(f) for r in DOCS_ONLY) for f in files)
+    return _docs_only[sha]
+
+
 def latest_built(fresh=False):
     """The newest built image (the bot's "Deploy image sha-…" commit) and the newest code change on main (maybe not built yet).
     Read from GitHub's public commit feed – it has no hourly limit – with the API as fallback. Cached 20 s;
@@ -363,12 +385,18 @@ def latest_built(fresh=False):
             built = next((m.group(1) for _, msg in commits for m in [re.search(r"^Deploy image sha-([0-9a-f]{7,40})", msg)] if m), None)
             # a code change is only "being built" if no Deploy commit has come after it (newest first). The weekly
             # catalogue build starts from a Deploy commit, so its image sha is not a code commit – that is not pending work
-            first = commits[0] if commits else ("", "")
-            code = first if first[1] and not first[1].startswith("Deploy image") else None
+            # commits above the newest Deploy that only touch docs start no build – skip them (at most 5 looked up)
+            code = None
+            for sha, msg in commits[:5]:
+                if not msg or msg.startswith("Deploy image"):
+                    break
+                if not _is_docs_only(sha):
+                    code = (sha, msg)
+                    break
             if built:
                 _latest.update(sha=built, ok=1)
             _latest["pending"], _latest["pending_msg"] = code if code else ("", "")
-            _latest["commits"] = [(sha, msg) for sha, msg in commits if not msg.startswith("Deploy image")]
+            _latest["commits"] = [(sha, msg) for sha, msg in commits if not msg.startswith("Deploy image") and not _docs_only.get(sha)]
             _latest["good"] = time.time()
             break
         else:

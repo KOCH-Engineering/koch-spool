@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - docker-compose.yml
       - '**.md'
+      - 'docs/**'
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 1"   # hver mandag: hent nyeste filamentkatalog fra OpenPrintTag

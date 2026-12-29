@@ -1,3 +1,4 @@
+import os
 """Tests for KOCH Spool Tracker – run before every build (GitHub Actions) and locally: python -m pytest tests"""
 import json, os, sys, tempfile, importlib
 import pytest
@@ -201,10 +202,37 @@ def test_scheduled_build_is_not_pending(srv, monkeypatch):
     srv._latest.update(t=0, pending="", pending_msg="")
     srv.latest_built(True)
     assert srv._latest["pending"] == ""
+    monkeypatch.setattr(srv, "_is_docs_only", lambda sha: sha.startswith("d0c"))
     feed.insert(0, ("abc1234" + "0" * 33, "New feature"))
     srv._latest["t"] = 0
     srv.latest_built(True)
     assert srv._latest["pending"].startswith("abc1234")
+
+
+def test_docs_only_commit_is_not_new_software(srv, monkeypatch):
+    """A brochure/README push starts no build, so it must not show 'new version on the way'."""
+    srv, _ = srv
+    feed = [("d0c5555" + "0" * 33, "Brochure page 7"),
+            ("a581d8c" + "0" * 33, "Deploy image sha-2c393b90253081a486e84e220ba30d297934e1a2 [skip ci]"),
+            ("2c393b9" + "0" * 33, "Spools get a batch number")]
+    monkeypatch.setattr(srv, "_commits_feed", lambda: feed)
+    monkeypatch.setattr(srv, "_is_docs_only", lambda sha: sha.startswith("d0c"))
+    srv._latest.update(t=0, pending="", pending_msg="")
+    srv.latest_built(True)
+    assert srv._latest["pending"] == ""
+    feed.insert(0, ("c0de123" + "0" * 33, "Real change"))     # code above docs → that one is pending
+    srv._latest["t"] = 0
+    srv.latest_built(True)
+    assert srv._latest["pending"].startswith("c0de123")
+
+
+def test_docs_only_matches_build_paths_ignore(srv):
+    srv, _ = srv
+    yml = open(os.path.join(os.path.dirname(__file__), "..", ".github", "workflows", "docker.yml")).read()
+    assert "'docs/**'" in yml and "'**.md'" in yml and "docker-compose.yml" in yml
+    for f, docs in [("docs/brochure/index.html", True), ("README.md", True), ("docker-compose.yml", True),
+                    ("app/server.py", False), ("app/static/app.js", False)]:
+        assert any(r.search(f) for r in srv.DOCS_ONLY) == docs, f
 
 
 def test_best_package_prefers_known_diameter_then_175(srv):
