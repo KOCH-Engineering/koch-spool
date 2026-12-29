@@ -735,13 +735,13 @@ function editLink(fid, l) {
   });
 }
 
-async function addSpools(f) {
+async function addSpools(f, like = {}) {   // like: a spool to copy place and price from
   const nx = await api("/api/next-code").catch(() => ({}));
   dialog(L`<h2>Tilføj rulle(r)</h2><p class="muted small">${esc(f.brand)} ${esc(f.name)}${nx.code ? L` · næste nummer: <b>${esc(nx.code)}</b>` : ""}</p><div class="form">
     <label class="f">Antal<input name="count" type="number" min="1" max="50" value="1"></label>
     <label class="f">Filament pr. rulle (g)<input name="remaining_g" inputmode="decimal" value="${esc(f.nominal_g ?? 1000)}"></label>
-    <label class="f">Placering<select name="location_id">${locOptions()}</select></label>
-    <label class="f">Pris pr. rulle<input name="price" inputmode="decimal"></label>
+    <label class="f">Placering<select name="location_id">${locOptions(like.location_id)}</select></label>
+    <label class="f">Pris pr. rulle<input name="price" inputmode="decimal" value="${esc(like.price ?? "")}"></label>
     <label class="f full">NFC-tag (kun ved 1 rulle)<input name="nfc_uid" placeholder="fx E004015012345678"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
   async (form) => {
@@ -867,7 +867,7 @@ route("spool", async ([id]) => {
   const fband = ff ? `<div class="card fband${ff.image ? " hasimg" : ""}">${ff.image ? `<a href="#/filament/${ff.id}" class="fbimg"><img src="${esc(ff.image)}" alt="" loading="lazy"></a>` : ""}<div class="fbbody"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
       <div class="fis">${fi(L("Materiale"), `<a href="#/glossary?m=${encodeURIComponent(ff.type || "")}" title="${esc(L("Hvad er"))} ${esc(ff.type || "")}?">${esc(ff.type || "–")}</a> · ${(ff.diameter ?? 1.75).toLocaleString(LOCALE)} mm`)}${fi(L("Dyse"), rangeOr(ff.nozzle_min, ff.nozzle_max, TT.nozzle, TT.k))}${fi(L("Plade"), rangeOr(ff.bed_min, ff.bed_max, TT.bed, TT.k))}${fi(L("Rulle"), (ff.nominal_g ? gr(ff.nominal_g) : "–") + (ff.empty_g ? L` · tom spole ${gr(ff.empty_g)}` : ""))}${fi("EAN", esc(ff.gtin || "–"))}
       </div>${(() => { const sib = ff.spools.filter((x) => x.status === "active" || x.id === s.id); const show = sib.slice(0, 14);
-        return `<div class="ksibs"><span class="muted">${L("Ruller")}</span>${show.map((x) => `<a class="ksib ${x.id === s.id ? "on" : ""}" href="#/spool/${x.id}" title="${esc(x.location || "")}"><span class="kbox sm">${esc(x.code)}</span> ${gr(x.remaining_g)}</a>`).join("")}${sib.length > show.length ? `<a class="small" href="#/filament/${ff.id}">${L`+${sib.length - show.length} flere →`}</a>` : ""}<span class="small muted">${L`${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt`}</span>`; })()}
+        return `<div class="ksibs"><span class="muted">${L("Ruller")}</span>${show.map((x) => `<a class="ksib ${x.id === s.id ? "on" : ""}" href="#/spool/${x.id}" title="${esc(x.location || "")}"><span class="kbox sm">${esc(x.code)}</span> ${gr(x.remaining_g)}</a>`).join("")}${sib.length > show.length ? `<a class="small" href="#/filament/${ff.id}">${L`+${sib.length - show.length} flere →`}</a>` : ""}<button type="button" class="ksib addk" id="moreS" title="${esc(L("En rulle mere af samme filament – samme placering og pris som denne"))}">${L("+ Rulle mere")}</button><span class="small muted">${L`${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt`}</span>`; })()}
       <span class="fbbtn"><button class="sm" id="editF" title="${esc(L("Ret navn, temperaturer, vægt, EAN osv. – gælder alle ruller af dette filament"))}">${L("✎ Ret filament")}</button><button class="sm" id="swapF" title="${esc(L("Rullen er et andet filament end registreret – flyt den til det rigtige"))}">${L("⇄ Forkert filament?")}</button></span></div></div></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/spools">← Ruller</a></p>
   ${fband}
@@ -888,6 +888,7 @@ route("spool", async ([id]) => {
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:1rem"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
+  if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
   $("#tape").value = lsGet("tape") || "24";
   tapeFromPrinter($("#tape"), () => $("#tape").onchange({ target: $("#tape") }));
   $("#tape").onchange = (e) => { lsSet("tape", e.target.value); const u = `/label/spool/${s.id}.pdf?tape=${e.target.value}`; $("#lbl").href = u; $("#lPrev").src = "/label/preview.png?src=" + encodeURIComponent(u); };
