@@ -467,6 +467,12 @@ DEMO_BROTHER = {"configured": True, "demo": True, "host": "", "note": "Demo",
 
 # ---- who looks at the demo: one row per visitor per day, the country from Cloudflare (CF-IPCountry) – no IP address is kept
 _demo_vseen = {}
+# Meta (Facebook) also checks links with an ordinary browser name; such a visit comes from one of its data-centre towns,
+# looks at one page and clicks nothing – count that as a robot too
+META_TOWNS = ("Altoona", "Columbus", "New Albany", "DeKalb", "Fort Worth", "Gallatin", "Los Lunas", "Social Circle", "Prineville",
+              "Forest City", "Henrico", "Sandston", "Papillion", "Eagle Mountain", "Huntsville", "Mesa", "Kansas City", "Jeffersonville",
+              "Temple", "Stanton Springs", "Richland Parish")
+BOT_SQL = ("(bot = 1 OR (country = 'US' AND hits = 0 AND pages <= 1 AND city IN (" + ",".join("'" + t + "'" for t in META_TOWNS) + ")))")
 
 
 def _demo_vdb(c):
@@ -590,14 +596,14 @@ def demo_stats():
     d = lambda days: time.strftime("%Y-%m-%d", time.localtime(now - days * 86400))
     with tx() as c:
         _demo_vdb(c)
-        cnt = lambda since: one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0", since)["n"]
-        per = {"today": cnt(d(0)), "week": cnt(d(6)), "month": cnt(d(29)), "all": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE bot = 0")["n"],
-               "robots": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 1", d(29))["n"]}
-        countries = rows(c.execute("SELECT country, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0 GROUP BY country ORDER BY n DESC", (d(29),)))
-        days = rows(c.execute("SELECT day, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0 GROUP BY day ORDER BY day", (d(29),)))
-        cities = rows(c.execute("""SELECT country, city, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND city != '' AND bot = 0
-                                   GROUP BY country, city ORDER BY n DESC LIMIT 30""", (d(29),)))
-        log = rows(c.execute("SELECT day, country, city, first, last, hits, pages, bot FROM demo_visits ORDER BY last DESC LIMIT 100"))
+        cnt = lambda since: one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND NOT " + BOT_SQL + "", since)["n"]
+        per = {"today": cnt(d(0)), "week": cnt(d(6)), "month": cnt(d(29)), "all": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE NOT " + BOT_SQL + "")["n"],
+               "robots": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND " + BOT_SQL + "", d(29))["n"]}
+        countries = rows(c.execute("SELECT country, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND NOT " + BOT_SQL + " GROUP BY country ORDER BY n DESC", (d(29),)))
+        days = rows(c.execute("SELECT day, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND NOT " + BOT_SQL + " GROUP BY day ORDER BY day", (d(29),)))
+        cities = rows(c.execute("SELECT country, city, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND city != '' AND NOT " + BOT_SQL + " "
+                                   "GROUP BY country, city ORDER BY n DESC LIMIT 30", (d(29),)))
+        log = rows(c.execute("SELECT day, country, city, first, last, hits, pages, " + BOT_SQL + " AS bot FROM demo_visits ORDER BY last DESC LIMIT 100"))
     for v in log:
         v["minutes"] = max(1, round((v["last"] - v["first"]) / 60))
         v["live"] = now - v["last"] < DEMO_IDLE
