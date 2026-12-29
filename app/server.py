@@ -334,11 +334,11 @@ def code_ok(request: Request):
 # so many visitors cost the Pi little.
 DEMO_GET = re.compile(r"^/api/(version|overview|filaments|filaments/\d+|filaments/\d+/printers|spools|spools/\d+|stock|locations|"
                       r"locations/\d+|rooms|areas|search|catalog|catalog/facets|catalog/item/[^/]+|next-code|pairs|pairs/for|printers|"
-                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health)$")
+                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health|brother|ai/credit)$")
 DEMO_POST = {"/api/scan/resolve", "/api/demo/leave"}   # reading a code is a look-up, not a change; leave frees the place
 DEMO_STRIP = {"price", "value", "value_dkk", "list_price", "per_kg", "cost", "notes", "loan_to", "loaned_to", "loan", "nfc_uid",
               "wled_url", "link_url", "link_user", "link_auth", "link_info", "host", "ip", "serial", "token", "key", "fx",
-              "missing_price", "batch"}
+              "missing_price", "batch", "key_error", "flip", "shift", "margin", "chain", "half_cut", "mgmt_set", "key_set"}
 _demo_hits, _demo_cache = {}, {}
 DEMO_MAX = int(os.environ.get("DEMO_MAX", "10"))     # visitors inside at the same time
 DEMO_IDLE = int(os.environ.get("DEMO_IDLE", "180"))  # a visitor who does nothing for 3 minutes gives the place on
@@ -389,6 +389,9 @@ def is_demo(request: Request):
         return False, d
     names = [request.headers.get(h, "") for h in ("host", "x-forwarded-host", "x-original-host")] + [request.url.hostname or ""]
     hit = any(d["host"] in [x.split(":")[0].strip().lower() for x in n.split(",")] for n in names if n)
+    # the browser always knows the address it is on: on the demo address the page sets this cookie. If a tunnel
+    # does not pass the address on, this still makes it a demo. Like the headers, it can only ever make a demo.
+    hit = hit or request.cookies.get("ksdemoview") == "1" or request.headers.get("x-ks-demo") == "1"
     return hit, d
 
 
@@ -440,8 +443,9 @@ def _scrub(o, names=None):
         return {k: _scrub(v, names) for k, v in o.items() if k not in DEMO_STRIP}
     if isinstance(o, list):
         return [_scrub(v, names) for v in o]
-    if isinstance(o, str) and names:
-        return _alias(o, names)
+    if isinstance(o, str):
+        o = re.sub(r"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b", "•••", o)      # no addresses of your own network in any text
+        return _alias(o, names) if names else o
     return o
 
 
@@ -482,8 +486,6 @@ async def _demo(request: Request, call_next, conf):
         return Response(status_code=204)
     if p.startswith("/api/"):
         # a label printer that is "there" in the demo: printing is shown, nothing is sent to a real printer
-        if request.method == "GET" and p == "/api/brother":
-            return JSONResponse(DEMO_BROTHER)
         if request.method == "POST" and p == "/api/brother/print":
             try:
                 src = str((await request.json()).get("src") or "")
@@ -492,7 +494,14 @@ async def _demo(request: Request, call_next, conf):
             if "/label/location" in src:
                 return JSONResponse({"detail": "Labels til placeringer er ikke med i demoen"}, status_code=403)
             m = re.search(r"ids=([\d,]+)", src)
-            return JSONResponse({"demo": True, "labels": len([x for x in m.group(1).split(",") if x]) if m else 1, "tape_mm": 24})
+            try:                                     # the tape that is really in the printer, as the status shows it
+                with tx() as c:
+                    host = _brother(c)["host"]
+                import brother_pt
+                tape = (brother_pt.status(host) or {}).get("width_mm") if host else None
+            except Exception:  # noqa: BLE001
+                tape = None
+            return JSONResponse({"demo": True, "labels": len([x for x in m.group(1).split(",") if x]) if m else 1, "tape_mm": tape or 24})
         allowed = (request.method == "GET" and DEMO_GET.match(p)) or (request.method == "POST" and p in DEMO_POST)
         if not allowed:
             return JSONResponse({"detail": "Det er en demo – ændringer gemmes ikke" if request.method != "GET" else "Ikke med i demoen"}, status_code=403)
@@ -980,6 +989,7 @@ def version(fresh: int = 0):
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
             "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
+            "demo_host": _demo_conf()["host"] if _demo_conf()["on"] else "",
             "installing": upd and _pt["sha"] == new and _pt["ok"] is not False and time.time() - _pt["t"] < 300,
             "install_error": _pt["msg"] if upd and _pt["sha"] == new and _pt["ok"] is False else "",
             "can_install": bool(_pt_conf()["token"]),

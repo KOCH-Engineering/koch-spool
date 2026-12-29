@@ -1914,7 +1914,25 @@ async function brotherSettings() {
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
-route("settings", async (...a) => { if (VERSION.demo) { go("#/"); return; } return settingsPage(...a); });
+route("settings", async (...a) => (VERSION.demo ? demoStatus() : settingsPage(...a)));
+// the demo's "Settings": what can be read – label printer, OpenRouter credit, 3D printers – nothing to change
+async function demoStatus() {
+  const [b, cr, ps] = await Promise.all([api("/api/brother").catch(() => ({})), api("/api/ai/credit").catch(() => ({})), api("/api/printers/status").catch(() => [])]);
+  const cash = (v) => "$" + (+v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const st = b.status || {};
+  const tape = !b.configured ? L("Ingen labelprinter sat op") : b.error ? `<span class="pill down">${L("Slukket eller offline")}</span>`
+    : st.width_mm ? `<span class="pill ${st.errors && st.errors.length ? "err" : "ok"}">${st.errors && st.errors.length ? esc(st.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> ${L("Tape i printeren nu:")} <b>${st.tape_mm || st.width_mm} mm</b> ${esc(LS(st.media_name || ""))}${tapeCol(st, false)}` : esc(LS(b.note || ""));
+  const acc = cr.account;
+  app.innerHTML = `<div class="row sp"><h1>${L("Status")}</h1></div>
+    <p class="small muted" style="margin-top:-.3rem">${L("I demoen kan indstillingerne ikke ses eller ændres – her er det, der kan aflæses.")}</p>
+    <div class="grid2" style="gap:.8rem">
+      <div class="card"><h3 class="chead">${L("Labelprinter")}</h3><div class="small">${b.configured ? "Brother PT-P900W · " : ""}${tape}</div>
+        <div class="small muted" style="margin-top:.4rem">${L("Labels printes ikke i demoen – du ser, hvordan de ville se ud.")}</div></div>
+      <div class="card"><h3 class="chead">OpenRouter</h3>${acc ? `<div class="small muted">${L("Kredit tilbage")}</div><div class="orbig">${cash(acc.left)}</div><div class="small muted">${L`af ${cash(acc.credits)} på kontoen`}</div>` : `<div class="small muted">${L("Kreditten kan ikke aflæses lige nu.")}</div>`}
+        <div class="small muted" style="margin-top:.4rem">${L("AI-opslag er slået fra i demoen, fordi hvert opslag koster.")}</div></div>
+    </div>
+    <h2>${L("3D-printere")}</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${p.ok ? `<span class="pill ok">${esc(LS(p.state || L("Klar")))}</span>` : `<span class="pill down">${L("Slukket eller offline")}</span>`}</div><div class="small muted">${esc(p.model || "")}${p.tools > 1 ? ` · ${p.tools} ${L("værktøjer")}` : ""}</div></div>`).join("") || `<div class="card muted">${L("Ingen printere.")}</div>`}</div>`;
+}
 const settingsPage = async () => {
   const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
   const now = (id) => {
@@ -2398,14 +2416,17 @@ function footer() {
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
+  // on the demo address: tell the server so (a cookie), even if the tunnel does not pass the address on
+  if (VERSION.demo_host && location.hostname.toLowerCase() === VERSION.demo_host && !VERSION.demo) {
+    if (!sessionStorage.getItem("ksdemo-tried")) { sessionStorage.setItem("ksdemo-tried", "1"); document.cookie = "ksdemoview=1; path=/; max-age=86400; samesite=lax" + (location.protocol === "https:" ? "; secure" : ""); location.reload(); return; }
+  }
   // the language is a server setting (the same on the phone and the PC); the browser keeps a copy so the page starts in it
   if (VERSION.lang && VERSION.lang !== LANG && sessionStorage.getItem("ks-lang-sync") !== VERSION.lang) { sessionStorage.setItem("ks-lang-sync", VERSION.lang); setLang(VERSION.lang); location.reload(); return; }
   document.documentElement.lang = LANG;
   if (VERSION.demo) {          // demo address: a band at the top, no settings, nothing to install
     document.documentElement.classList.add("demo");   // on <html>: the router sets <body> class per page
-    $$('#nav a[href="#/settings"]').forEach((a) => a.remove());
+    $$('#nav a[href="#/settings"]').forEach((a) => (a.textContent = L("Status")));   // settings become a read-only status page
     document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">${L("Om appen ↗")}</a></div>`);
-    if (/^#\/settings/.test(location.hash)) location.hash = "#/";
     // closing the tab gives the place to the next in the queue (a reload comes back within 10 s and keeps it)
     addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
   }

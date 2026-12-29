@@ -548,3 +548,14 @@ def test_demo_hides_place_names_and_fakes_printing(srv):
     assert r["demo"] and r["labels"] == 1
     assert c.get(f"/label/location/{l}/tape.pdf", headers=D).status_code == 403
     assert "Gang" in c.get("/api/rooms").text                                 # the owner still sees the real names
+
+
+def test_demo_cookie_can_only_make_a_demo(srv):
+    s, c = srv
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk"})
+    assert c.get("/api/version").json()["demo_host"] == "demo.example.dk"
+    c.cookies.set("ksdemoview", "1")
+    assert c.get("/api/version").json()["demo"]
+    assert c.get("/api/export").status_code in (403, 404) and c.put("/api/demo", json={"on": False}).status_code == 403
+    c.cookies.clear()
+    c.put("/api/demo", json={"on": False})

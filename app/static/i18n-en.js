@@ -1468,4 +1468,12 @@ window.I18N_EN = {
   "✓ Demo: labelen ville nu blive printet på Brother-printeren ({} mm tape) – der printes ikke i demoen": "✓ Demo: the label would now print on the Brother printer ({} mm tape) – nothing is printed in the demo",
   "✓ Demo: {} labels ville nu blive printet på Brother-printeren ({} mm tape) – der printes ikke i demoen": "✓ Demo: {} labels would now print on the Brother printer ({} mm tape) – nothing is printed in the demo",
   "Labels til placeringer er ikke med i demoen": "Location labels are not part of the demo",
+  "Status": "Status",
+  "I demoen kan indstillingerne ikke ses eller ændres – her er det, der kan aflæses.": "In the demo the settings cannot be seen or changed – here is what can be read.",
+  "Ingen labelprinter sat op": "No label printer set up",
+  "Labels printes ikke i demoen – du ser, hvordan de ville se ud.": "Labels are not printed in the demo – you see how they would look.",
+  "Kreditten kan ikke aflæses lige nu.": "The credit cannot be read right now.",
+  "AI-opslag er slået fra i demoen, fordi hvert opslag koster.": "AI look-ups are off in the demo, as each look-up costs money.",
+  "værktøjer": "tools",
+  "Ingen printere.": "No printers.",
 };
