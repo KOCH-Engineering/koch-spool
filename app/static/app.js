@@ -529,19 +529,26 @@ route("filaments", async (_, q) => {
   const types = [...new Set((all || list).map((f) => f.type))].sort();
   let P = []; try { P = JSON.parse(lsGet("filProps") || "[]"); } catch { P = []; }
   let sort = lsGet("filSort") || "type", col = lsGet("filCol") || "";
+  // most of the time you want what you have: "In stock" is its own choice, first and default (remembered)
+  let inStock = (lsGet("filStock") ?? "1") !== "0";
+  const nStock = list.filter((f) => f.spools_active > 0).length;
   app.innerHTML = L`<div class="row sp"><h1>Filamenter${q.type ? " · " + mt(q.type) : ""}</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><button id="newF">+ Manuelt</button></div></div>
     <div class="row" style="margin-bottom:.6rem"><input id="fq" placeholder="Søg brand, navn, type, EAN…" value="${esc(q.q || "")}" style="flex:1;max-width:420px">
       <select id="fSort">${[["type", L("Sortér: materiale")], ["name", L("Sortér: navn")], ["most", L("Sortér: mest på lager")], ["least", L("Sortér: mindst på lager")]].map(([k, v]) => `<option value="${k}" ${sort === k ? "selected" : ""}>${v}</option>`).join("")}</select></div>
-    <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}">${esc(t || "?")}</a>`).join("")}</div>
+    <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><div class="tabs seg" id="fStock"><a href="#" data-st="1">${L`På lager (${nStock})`}</a><a href="#" data-st="0">${L`Alle filamenter (${list.length})`}</a></div>
+    <div class="tabs"><a href="#/filaments" class="${!q.type ? "on" : ""}">Alle</a>${types.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t)}" class="${q.type === t ? "on" : ""}" data-type="${esc(t || "")}">${esc(t || "?")}</a>`).join("")}</div></div>
     <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.5rem 0 0"><span class="small muted">Farve:</span>${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip" data-fcol="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}</div>
     <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.35rem 0 .7rem"><span class="small muted">Egenskab:</span>${PROPS.map(([k, n]) => `<button type="button" class="chip" data-prop="${k}">${esc(n)}</button>`).join("")}<button type="button" class="clearf" id="pClear" hidden>✕ Nulstil</button></div>
     <div class="list" id="fList"></div>
     <p class="small muted" style="margin-top:.6rem">Egenskaberne er typiske for materialet (og fra filamentets egne data) – tommelfingerregler. Se <a href="#/glossary">ordlisten</a>.</p>`;
   const draw = () => {
-    lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort); lsSet("filCol", col);
+    lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort); lsSet("filCol", col); lsSet("filStock", inStock ? "1" : "0");
+    $$("#fStock [data-st]").forEach((a) => a.classList.toggle("on", (a.dataset.st === "1") === inStock));
+    // material buttons: with "In stock", only the materials you have
+    $$(".tabs [data-type]").forEach((a) => (a.hidden = inStock && !list.some((f) => f.type === a.dataset.type && f.spools_active > 0) && q.type !== a.dataset.type));
     // colour in broad families: the exact family first, then the rainbow neighbours (as on Spools)
     const sc = new Map(list.map((f) => [f.id, col ? colourScore(f.color, col, f.name) : 0]));
-    let rows = list.filter((f) => sc.get(f.id) != null && P.every((k) => { const p = PROPS.find((x) => x[0] === k); return !p || p[2](f); }));
+    let rows = list.filter((f) => (!inStock || f.spools_active > 0) && sc.get(f.id) != null && P.every((k) => { const p = PROPS.find((x) => x[0] === k); return !p || p[2](f); }));
     const by = { type: (a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name), name: (a, b) => (a.brand + a.name).localeCompare(b.brand + b.name),
       most: (a, b) => (b.remaining_g || 0) - (a.remaining_g || 0), least: (a, b) => (a.remaining_g || 0) - (b.remaining_g || 0) }[sort];
     rows.sort((a, b) => (col ? sc.get(a.id) - sc.get(b.id) : 0) || by(a, b));
@@ -551,7 +558,7 @@ route("filaments", async (_, q) => {
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
     // a search must never look empty just because a colour or property from last time is still chosen
-    const hidden = list.length - rows.length;
+    const hidden = (inStock ? nStock : list.length) - rows.length;   // only what the colour/property filter hides
     if (hidden && (col || P.length)) $("#fList").insertAdjacentHTML("afterbegin", `<div class="issue warn" style="margin-bottom:.5rem">${hidden === 1 ? L("1 filament er skjult af farve-/egenskabsfiltret.") : L`${hidden} filamenter er skjult af farve-/egenskabsfiltret.`} <button class="sm clearf" id="fShowAll">${L("✕ Vis alle")}</button></div>`);
     if ($("#fShowAll")) $("#fShowAll").onclick = () => { P = []; col = ""; draw(); };
     $$("[data-prop]").forEach((b) => b.classList.toggle("on", P.includes(b.dataset.prop)));
@@ -562,6 +569,7 @@ route("filaments", async (_, q) => {
   $("#pClear").onclick = () => { P = []; col = ""; draw(); };
   $$("[data-fcol]").forEach((b) => (b.onclick = () => { col = col === b.dataset.fcol ? "" : b.dataset.fcol; draw(); }));
   $("#fSort").onchange = (e) => { sort = e.target.value; draw(); };
+  $$("#fStock [data-st]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); inStock = a.dataset.st === "1"; draw(); }));
   $("#fq").onchange = (e) => go(`#/filaments?q=${encodeURIComponent(e.target.value)}${q.type ? "&type=" + encodeURIComponent(q.type) : ""}`);
   $("#newF").onclick = () => editFilament(null);
   if (q.new) editFilament(null);

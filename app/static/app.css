@@ -419,3 +419,9 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 @media (max-width:760px){.orkey{grid-template-columns:1fr auto}.orkey > div:first-child{grid-column:1/-1}}
 .aimodels{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}@media (max-width:760px){.aimodels{grid-template-columns:1fr}}
 .orkey .small a{white-space:nowrap}
+/* In stock / All filaments: a switch of its own, apart from the material buttons */
+.tabs.seg{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:999px;padding:2px;background:#fff;margin:0}
+.tabs.seg a{border:0;border-radius:999px;text-decoration:none;padding:.3rem .8rem}
+.tabs.seg a.on{background:var(--acc);color:#fff}
+.tabs.seg + .tabs{padding-left:.6rem;border-left:1px solid var(--line)}
+.row:has(> #fStock) > .tabs{margin:0}

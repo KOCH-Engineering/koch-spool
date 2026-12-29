@@ -1435,4 +1435,6 @@ window.I18N_EN = {
   "En almindelig nøgle kan kun se sit eget forbrug. Kreditten på hele kontoen – som Part-DB og andre også bruger af – kræver en management key.": "A normal key can only see what it spent itself. The credit on the whole account – which Part-DB and others also spend from – needs a management key.",
   "•••••••• gemt": "•••••••• saved",
   "Skriv en ny nøgle for at skifte": "Type a new key to change it",
+  "På lager ({})": "In stock ({})",
+  "Alle filamenter ({})": "All filaments ({})",
 };
