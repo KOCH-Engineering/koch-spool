@@ -1491,4 +1491,6 @@ window.I18N_EN = {
   "Fra Part-DB": "From Part-DB",
   "Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.": "The app can read filaments from Part-DB and import them with catalogue data. Here is a small sample – nothing can be imported in the demo.",
   "fundet i kataloget": "found in the catalogue",
+  "Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.": "This page shows private information (log, other people's stock or handwriting), so it is only in the real app.",
+  "Til forsiden": "To the front page",
 };

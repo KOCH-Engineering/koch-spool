@@ -334,7 +334,7 @@ def code_ok(request: Request):
 # so many visitors cost the Pi little.
 DEMO_GET = re.compile(r"^/api/(version|overview|filaments|filaments/\d+|filaments/\d+/printers|spools|spools/\d+|stock|locations|"
                       r"locations/\d+|rooms|areas|search|catalog|catalog/facets|catalog/item/[^/]+|next-code|pairs|pairs/for|printers|"
-                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health|brother|ai/credit|demo/partdb)$")
+                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health|brother|ai/credit|demo/partdb|jobs)$")
 DEMO_POST = {"/api/scan/resolve", "/api/demo/leave"}   # reading a code is a look-up, not a change; leave frees the place
 DEMO_STRIP = {"price", "value", "value_dkk", "list_price", "per_kg", "cost", "notes", "loan_to", "loaned_to", "loan", "nfc_uid",
               "wled_url", "link_url", "link_user", "link_auth", "link_info", "host", "ip", "serial", "token", "key", "fx",

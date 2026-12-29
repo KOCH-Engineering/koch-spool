@@ -105,6 +105,10 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
+  if (VERSION.demo && ["log", "trusted", "ocr"].includes(name)) {   // private pages: a friendly note instead of an error
+    app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:.6rem"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
+    window.scrollTo(0, 0); return;
+  }
   try { await fn(parts.slice(1), q); downTries = 0; } catch (e) {
     if (e.down && downTries < 24) {   // the Pi is swapping to a new version: wait and try again by itself (up to 2 min)
       downTries++; app.innerHTML = `<div class="card">⏳ ${esc(e.message)} ${L("Prøver igen om lidt…")}</div>`;
@@ -1256,7 +1260,7 @@ route("locations", async () => {
   let hideHelp = false; try { hideHelp = localStorage.getItem("locHelp") === "0"; } catch (e) { /* private mode */ }
   const help = `<div class="card lochelp" id="locHelp"${hideHelp ? " hidden" : ""}><button type="button" class="sm lhx" id="locHelpX" title="${esc(L("Skjul"))}">✕</button>
     <svg viewBox="0 0 300 170" class="lhsvg" role="img" aria-label="${esc(L("Rum, område og placering set fra oven"))}">
-      <defs>
+      <defs><linearGradient id="lhWind" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset=".45" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".32"/></linearGradient>
         <pattern id="lhFloor" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#f7f4ee"/><path d="M0 10H10M10 0V10" stroke="#ece6da" stroke-width=".8"/></pattern>
         <filter id="lhSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="1.2" dy="1.6" stdDeviation="1.3" flood-color="#000" flood-opacity=".18"/></filter>
         <marker id="lhAr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker>
@@ -1272,12 +1276,11 @@ route("locations", async () => {
       <!-- the rack against the top wall = the area -->
       <rect x="112" y="18" width="128" height="34" rx="2" fill="#fff" stroke="#1f2933" stroke-width="2" filter="url(#lhSh)"/>
       <path d="M144 18V52M176 18V52M208 18V52" stroke="#c4cad1" stroke-width="1.2"/>
-      <!-- other spools on the rack -->
-      <g fill="#9aa3ad"><circle cx="128" cy="35" r="10"/><circle cx="160" cy="35" r="10" fill="#2e7d32"/><circle cx="224" cy="35" r="10" fill="#1565c0"/></g>
-      <g fill="#fff"><circle cx="128" cy="35" r="3.2"/><circle cx="160" cy="35" r="3.2"/><circle cx="224" cy="35" r="3.2"/></g>
+      <!-- spools stand on edge on the rack, seen from above: a flange at each end, the filament wound between -->
+      <rect x="123.2" y="24.5" width="9.6" height="21.0" fill="#9aa3ad"/><rect x="123.2" y="24.5" width="9.6" height="21.0" fill="url(#lhWind)"/><rect x="121.0" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/><rect x="132.8" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/><rect x="155.2" y="24.5" width="9.6" height="21.0" fill="#2e7d32"/><rect x="155.2" y="24.5" width="9.6" height="21.0" fill="url(#lhWind)"/><rect x="153.0" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/><rect x="164.8" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/><rect x="219.2" y="24.5" width="9.6" height="21.0" fill="#1565c0"/><rect x="219.2" y="24.5" width="9.6" height="21.0" fill="url(#lhWind)"/><rect x="217.0" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/><rect x="228.8" y="21.0" width="2.2" height="28" rx="1" fill="#4a5561"/>
       <!-- the box on the rack = the location, open, with its spool and its label -->
       <rect x="179" y="21" width="26" height="28" rx="2" fill="#fff4ec" stroke="#e8590c" stroke-width="2.2"/>
-      <circle cx="192" cy="35" r="9" fill="#ef6c00"/><circle cx="192" cy="35" r="3" fill="#fff"/>
+      <rect x="188.2" y="27.0" width="7.6" height="13.0" fill="#ef6c00"/><rect x="188.2" y="27.0" width="7.6" height="13.0" fill="url(#lhWind)"/><rect x="186.0" y="23.5" width="2.2" height="20" rx="1" fill="#4a5561"/><rect x="195.8" y="23.5" width="2.2" height="20" rx="1" fill="#4a5561"/>
       <rect x="183" y="45.5" width="18" height="5.5" rx="1" fill="#fff" stroke="#e8590c" stroke-width="1"/>
       <!-- names with arrows -->
       <text x="6" y="30" class="lt loc">${esc(L("Placering"))}</text><text x="6" y="42" class="lt sub loc">Box 1</text>
@@ -1291,7 +1294,7 @@ route("locations", async () => {
       <div><b>${L("Område")}</b> <span class="muted">${L("(valgfrit)")}</span> ${L("– noget, der rummer flere placeringer: en reol med hylder, et skab, gulvet.")}</div>
       <div><b class="acc">${L("Placering")}</b> ${L("– det præcise sted, rullen ligger, og som får sin egen label: Box 1, Hylde 3, Under skrivebordet.")}</div>
       <div class="small muted">${L("Tommelfingerregel: kan du sætte en label på tingen, er det en placering.")}</div></div></div>`;
-  app.innerHTML = L`<div class="row sp"><h1>Placeringer <button type="button" class="sm lhq" id="locHelpQ" title="${esc(L("Hvad er rum, område og placering?"))}"${hideHelp ? "" : " hidden"}>?</button></h1><div class="row"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="locTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Placeringer <button type="button" class="sm lhq" id="locHelpQ" title="${esc(L("Hvad er rum, område og placering?"))}"${hideHelp ? "" : " hidden"}>?</button></h1><div class="row"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="locTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label><span class="row nodemo"><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></span></div></div>
   ${help}
   <div class="rooms">${rs.map(roomCard).join("")}
   ${loose.length ? `<div class="card room"><div class="rhead"><div class="grow"><h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2></div></div>${loose.map(row).join("")}</div>` : ""}</div>

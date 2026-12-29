@@ -437,3 +437,8 @@ html.demo a[href*="/label/location"]{display:none!important}
 
 /* a hint must never look like a filled-in value: lighter and in italics */
 input::placeholder, textarea::placeholder { color: #9aa3ab; font-style: italic; opacity: 1; }
+
+/* demo: the Locations page is for looking – no add/edit/label buttons */
+html.demo .ibs, html.demo [data-addarea], html.demo [data-addloc] { display: none !important; }
+html.demo a[href^="#/log"], html.demo a[href^="#/trusted"], html.demo a[href^="#/ocr"], html.demo a[href^="#/jobs?new"], html.demo [data-done], html.demo [data-dj] { display: none !important; }
+html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
