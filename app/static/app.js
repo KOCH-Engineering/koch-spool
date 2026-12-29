@@ -650,12 +650,21 @@ route("filament", async ([id]) => {
   const miss = [!(f.nozzle_min || f.nozzle_max) && L("dysetemperatur"), !(f.bed_min || f.bed_max) && L("pladetemperatur"), !f.nominal_g && L("vægt pr. rulle"),
     !f.empty_g && L("tom spoles vægt (bruges når rullen vejes)"), !hasPrice && L("pris (til lagerværdi)")].filter(Boolean);
   const canTyp = (!(f.nozzle_min || f.nozzle_max) && TT.nozzle) || (!(f.bed_min || f.bed_max) && TT.bed);
+  // can it be printed? one line when all is fine – a line per printer only where there is something to say
+  const bad = comp.filter((p) => !p.ok || (p.issues || []).some((i) => i.level !== "ok"));
+  const printLine = !comp.length ? "" : !bad.length
+    ? `<div class="issue ok" style="margin:0 0 .8rem">${comp.length === 1 ? L`Kan printes på ${esc(comp[0].printer)}` : L`Kan printes på alle dine printere (${esc(comp.map((p) => p.printer).join(", "))})`}</div>`
+    : Object.values(bad.reduce((g, p) => {          // printers with the same problems share one line
+        const t = (p.issues || []).filter((i) => i.level !== "ok").map((i) => i.text).join(" · ") || L("Problem");
+        (g[t] = g[t] || { t, ok: p.ok, names: [] }).names.push(p.printer); return g;
+      }, {})).map((x) => `<div class="issue ${x.ok ? "warn" : "error"}" style="margin:0 0 .8rem"><span><b>${esc(x.names.length === comp.length && comp.length > 1 ? L("Alle dine printere") : x.names.join(", "))}:</b> ${esc(x.t)}</span></div>`).join("")
+      + (comp.length > bad.length ? `<div class="issue ok" style="margin:0 0 .8rem">${L`Kan printes på ${esc(comp.filter((p) => !bad.includes(p)).map((p) => p.printer).join(", "))}`}</div>` : "");
   const missHtml = miss.length ? `<div class="issue warn" style="margin:0 0 .8rem">${L("Mangler:")} ${miss.map(esc).join(", ")}. ${canTyp ? `<button class="sm" id="useTyp">${L`Brug typiske temperaturer for ${esc(TT.k)}`}</button> ` : ""}<button class="sm" id="edit2">${L("Ret")}</button></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
     <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${shownTags(f.tags).map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
-    ${matLine(f.type, f.name)}${missHtml}
+    ${matLine(f.type, f.name)}${missHtml}${printLine}
     <div class="card facts">
       <div><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
       <div><dl class="kv"><dt>Dyse</dt><dd>${rangeOr(f.nozzle_min, f.nozzle_max, TT.nozzle, TT.k)}</dd><dt>Plade</dt><dd>${rangeOr(f.bed_min, f.bed_max, TT.bed, TT.k)}</dd>
@@ -676,10 +685,7 @@ route("filament", async ([id]) => {
 
   <div class="card"><h3 class="chead">Billeder</h3>${f.images.length ? `<div class="thumbs">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a>${n ? L`<button class="sm tmain" data-im="${i.id}">Gør til hoved</button>` : L`<span class="pill acc tmain">★ Hovedbillede</span>`}<button class="sm del tdel" data-di="${i.id}" title="${esc(L("Slet"))}">✕</button></figure>`).join("")}</div>` : L`<div class="muted small">Ingen billeder endnu.</div>`}
     <div class="row cbtns"><label class="btn sm">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button class="sm" id="addU">🔗 Billede fra adresse</button><button class="sm" id="getImg" title="${esc(L("Henter billedet fra producentens egen side – ellers fra en forhandler, du har link til"))}">🌐 Hent fra producenten</button></div></div>
-  </div>
-
-  <h2>Printere</h2>
-  <div class="grid wide">${comp.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.printer)}</b>${p.ok ? L`<span class="pill ok">Kan printes</span>` : L`<span class="pill err">Problem</span>`}</div>${issues(p.issues) || L`<div class="issue ok">Ingen bemærkninger</div>`}</div>`).join("")}</div>`;
+  </div>`;
 
   $("#edit").onclick = () => editFilament(f);
   if ($("#edit2")) $("#edit2").onclick = () => editFilament(f);

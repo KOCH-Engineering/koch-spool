@@ -1327,4 +1327,7 @@ window.I18N_EN = {
   "Producentens side": "Maker's page",
   "Gør til hoved": "Make main",
   "★ Hovedbillede": "★ Main picture",
+  "Kan printes på {}": "Can be printed on {}",
+  "Kan printes på alle dine printere ({})": "Can be printed on all your printers ({})",
+  "Alle dine printere": "All your printers",
 };
