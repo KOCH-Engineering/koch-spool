@@ -1536,4 +1536,5 @@ window.I18N_EN = {
   "Sted": "Place",
   "Vil du også se byen? Slå det til: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.": "Want to see the city too? Turn it on: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. New visits then get a city.",
   "Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.": "Country and city come from Cloudflare. No IP addresses are kept – only a random visit id per day.",
+  "Beskyt Pi'en: Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: Hostname equals demo.kocheng.dk, samme IP, 60 requests per 10 seconds, Block (korteste varighed). Free-planen giver én sådan regel. Appen har sit eget loft oveni.": "Protect the Pi: Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: Hostname equals demo.kocheng.dk, same IP, 60 requests per 10 seconds, Block (shortest duration). The Free plan gives one such rule. The app has its own limit on top.",
 };

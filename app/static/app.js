@@ -2079,7 +2079,7 @@ const settingsPage = async () => {
       <details class="small muted" style="margin-top:var(--sp-2)"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
         <li>${L("Cloudflare → Zero Trust → Networks → Tunnels → din tunnel → Public hostnames → Add a public hostname.")}</li>
         <li>${L("Subdomain: demo, Domain: kocheng.dk, Service: samme adresse som spool.kocheng.dk bruger (fx http://koch-spool:8000).")}</li>
-        <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → WAF → Rate limiting rules → Create rule: Hostname equals demo.kocheng.dk, 60 requests per 10 seconds pr. IP, Block i 1 minut. Appen har sit eget loft oveni.")}</li>
+        <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: Hostname equals demo.kocheng.dk, samme IP, 60 requests per 10 seconds, Block (korteste varighed). Free-planen giver én sådan regel. Appen har sit eget loft oveni.")}</li>
         <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
       try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
