@@ -2068,19 +2068,22 @@ const settingsPage = async () => {
     const d = await api("/api/demo").catch(() => null), el = $("#demoBox"); if (!d || !el) return;
     if (d.on && !d.host) msg = msg || `<div class="issue warn">${L("Demoen er slået til, men har ingen adresse – skriv demo-adressen og tryk Gem.")}</div>`;
     el.innerHTML = `<p class="small muted" style="margin-top:0">${L("Vis andre, hvad appen kan – med dine egne filamenter, ruller og placeringer, som de er lige nu. Uden adgangskode, kun visning: intet kan ændres, og priser, værdier, noter, udlån, nøgler, indstillinger og printeradresser vises ikke.")}</p>
-      <form id="demoForm" class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.kocheng.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
-      <label class="f">${L("Plads til ad gangen")}<input name="max" type="number" min="1" max="100" value="${esc(d.max)}"></label>
-      <div class="small muted full" style="margin-top:calc(-1 * var(--sp-1))">${L("Resten står i kø. Sæt fx 1 og åbn demoen i to vinduer for at se køen.")} <a href="/api/demo/queue-preview?pos=3" target="_blank" rel="noopener">${L("Se køsiden ↗")}</a></div>
-      <label class="row small full"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
-      ${d.partdb_ready ? `<label class="f full">${L("Part-DB i demoen")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label>` : ""}
-      <div class="row full"><button class="pri">${L("Gem")}</button>${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div></form>
-      <div class="small" style="margin-top:var(--sp-1)">${msg || ""}</div>
-      ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:var(--sp-1)">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}
-      <details class="small muted" style="margin-top:var(--sp-2)"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
+      <form id="demoForm">
+        <div class="dsec"><h4>${L("Adresse og adgang")}</h4>
+          <div class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.kocheng.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
+          <label class="f">${L("Plads til ad gangen")}<input name="max" type="number" min="1" max="100" value="${esc(d.max)}"></label></div>
+          <div class="small muted" style="margin-top:var(--sp-1)">${L("Resten står i kø. Sæt fx 1 og åbn demoen i to vinduer for at se køen.")} <a href="/api/demo/queue-preview?pos=3" target="_blank" rel="noopener">${L("Se køsiden ↗")}</a></div>
+          <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
+          <div class="row" style="margin-top:var(--sp-2)">${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div>
+          ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:var(--sp-1)">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}</div>
+        ${d.partdb_ready ? `<div class="dsec"><h4>${L("Part-DB i demoen")}</h4><div class="form"><label class="f full">${L("Kategori")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label></div></div>` : ""}
+        <div class="dsec row" style="align-items:center"><button class="pri">${L("Gem")}</button><span class="small">${msg || ""}</span></div>
+      </form>
+      <div class="dsec">      <details class="small muted"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
         <li>${L("Cloudflare → Zero Trust → Networks → Tunnels → din tunnel → Public hostnames → Add a public hostname.")}</li>
         <li>${L("Subdomain: demo, Domain: kocheng.dk, Service: samme adresse som spool.kocheng.dk bruger (fx http://koch-spool:8000).")}</li>
         <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: Hostname equals demo.kocheng.dk, samme IP, 60 requests per 10 seconds, Block (korteste varighed). Free-planen giver én sådan regel. Appen har sit eget loft oveni.")}</li>
-        <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details>`;
+        <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details></div>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
       try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
       catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
@@ -2092,20 +2095,30 @@ const settingsPage = async () => {
   };
   demoShow();
   // who looks at the demo: now, per period, countries (from Cloudflare) and a log – no IP addresses are kept
-  const flag = (cc) => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🌐";
   let cname = (cc) => cc; try { const dn = new Intl.DisplayNames([LOCALE], { type: "region" }); cname = (cc) => (/^[A-Z]{2}$/.test(cc) ? dn.of(cc) : L("Ukendt land")); } catch {}
   const statsShow = async () => {
     const el = $("#demoStats"); if (!el || !document.body.contains(el)) return clearInterval(statsT);
     const st = await api("/api/demo/stats").catch(() => null); if (!st) return;
+    const cc = (c) => `<span class="cc">${/^[A-Z]{2}$/.test(c) ? c : "?"}</span>`;        // a country code badge – emoji flags show as plain letters on Windows
     const tile = (n, t) => `<div class="dstile"><b>${n}</b><span class="small muted">${t}</span></div>`;
-    const maxd = Math.max(1, ...st.days.map((d) => d.n));
-    el.innerHTML = `<div class="row sp"><h3 class="chead" style="margin:0">${L("Besøg på demoen")}</h3><span class="small"><span class="pill ${st.now.inside ? "ok" : ""}">${L`${st.now.inside} kigger nu`}</span> <span class="pill ${st.now.waiting ? "warn" : ""}">${L`${st.now.waiting} i kø`}</span> <span class="muted">${L`plads til ${st.now.max} ad gangen`}</span></span></div>
-      <div class="dstiles">${tile(st.visitors.today, L("i dag"))}${tile(st.visitors.week, L("7 dage"))}${tile(st.visitors.month, L("30 dage"))}${tile(st.visitors.all, L("i alt"))}</div>
-      ${st.days.length ? `<div class="dsdays" title="${esc(L("Besøgende pr. dag, de sidste 30 dage"))}">${Array.from({ length: 30 }, (_, i) => { const t = new Date(Date.now() - (29 - i) * 864e5), k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`, n = (st.days.find((d) => d.day === k) || {}).n || 0; return `<i class="${n ? "" : "z"}" style="height:${n ? Math.max(10, Math.round(100 * n / maxd)) : 4}%" title="${esc(k)}: ${n}"></i>`; }).join("")}</div>` : ""}
-      ${st.countries.length ? `<div class="row small" style="gap:var(--sp-1);margin-top:var(--sp-2)"><span class="muted">${L("Lande (30 dage):")}</span>${st.countries.map((c) => `<span class="chip" title="${esc(cname(c.country))}">${flag(c.country)} ${esc(cname(c.country))} <b>${c.n}</b></span>`).join("")}</div>` : `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ingen besøg endnu.")}</div>`}
-      ${(st.cities || []).length ? `<div class="row small" style="gap:var(--sp-1);margin-top:var(--sp-1)"><span class="muted">${L("Byer (30 dage):")}</span>${st.cities.map((c) => `<span class="chip">${flag(c.country)} <span>${esc(c.city)}<span class="muted">, ${esc(cname(c.country))}</span></span> <b>${c.n}</b></span>`).join("")}</div>` : ""}
-      ${st.log.length ? `<details class="small" style="margin-top:var(--sp-2)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Sted")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
-        ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${flag(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}${esc(cname(v.country))}</td><td>${v.live ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
+    const days = Array.from({ length: 30 }, (_, i) => { const t = new Date(Date.now() - (29 - i) * 864e5);
+      const k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+      return { k, t, n: (st.days.find((d) => d.day === k) || {}).n || 0 }; });
+    const maxd = Math.max(1, ...days.map((d) => d.n)), dfmt = (t) => t.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
+    const mini = (title, list, label) => `<div><div class="small muted dsh">${title}</div>${list.length ? `<table class="dsmini">${list.map((x) => `<tr><td>${label(x)}</td><td class="num">${x.n}</td></tr>`).join("")}</table>` : `<div class="small muted">–</div>`}</div>`;
+    el.innerHTML = `<div class="row sp"><h3 class="chead" style="margin:0">${L("Besøg på demoen")}</h3><span class="row small" style="gap:var(--sp-1)"><span class="pill ${st.now.inside ? "ok" : ""}">${L`${st.now.inside} kigger nu`}</span><span class="pill ${st.now.waiting ? "warn" : ""}">${L`${st.now.waiting} i kø`}</span><span class="muted">${L`plads til ${st.now.max} ad gangen`}</span></span></div>
+      <div class="dsgrid">
+        <div>
+          <div class="dstiles">${tile(st.visitors.today, L("i dag"))}${tile(st.visitors.week, L("7 dage"))}${tile(st.visitors.month, L("30 dage"))}${tile(st.visitors.all, L("i alt"))}</div>
+          <div class="small muted dsh" style="margin-top:var(--sp-3)">${L("Besøgende pr. dag – de sidste 30 dage")}</div>
+          <div class="dschart">${days.map((d) => `<div class="dscol" title="${esc(dfmt(d.t))}: ${d.n}"><span class="dsv">${d.n || ""}</span><i class="${d.n ? "" : "z"}" style="height:${d.n ? Math.max(12, Math.round(100 * d.n / maxd)) : 3}%"></i></div>`).join("")}</div>
+          <div class="dsaxis small muted"><span>${esc(dfmt(days[0].t))}</span><span>${esc(dfmt(days[15].t))}</span><span>${L("i dag")}</span></div>
+        </div>
+        ${mini(L("Lande – 30 dage"), st.countries, (c) => `${cc(c.country)} ${esc(cname(c.country))}`)}
+        ${mini(L("Byer – 30 dage"), st.cities || [], (c) => `${cc(c.country)} ${esc(c.city)}<span class="muted">, ${esc(cname(c.country))}</span>`)}
+      </div>
+      ${st.log.length ? `<details class="small" style="margin-top:var(--sp-3)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Sted")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
+        ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${cc(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}${esc(cname(v.country))}</td><td>${v.live ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
       ${st.log.length && st.log.every((v) => v.country === "??") ? `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → kocheng.dk → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.")}</div>` : ""}
       ${st.log.some((v) => v.country !== "??") && !st.log.some((v) => v.city) ? `<div class="issue small" style="margin-top:var(--sp-2)">${L("Vil du også se byen? Slå det til: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.")}</div>` : ""}
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;

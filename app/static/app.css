@@ -473,3 +473,21 @@ html.demo #demoBox, html.demo #demoStats, html.demo h2:has(+ #demoStats) { displ
 html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app select:disabled, html.demo #app textarea:disabled { opacity: .5; cursor: not-allowed; }
 /* design rule: a card, list or table right under tabs, buttons or a filter row always gets --sp-3 above it (never touching) */
 #app > :not(h1, h2, h3, .card) + .card, #app > :not(h1, h2, h3, .card) + .list, #app > :not(h1, h2, h3) + table, .tabbar + * { margin-top: var(--sp-3); }
+
+/* demo visitors & demo settings: clear sections */
+.dsgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4);margin-top:var(--sp-3);align-items:start}
+@media (max-width:900px){.dsgrid{grid-template-columns:1fr 1fr}.dsgrid>div:first-child{grid-column:1/-1}}
+.dsh{font-weight:600;margin-bottom:var(--sp-1)}
+.dschart{display:flex;align-items:flex-end;gap:2px;height:64px;border-bottom:1px solid var(--line)}
+.dscol{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:3px}
+.dscol i{display:block;width:100%;background:var(--acc);border-radius:2px 2px 0 0}
+.dscol i.z{background:var(--line)}
+.dsv{font-size:.68rem;color:var(--muted);line-height:1;margin-bottom:2px}
+.dsaxis{display:flex;justify-content:space-between;margin-top:2px}
+.dsmini{width:100%;border-collapse:collapse;font-size:.85rem}
+.dsmini td{padding:calc(.22rem * var(--space) / .8) 0;border-bottom:1px solid var(--line);vertical-align:middle}
+.dsmini td.num{text-align:right;font-weight:600;width:2.5rem}
+.cc{display:inline-block;min-width:1.7em;text-align:center;font-size:.68rem;font-weight:700;letter-spacing:.03em;padding:.05rem .25rem;border:1px solid var(--line);border-radius:4px;color:var(--muted);vertical-align:1px}
+.dsec{border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:var(--sp-3)}
+.dsec h4{margin:0 0 var(--sp-2);font-size:.92rem}
+#demoBox > p:first-child + form > .dsec:first-child{border-top:0;padding-top:0}
