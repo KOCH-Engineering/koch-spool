@@ -481,8 +481,16 @@ route("overview", async () => {
       const when = new Date(e.ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       return `<div class="lrow latest"><span class="muted small nowrap when">${esc(when)}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${what}</span><span class="small nowrap what">${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` <span class="muted">– ${esc(L(e.note))}</span>` : ""}${!many && e.delta_g ? " · " + gr(e.delta_g) : ""}</span></div>`;
     };
-    return `<div class="card" style="padding:.3rem .8rem">${g.slice(0, 6).map(line).join("")}</div>`;
+    // a grouped line ("10 spools K026, K025 …") opens to show every spool in it
+    const groups = g.slice(0, 6);
+    return `<div class="card" style="padding:.3rem .8rem">${groups.map((x, i) => x.items.length > 1
+      ? `<div class="lgroup" data-lg="${i}">${line(x).replace('<div class="lrow latest">', `<div class="lrow latest more" role="button" tabindex="0" aria-expanded="false" title="${esc(L("Vis alle ruller"))}">`)}<div class="lsub" hidden>${x.items.map((e) => `<a class="lsubrow" href="#/spool/${e.spool_id}">${sw(e.color)}<span class="kbox sm">${esc(e.code)}</span><span class="t">${esc(e.brand)} ${esc(e.name)}</span></a>`).join("")}</div></div>`
+      : line(x)).join("")}</div>`;
   })()}`;
+  $$(".lrow.more").forEach((r) => {
+    const tog = (e) => { if (e.target.closest("a")) return; const sub = r.parentElement.querySelector(".lsub"), open = sub.hidden; sub.hidden = !open; r.setAttribute("aria-expanded", String(open)); };
+    r.onclick = tog; r.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tog(e); } };
+  });
   const hook = () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
     $$("[data-rate]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rate, +b.dataset.v, refresh)));
