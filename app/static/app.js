@@ -1242,11 +1242,33 @@ route("locations", async () => {
       ${!rl.length && !ra.length ? `<div class="muted small lrow">${L("Ingen placeringer endnu.")}</div>` : ""}</div>`;
   };
   const loose = ls.filter((l) => !l.room_id || !rs.some((r) => r.id === l.room_id));
-  app.innerHTML = L`<div class="row sp"><h1>Placeringer</h1><div class="row"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="locTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  // how room, area and location fit together – a small drawing that can be closed (and opened again with ?)
+  let hideHelp = false; try { hideHelp = localStorage.getItem("locHelp") === "0"; } catch (e) { /* private mode */ }
+  const help = `<div class="card lochelp" id="locHelp"${hideHelp ? " hidden" : ""}><button type="button" class="sm lhx" id="locHelpX" title="${esc(L("Skjul"))}">✕</button>
+    <svg viewBox="0 0 230 120" class="lhsvg" role="img" aria-label="${esc(L("Rum, område og placering"))}">
+      <rect x="4" y="4" width="222" height="112" rx="8" fill="none" stroke="#9aa3ad" stroke-width="2" stroke-dasharray="5 4"/>
+      <text x="14" y="21" class="lt room">${esc(L("Rum"))}</text>
+      <rect x="92" y="18" width="90" height="94" rx="3" fill="#fff" stroke="#1f2933" stroke-width="2.5"/>
+      <line x1="92" y1="49" x2="182" y2="49" stroke="#1f2933" stroke-width="2.5"/><line x1="92" y1="80" x2="182" y2="80" stroke="#1f2933" stroke-width="2.5"/>
+      <rect x="104" y="56" width="46" height="24" rx="2" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
+      <rect x="114" y="63" width="20" height="9" rx="1.5" fill="#fff" stroke="#e8590c" stroke-width="1.2"/>
+      <circle cx="166" cy="70" r="8" fill="#9aa3ad"/><circle cx="166" cy="70" r="3" fill="#fff"/>
+      <circle cx="113" cy="39" r="8" fill="#9aa3ad"/><circle cx="113" cy="39" r="3" fill="#fff"/><circle cx="133" cy="39" r="8" fill="#9aa3ad"/><circle cx="133" cy="39" r="3" fill="#fff"/>
+      <text x="14" y="62" class="lt area">${esc(L("Område"))}</text><line x1="60" y1="58" x2="90" y2="58" stroke="#1f2933" stroke-width="1.2"/>
+      <text x="14" y="98" class="lt loc">${esc(L("Placering"))}</text><line x1="66" y1="94" x2="104" y2="76" stroke="#e8590c" stroke-width="1.2"/>
+    </svg>
+    <div class="lhtxt"><div><b>${L("Rum")}</b> ${L("– fx Kontor, Gang, Lager.")}</div>
+      <div><b>${L("Område")}</b> <span class="muted">${L("(valgfrit)")}</span> ${L("– noget, der rummer flere placeringer: en reol med hylder, et skab, gulvet.")}</div>
+      <div><b class="acc">${L("Placering")}</b> ${L("– det præcise sted, rullen ligger, og som får sin egen label: Box 1, Hylde 3, Under skrivebordet.")}</div>
+      <div class="small muted">${L("Tommelfingerregel: kan du sætte en label på tingen, er det en placering.")}</div></div></div>`;
+  app.innerHTML = L`<div class="row sp"><h1>Placeringer <button type="button" class="sm lhq" id="locHelpQ" title="${esc(L("Hvad er rum, område og placering?"))}"${hideHelp ? "" : " hidden"}>?</button></h1><div class="row"><label class="row small muted" style="gap:.3rem" title="Tapen i labelprinteren">Tape<select id="locTape" style="width:auto">${[12, 18, 24, 36].map((t) => `<option ${String(t) === String(tp()) ? "selected" : ""}>${t}</option>`).join("")}</select>mm</label><button id="addRoom">+ Nyt rum</button><button class="pri" id="addLoc">+ Ny placering</button></div></div>
+  ${help}
   <div class="rooms">${rs.map(roomCard).join("")}
   ${loose.length ? `<div class="card room"><div class="rhead"><div class="grow"><h2>${rs.length ? L("Uden rum") : L("Alle placeringer")}</h2></div></div>${loose.map(row).join("")}</div>` : ""}</div>
   ${!ls.length && !rs.length ? L`<div class="card muted">Start med et rum (fx Kontor, Gang, Lager), giv det områder (fx Gulv, Reol 1, Reol 2), og læg placeringer i dem (fx "Hylde 2" eller "Under skrivebordet").</div>` : ""}`;
   $("#addLoc").onclick = () => editLoc(null);
+  const setHelp = (show) => { $("#locHelp").hidden = !show; $("#locHelpQ").hidden = show; try { localStorage.setItem("locHelp", show ? "1" : "0"); } catch (e) { /* private mode */ } };
+  $("#locHelpX").onclick = () => setHelp(false); $("#locHelpQ").onclick = () => setHelp(true);
   $("#locTape").onchange = (e) => { lsSet("tape", e.target.value); render(); };
   const tBefore = String(tp());
   tapeFromPrinter($("#locTape"), () => { if (String(lsGet("tape")) !== tBefore) render(); });
