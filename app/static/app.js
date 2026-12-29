@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
-const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"${c ? ` data-hex="${esc(c)}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"` : ""}></span>`;
+const sw = (c, cls = "") => `<span class="sw ${cls}${c ? "" : " nocol"}" style="background:${esc(c || "#ccc")}" data-hex="${esc(c || "")}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"></span>`;
 const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
 const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
@@ -823,25 +823,27 @@ function colourInfo(el) {
   const a = row && row.querySelector("a[href^='#/filament/']");
   const full = (a ? a.textContent : (row && (row.querySelector(".t, .fbname, h1") || {}).textContent) || "").trim();
   const brand = full.split(/\s+/)[0] || "";
-  const maker = makerColour(full, brand), guess = colourName(el.dataset.hex);
+  const maker = makerColour(full, brand), guess = el.dataset.hex ? colourName(el.dataset.hex) : "";
   return { maker, guess, see: SEE_THROUGH.test(maker || full), full };
 }
-const colDot = (hex, see, cls) => `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex)}"></i></span>`;
+const colDot = (hex, see, cls) => `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex || (see ? "#ffffff" : "#cccccc"))}"></i></span>`;
+const colTitle = (c, hex) => c.maker || c.guess || (hex ? L("Ukendt farve") : L("Ingen farve angivet"));
 function showColour(el) {
   const c = colourInfo(el), hex = el.dataset.hex;
-  dialog(`<div class="colpop">${colDot(hex, c.see, "bigsw")}<div><div class="colname">${esc(c.maker || c.guess || L("Ukendt farve"))}</div>
+  dialog(`<div class="colpop">${colDot(hex, c.see, "bigsw")}<div><div class="colname">${esc(colTitle(c, hex))}</div>
     ${c.see ? `<div>${L("Gennemsigtig")}</div>` : ""}
-    ${c.maker && c.guess ? `<div class="muted small">${L`ligner ${esc(c.guess.toLowerCase())} på skærmen`}</div>` : !c.maker ? `<div class="muted small">${L("gættet ud fra farven på skærmen")}</div>` : ""}
+    ${!hex ? `<div class="muted small">${L("Filamentet har ingen farve gemt – sæt den under Ret filament")}</div>` : c.maker && c.guess ? `<div class="muted small">${L`ligner ${esc(c.guess.toLowerCase())} på skærmen`}</div>` : !c.maker ? `<div class="muted small">${L("gættet ud fra farven på skærmen")}</div>` : ""}
     ${c.full ? `<div class="muted small" style="margin-top:.3rem">${esc(c.full)}</div>` : ""}</div></div>`, null);
 }
-document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("a, button, label, .chip, #dlg")) { e.preventDefault(); showColour(el); } });
+// capture phase: a dot inside a row link shows the colour instead of opening the row
+document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("button, label, .chip, #dlg, .aitab")) { e.preventDefault(); e.stopPropagation(); showColour(el); } }, true);
 // hover: a small card with the colour bigger and its name (mouse only – touch uses the click)
 let colTip = null;
 document.addEventListener("pointerover", (e) => {
   const el = e.pointerType === "mouse" && e.target.closest?.(".sw[data-hex]"); if (!el || el.closest("#dlg")) return;
   const c = colourInfo(el);
   colTip?.remove(); colTip = document.createElement("div"); colTip.className = "coltip";
-  colTip.innerHTML = `${colDot(el.dataset.hex, c.see, "midsw")}<span><b>${esc(c.maker || c.guess || L("Ukendt farve"))}</b>${c.see ? `<br><span>${L("Gennemsigtig")}</span>` : ""}${!c.maker && c.guess ? `<br><span class="muted">${L("gættet ud fra skærmfarven")}</span>` : ""}</span>`;
+  colTip.innerHTML = `${colDot(el.dataset.hex, c.see, "midsw")}<span><b>${esc(colTitle(c, el.dataset.hex))}</b>${c.see ? `<br><span>${L("Gennemsigtig")}</span>` : ""}${!el.dataset.hex ? `<br><span class="muted">${L("ingen farve gemt")}</span>` : !c.maker && c.guess ? `<br><span class="muted">${L("gættet ud fra skærmfarven")}</span>` : ""}</span>`;
   document.body.appendChild(colTip);
   const r = el.getBoundingClientRect(), t = colTip.getBoundingClientRect();
   colTip.style.left = Math.max(6, Math.min(innerWidth - t.width - 6, r.left + r.width / 2 - t.width / 2)) + "px";
@@ -1859,10 +1861,35 @@ route("settings", async () => {
   </section>
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+  <h2>Opdatering</h2><div class="card" id="ptCard"><div class="small muted">…</div></div>
   <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div></div>
   </section>`;
+  // install new versions at once: the app asks Portainer to pull and redeploy (polling every 5 min stays as fallback)
+  const ptShow = async (msg) => {
+    const p = await api("/api/portainer").catch(() => null), el = $("#ptCard"); if (!p || !el) return;
+    el.innerHTML = L`<p class="small muted" style="margin-top:0">Portainer henter selv nye versioner hvert 5. minut. Med adressen og en adgangsnøgle beder appen Portainer installere med det samme, når en ny version er klar – også når du trykker F5.</p>
+      <form id="ptForm" class="form"><label class="f">Portainers adresse<input name="url" value="${esc(p.url)}" placeholder="fx https://10.0.0.20:9443" autocomplete="off"></label>
+      <label class="f">Stakkens navn<input name="stack" value="${esc(p.stack)}" placeholder="koch-spool"></label>
+      <label class="f full">Adgangsnøgle (Access token)<input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="${p.token_set ? L("gemt – skriv en ny for at skifte") : "ptr_…"}"></label>
+      <label class="row small full"><input type="checkbox" name="auto" ${p.auto ? "checked" : ""}> Installer straks, når en ny version er klar</label>
+      <div class="row full"><button class="pri">Gem og test</button>${p.token_set && !p.from_env ? L`<button type="button" class="del" id="ptClr">Fjern nøglen</button>` : ""}${VERSION.update && p.token_set ? L`<button type="button" id="ptNow">⬇️ Installer ${esc(VERSION.latest)} nu</button>` : ""}</div></form>
+      <div id="ptMsg" class="small" style="margin-top:.4rem">${msg || ""}</div>
+      <details class="small muted" style="margin-top:.4rem"><summary>Sådan får du en adgangsnøgle</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
+        <li>Åbn Portainer → klik på dit brugernavn øverst til højre → <b>My account</b>.</li>
+        <li>Under <b>Access tokens</b>: <b>Add access token</b>, skriv fx "KOCH Spool", tryk <b>Add access token</b>.</li>
+        <li>Kopiér nøglen (ptr_…) – den vises kun én gang – og sæt den ind her.</li></ol></details>`;
+    $("#ptForm").onsubmit = async (e) => {
+      e.preventDefault(); const f = e.target;
+      const b = { url: f.url.value, stack: f.stack.value, auto: f.auto.checked, test: true }; if (f.token.value) b.token = f.token.value;
+      try { const r = await put("/api/portainer", b); ptShow(`<span class="pill ok">${L("Forbundet")}</span> ${L`stakken ${esc(r.test.stack)} er fundet`}`); }
+      catch (err) { ptShow(`<div class="issue warn">${esc(err.message)}</div>`); }
+    };
+    if ($("#ptClr")) $("#ptClr").onclick = async () => { await put("/api/portainer", { clear_token: true }); ptShow(); };
+    if ($("#ptNow")) $("#ptNow").onclick = async () => { try { await post("/api/update/install", {}); ptShow(L`<span class="pill ok">Sendt</span> Portainer installerer nu – siden genindlæser selv om et øjeblik.`); } catch (err) { ptShow(`<div class="issue warn">${esc(err.message)}</div>`); } };
+  };
+  ptShow();
   const showTab = (k) => {
     $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
     $$("[data-stab]").forEach((b) => b.classList.toggle("on", b.dataset.stab === k));
@@ -2199,7 +2226,12 @@ function updBanner() {
   const list = (VERSION.coming || []).map((c) => `• ${c.msg}`).join("\n");
   if (VERSION.update) {
     el.className = "updbar ready";
-    el.innerHTML = L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres inden for 5 min · siden genindlæser selv` + ((VERSION.coming || [])[0] ? ` · <span class="msg">${esc(VERSION.coming[0].msg)}</span>` : "");
+    el.innerHTML = (VERSION.installing ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> installeres nu – siden genindlæser selv om et øjeblik`
+      : VERSION.install_error ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – Portainer kunne ikke installere den nu (${esc(VERSION.install_error)}); den kommer inden for 5 min`
+      : L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres inden for 5 min · siden genindlæser selv`)
+      + (!VERSION.installing && VERSION.can_install ? ` <button type="button" class="sm" id="updNow">${L("Installer nu")}</button>` : "")
+      + ((VERSION.coming || [])[0] ? ` · <span class="msg">${esc(VERSION.coming[0].msg)}</span>` : "");
+    const b = $("#updNow"); if (b) b.onclick = async (e) => { e.stopPropagation(); b.disabled = true; try { await post("/api/update/install", {}); VERSION.installing = true; updBanner(); } catch (err) { toast(err.message); b.disabled = false; } };
   } else if (VERSION.building) {
     el.className = "updbar building";
     el.innerHTML = L`⏳ Ny version <b>${esc(VERSION.pending)}</b> bygges på GitHub – ca. 3–4 min` + (VERSION.pending_msg ? ` · <span class="msg">${esc(VERSION.pending_msg)}</span>` : "");

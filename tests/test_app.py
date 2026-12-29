@@ -419,3 +419,29 @@ def test_stock_rows_keep_their_currency_totals_are_dkk(srv, monkeypatch):
     assert it["value"] == 14.9 and it["value_currency"] == "EUR"
     assert d["total"]["currency"] == "DKK" and d["total"]["value"] == round(14.9 * 7.461 + 50, 2)
     assert d["fx"]["date"] == "2026-12-28" and d["fx"]["rates"] == {"EUR": 7.461}
+
+
+def test_portainer_install_keeps_stack_env_and_hides_token(srv, monkeypatch):
+    s, c = srv
+    calls = []
+    stack = {"Id": 7, "Name": "koch-spool", "EndpointId": 3, "Env": [{"name": "OPENROUTER_KEY", "value": "x"}],
+             "GitConfig": {"ReferenceName": "refs/heads/main"}}
+
+    def fake(conf, method, path, body=None):
+        calls.append((method, path, body))
+        return [stack, {"Id": 8, "Name": "partdb"}] if path == "/api/stacks" else {"Id": 7}
+    monkeypatch.setattr(s, "_pt_call", fake)
+    assert c.put("/api/portainer", json={"url": "https://10.0.0.20:9443/", "token": "short"}).status_code == 400
+    r = c.put("/api/portainer", json={"url": "https://10.0.0.20:9443", "token": "ptr_" + "a" * 40, "test": True}).json()
+    assert r["token_set"] and r["test"]["stack"] == "koch-spool" and "aaaa" not in str(r) and "aaaa" not in c.get("/api/portainer").text
+    assert "aaaa" not in c.get("/api/export").text
+    s.pt_install("abc1234")
+    m, path, body = calls[-1]
+    assert m == "PUT" and path == "/api/stacks/7/git/redeploy?endpointId=3"
+    assert body["env"] == stack["Env"] and body["pullImage"] and body["repositoryReferenceName"] == "refs/heads/main"
+    # automatic: once per new version
+    n = len(calls); s._pt.update(sha="", t=0)
+    s._pt_auto("def5678"); s.time.sleep(0.3); s._pt_auto("def5678"); s.time.sleep(0.3)
+    assert sum(1 for x in calls[n:] if x[0] == "PUT") == 1
+    c.put("/api/portainer", json={"stack": "nope", "auto": False})
+    assert c.put("/api/portainer", json={"test": True}).status_code == 404

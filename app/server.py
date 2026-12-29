@@ -579,14 +579,134 @@ def system_api():
     return system_status()
 
 
+# ------------------------------------------------------------------ install a new version at once via Portainer
+# Portainer polls GitHub every 5 minutes. With its address and an access token the app asks Portainer to pull
+# and redeploy the stack right away when a new image is ready (also on F5). Polling stays on as the fallback.
+# The token is a secret: kept in meta (or env PORTAINER_TOKEN), never sent to the browser, never in a backup.
+_pt = {"sha": "", "t": 0, "msg": "", "ok": None}
+
+
+def _pt_conf():
+    with tx() as c:
+        return {"url": (os.environ.get("PORTAINER_URL") or _meta(c, "portainer_url") or "").rstrip("/"),
+                "token": os.environ.get("PORTAINER_TOKEN") or _meta(c, "portainer_token") or "",
+                "stack": _meta(c, "portainer_stack") or "koch-spool", "auto": (_meta(c, "portainer_auto") or "1") == "1"}
+
+
+def _pt_call(conf, method, path, body=None):
+    import ssl
+    ctx = ssl.create_default_context()
+    if re.match(r"^https://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.|[^/]*\.local\b)", conf["url"]):
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE      # Portainer's own self-signed certificate on the LAN
+    req = urllib.request.Request(conf["url"] + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"X-API-Key": conf["token"], "Content-Type": "application/json", "User-Agent": APP_NAME})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ctx) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise HTTPException(502, f"Portainer svarede {e.code}: {detail or e.reason}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Kunne ikke nå Portainer på {conf['url']}: {e}")
+    return json.loads(raw or b"null")
+
+
+def _pt_stack(conf):
+    if not (conf["url"] and conf["token"]):
+        raise HTTPException(400, "Portainer er ikke sat op (adresse og adgangsnøgle)")
+    stacks = _pt_call(conf, "GET", "/api/stacks") or []
+    st = next((x for x in stacks if str(x.get("Name", "")).lower() == conf["stack"].lower()), None)
+    if not st:
+        raise HTTPException(404, f"Fandt ingen stak ved navn '{conf['stack']}' i Portainer (der er: {', '.join(x.get('Name', '') for x in stacks) or 'ingen'})")
+    return st
+
+
+def pt_install(sha=""):
+    """Ask Portainer to pull the image and redeploy the stack now. The stack's own environment is sent back
+    unchanged (Portainer replaces it with what the call carries)."""
+    conf = _pt_conf()
+    st = _pt_stack(conf)
+    ref = (st.get("GitConfig") or {}).get("ReferenceName") or "refs/heads/main"
+    applog("update", f"Beder Portainer installere {sha[:7] or 'nyeste version'} nu (stak {st.get('Name')})")
+    _pt.update(sha=sha, t=time.time(), msg="installing", ok=None)
+    _pt_call(conf, "PUT", f"/api/stacks/{st['Id']}/git/redeploy?endpointId={st.get('EndpointId')}",
+             {"env": st.get("Env") or [], "prune": False, "pullImage": True, "repositoryReferenceName": ref,
+              "repositoryAuthentication": False, "stackName": st.get("Name")})
+    _pt.update(ok=True)
+    return {"ok": True, "stack": st.get("Name")}
+
+
+def _pt_auto(sha):
+    """At most once per new version (again after 3 minutes if it did not take)."""
+    if _pt["sha"] == sha and time.time() - _pt["t"] < 180:
+        return
+    conf = _pt_conf()
+    if not (conf["auto"] and conf["url"] and conf["token"]):
+        return
+    _pt.update(sha=sha, t=time.time(), msg="installing", ok=None)
+
+    def run():
+        try:
+            pt_install(sha)
+        except Exception as e:  # noqa: BLE001
+            _pt.update(ok=False, msg=str(getattr(e, "detail", e)))
+            applog("update", f"Portainer kunne ikke installere {sha[:7]}: {_pt['msg']}", "warn")
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.get("/api/portainer")
+def portainer_settings():
+    conf = _pt_conf()
+    return {"url": conf["url"], "stack": conf["stack"], "auto": conf["auto"], "token_set": bool(conf["token"]),
+            "from_env": bool(os.environ.get("PORTAINER_TOKEN")), "last": {k: _pt[k] for k in ("sha", "t", "msg", "ok")}}
+
+
+@app.put("/api/portainer")
+def portainer_save(body: dict = Body(...)):
+    with tx() as c:
+        if "url" in body:
+            u = str(body.get("url") or "").strip().rstrip("/")
+            if u and not re.match(r"^https?://[^\s/]+(:\d+)?$", u):
+                raise HTTPException(400, "Adressen skal være fx https://10.0.0.20:9443 (uden sti)")
+            _set_meta(c, "portainer_url", u)
+        if body.get("token"):
+            t = str(body["token"]).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_\-\.=+/]{20,300}", t):
+                raise HTTPException(400, "Det ligner ikke en Portainer-adgangsnøgle (ptr_…)")
+            _set_meta(c, "portainer_token", t)
+        if body.get("clear_token"):
+            _set_meta(c, "portainer_token", "")
+        if "stack" in body:
+            _set_meta(c, "portainer_stack", re.sub(r"[^\w\-\.]", "", str(body.get("stack") or ""))[:60] or "koch-spool")
+        if "auto" in body:
+            _set_meta(c, "portainer_auto", "1" if body["auto"] else "0")
+    out = portainer_settings()
+    if body.get("test"):
+        st = _pt_stack(_pt_conf())
+        out["test"] = {"stack": st.get("Name"), "id": st.get("Id"), "git": bool(st.get("GitConfig"))}
+    applog("update", "Portainer-indstillinger gemt")
+    return out
+
+
+@app.post("/api/update/install")
+def update_install():
+    new = latest_built(True) if SHA != "dev" else ""
+    return pt_install(new)
+
+
 @app.get("/api/version")
 def version(fresh: int = 0):
     new = latest_built(bool(fresh)) if SHA != "dev" else ""
     upd = bool(new) and not new.startswith(SHA[:7])
+    if upd:
+        _pt_auto(new)            # a new version is ready: ask Portainer to install it now (if set up)
     cat = catalog()
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
             "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
+            "installing": upd and _pt["sha"] == new and _pt["ok"] is not False and time.time() - _pt["t"] < 300,
+            "install_error": _pt["msg"] if upd and _pt["sha"] == new and _pt["ok"] is False else "",
+            "can_install": bool(_pt_conf()["token"] and _pt_conf()["url"]),
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
             "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),
