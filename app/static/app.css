@@ -432,3 +432,4 @@ body.demo .nodemo{display:none!important}
 /* the demo shows no money: hide the value column (the last one) in the stock tables */
 body.demo .stocktab th:last-child,body.demo .stocktab td:last-child{display:none}
 body.demo .stockcard .row.sp > .small{display:none}
+#demoBox b.ok{color:var(--ok)}#demoBox .warn{color:var(--warn)}

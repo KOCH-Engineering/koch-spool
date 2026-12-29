@@ -1461,4 +1461,8 @@ window.I18N_EN = {
   "Rum – {} placering(er) og {} område(r)": "Room – {} location(s) and {} area(s)",
   "Placering i {} – her ligger rullerne, og den har sin egen label": "Location in {} – the spools lie here, and it has its own label",
   "Placering – her ligger rullerne, og den har sin egen label": "Location – the spools lie here, and it has its own label",
+  "Appen er kaldt på:": "The app is reached on:",
+  "lige nu": "just now",
+  "{} min siden": "{} min ago",
+  "{} er ikke set endnu: tjek ruten i Cloudflare, og at \"HTTP Host Header\" er tom": "{} not seen yet: check the route in Cloudflare and that \"HTTP Host Header\" is empty",
 };

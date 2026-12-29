@@ -464,8 +464,16 @@ async def _demo(request: Request, call_next, conf):
     return resp
 
 
+_seen_hosts = {}      # the addresses the app is reached on (host -> last time) – shown in the Demo card
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    h = (request.headers.get("host") or "").split(":")[0].strip().lower()[:80]
+    if h:
+        _seen_hosts[h] = time.time()
+        if len(_seen_hosts) > 30:
+            _seen_hosts.pop(min(_seen_hosts, key=_seen_hosts.get), None)
     demo, conf = is_demo(request)
     if demo:
         return await _demo(request, call_next, conf)
@@ -480,7 +488,9 @@ async def guard(request: Request, call_next):
 @app.get("/api/demo")
 def demo_settings():
     d = _demo_conf()
-    return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST"))}
+    seen = sorted(_seen_hosts, key=lambda k: -_seen_hosts[k])[:8]
+    return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST")),
+            "seen": [{"host": k, "ago": int(time.time() - _seen_hosts[k])} for k in seen]}
 
 
 @app.put("/api/demo")
