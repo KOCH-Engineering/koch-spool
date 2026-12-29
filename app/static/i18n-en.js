@@ -1525,4 +1525,6 @@ window.I18N_EN = {
   "← Status": "← Status",
   "⚙️ Se indstillingerne": "⚙️ See the settings",
   "Vises ikke i demoen": "Not shown in the demo",
+  "🌍 Demo: {} kigger nu · {} i dag · {} på 30 dage →": "🌍 Demo: {} looking now · {} today · {} in 30 days →",
+  "Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → kocheng.dk → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.": "Cloudflare does not send the country yet. Turn it on: Cloudflare → kocheng.dk → Network → IP Geolocation: On (or Rules → Settings → Managed Transforms → Add visitor location headers). New visits then get a country.",
 };

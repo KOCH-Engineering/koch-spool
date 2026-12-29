@@ -455,9 +455,13 @@ function printerCard(p) {
 }
 let statusTimer = null;
 route("overview", async () => {
+  if (!VERSION.demo && VERSION.demo_host) setTimeout(() => api("/api/demo/stats").then((st) => {
+    const a = $("#ovDemo"); if (!a) return;
+    a.textContent = L`🌍 Demo: ${st.now.inside} kigger nu · ${st.visitors.today} i dag · ${st.visitors.month} på 30 dage →`; a.hidden = false;
+  }).catch(() => {}), 0);
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
-  <div class="row sp"><h1>Oversigt</h1><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
+  <div class="row sp"><div class="row" style="align-items:center;gap:var(--sp-3)"><h1>Oversigt</h1><a id="ovDemo" class="small" href="#/settings?tab=deling" hidden></a></div><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
   ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får ID</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   <h2>Lager</h2>${(() => {
@@ -2024,7 +2028,7 @@ const settingsPage = async () => {
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
-  <h2>Demo</h2><div class="card" id="demoBox"><div class="small muted">…</div></div><div class="card" id="demoStats" style="margin-top:var(--sp-3)"><div class="small muted">…</div></div>
+  <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
   <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
@@ -2098,6 +2102,7 @@ const settingsPage = async () => {
       ${st.countries.length ? `<div class="row small" style="gap:var(--sp-1);margin-top:var(--sp-2)"><span class="muted">${L("Lande (30 dage):")}</span>${st.countries.map((c) => `<span class="chip" title="${esc(cname(c.country))}">${flag(c.country)} ${esc(cname(c.country))} <b>${c.n}</b></span>`).join("")}</div>` : `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ingen besøg endnu.")}</div>`}
       ${st.log.length ? `<details class="small" style="margin-top:var(--sp-2)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Land")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
         ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${flag(v.country)} ${esc(cname(v.country))}</td><td>${v.live ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
+      ${st.log.length && st.log.every((v) => v.country === "??") ? `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → kocheng.dk → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.")}</div>` : ""}
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Landet kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
   };
   statsShow(); const statsT = setInterval(statsShow, 30000);
