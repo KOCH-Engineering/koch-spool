@@ -1,7 +1,7 @@
-<!-- Source of ../share.png: open in Chrome at 1200×630 and take a screenshot (see README) -->
+<!-- Source of ../share.png: open in Chrome, 1200x630 window at 2x zoom (device scale 2), screenshot = 2400x1260 -->
 <!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box} body{margin:0;width:1200px;height:630px;position:relative;overflow:hidden;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1f2937}
-.left{position:absolute;left:0;top:0;width:560px;height:630px;background:url(share-left.png)}
+.left{position:absolute;left:0;top:0;width:560px;height:630px}
 .right{position:absolute;left:560px;top:0;width:640px;height:630px;background:linear-gradient(160deg,#fff4eb 0%,#ffe3cf 60%,#ffd7bf 100%)}
 .win{position:absolute;left:28px;top:34px;width:584px;height:396px;background:#f3f4f6;border-radius:12px;box-shadow:0 18px 40px rgba(120,60,20,.22);overflow:hidden;border:1px solid #e5e7eb}
 .bar{height:30px;background:#fff;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;gap:6px;padding:0 10px}
@@ -26,7 +26,14 @@
 .lk{display:inline-block;border:2px solid #111;border-radius:3px;padding:0 5px;font-weight:900;font-size:16px;margin-top:5px} .lm{font-size:10px;margin-left:5px}
 .label img{width:60px;height:60px}
 .cap{position:absolute;left:398px;top:556px;font-size:11.5px;color:#7c2d12;white-space:nowrap}
-</style></head><body><div class="left"></div><div class="right">
+</style></head><body><div class="left" style="background:#fff;padding:56px 0 0 56px">
+<img src="../logo.svg" style="height:68px;display:block">
+<div style="margin-top:34px;font-size:17px;font-weight:800;letter-spacing:.12em;color:#c2410c">KOCH SPOOL TRACKER</div>
+<div style="margin-top:6px;font-size:47px;line-height:1.06;font-weight:800;color:#1f2937;letter-spacing:-.01em;width:480px">Know every spool – how much is left and where it is.</div>
+<div style="margin-top:26px;width:130px;height:6px;border-radius:3px;background:#ea580c"></div>
+<div style="margin-top:26px;font-size:19.5px;line-height:1.5;color:#374151;width:490px">Scan, label and weigh your filament. Your Prusa printers take off what they use – and it tells you what will print, and what worked for others.</div>
+<div style="position:absolute;left:56px;bottom:34px;font-size:17px;color:#4b5563"><b style="color:#1f2937">Free · self-hosted</b> · Raspberry Pi or NAS · no cloud</div>
+</div><div class="right">
 <div class="win"><div class="bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span><span class="url">🔒 demo.kocheng.dk</span></div>
 <div class="nav"><b>KOCH Spool</b><span>Scan</span><span>Overview</span><span>Filaments</span><span>Spools</span><span>Stock</span><span>Locations</span></div>
 <div class="grid">
