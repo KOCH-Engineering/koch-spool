@@ -40,6 +40,11 @@
   ul.ticks li::before { content: "✓"; position: absolute; left: 0; color: var(--acc); font-weight: 800; }
   .phone { width: 54mm; border: 9px solid #1f2933; border-radius: 34px; overflow: hidden; box-shadow: 0 10px 28px rgba(31,41,51,.25); background: #1f2933; }
   .phone img { width: 100%; display: block; border-radius: 24px; }
+  .hl { margin: 4mm 0; border: 2px solid var(--acc); border-radius: 12px; padding: 3.5mm 4.5mm; background: linear-gradient(135deg, #fff7f0, #fff); }
+  .hlhead { display: flex; flex-direction: column; gap: 1mm; margin-bottom: 3mm; } .hlhead b { font-size: 17px; color: var(--ink); } .hlhead span { font-size: 13px; color: var(--muted); }
+  .hlsteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; font-size: 12.6px; color: var(--muted); line-height: 1.4; }
+  .hlsteps b { display: block; color: var(--ink); font-size: 14px; margin-bottom: .6mm; }
+  .hlsteps i { font-style: normal; display: inline-flex; width: 6mm; height: 6mm; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 700; font-size: 12px; align-items: center; justify-content: center; margin-bottom: 1.2mm; }
   .callout { background: var(--soft); border-left: 4px solid var(--acc); padding: 3.5mm 4.5mm; border-radius: 6px; font-size: 13.5px; }
   .foot { position: absolute; left: 16mm; right: 16mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
   .hero { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4mm; }
@@ -65,7 +70,14 @@
   <h1>Know every spool –<br>how much is left, where it is, and what it is.</h1>
   <div class="bar"></div>
   <p class="lead">Scan a spool, put it on a shelf, print a label. KOCH Spool Tracker keeps the weight, place and history of every roll of filament – and takes off what your Prusa printers use, all by itself.</p>
-  <img class="shot crop" src="img/overview.jpg" alt="Overview with printers, the next spool number and stock" style="margin:4mm 0 5mm;height:74mm">
+  <div class="hl">
+    <div class="hlhead"><b>Unknown box? Scan it – the AI does the rest.</b><span>Where other inventories stop at "barcode not found", KOCH Spool finds the product.</span></div>
+    <div class="hlsteps">
+      <div><i>1</i><b>Scan</b>Hold the phone to any box – EAN, UPC, Code 128 or QR, read live in the camera.</div>
+      <div><i>2</i><b>Find with AI</b>One tap: the AI finds that exact product online and fills in name, material, temperatures, weights, picture and price.</div>
+      <div><i>3</i><b>Tick and save</b>You see where each value came from and keep what is right. A finished filament in seconds.</div>
+    </div>
+  </div>
   <div class="grid3">
     <div class="tile"><div class="ic">📷</div><h3>Scan it in</h3><p>Phone or webcam reads Prusament QR codes, EAN barcodes, its own labels – and hand-written spool numbers.</p></div>
     <div class="tile"><div class="ic">🏷️</div><h3>One-click labels</h3><p>Prints straight to a Brother P-touch on the network, sized to the tape that is loaded.</p></div>
