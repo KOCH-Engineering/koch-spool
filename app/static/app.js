@@ -1313,6 +1313,58 @@ function zxPicture(src, w, h) {
   }
   return null;
 }
+// zxing-cpp as WebAssembly (zxing-wasm): far stronger than the old zxing-js – finds codes in the whole picture, any size,
+// rotated or inverted, and also Code 128 with an EAN number inside (e.g. Creality boxes). zxing-js stays as the fallback.
+let ZXW = null;
+function loadZXW() {
+  if (ZXW) return ZXW;
+  ZXW = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = "/static/vendor/zxing-wasm/reader.js";
+    sc.onload = () => {
+      try {
+        ZXingWASM.prepareZXingModule({ overrides: { locateFile: (p, pre) => (p.endsWith(".wasm") ? "/static/vendor/zxing-wasm/" + p : pre + p) }, fireImmediately: true });
+        res(ZXingWASM);
+      } catch (e) { rej(e); }
+    };
+    sc.onerror = rej; document.head.append(sc);
+  }).catch((e) => { ZXW = null; throw e; });
+  return ZXW;
+}
+const ZXW_FORMATS = ["QRCode", "EAN13", "EAN8", "UPCA", "UPCE", "Code128", "Code39", "ITF", "DataMatrix"];
+async function zxwRead(cv, binarizer) {
+  const Z = await loadZXW();
+  const id = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height);
+  const r = await Z.readBarcodes(id, { formats: ZXW_FORMATS, tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 4, binarizer });
+  return r.filter((x) => x.isValid && x.text).map((x) => x.text.trim()).filter(Boolean);
+}
+// the whole picture (and, for plain numbers, a second black-and-white method that must agree – noise like a trouser leg
+// can look like a number); then the old reader as a fallback
+async function zxBest(src, w, h) {
+  try {
+    const k = Math.min(1, 3000 / Math.max(w, h));
+    for (const deg of [0, -6, 6]) {                          // a photo held a little crooked: try it turned a few degrees
+      const cv = document.createElement("canvas"); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      const g = cv.getContext("2d", { willReadFrequently: true });
+      if (deg) { g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.translate(cv.width / 2, cv.height / 2); g.rotate(deg * Math.PI / 180); g.translate(-cv.width / 2, -cv.height / 2); }
+      g.drawImage(src, 0, 0, cv.width, cv.height);
+      const a = await zxwRead(cv, "LocalAverage");
+      const word = a.find((t) => !/^\d+$/.test(t)); if (word) return word;
+      if (a.length) {
+        const b = await zxwRead(cv, "GlobalHistogram");
+        const both = a.find((t) => b.includes(t)); if (both) return both;
+        if (a.length === 1 && /^\d{8,14}$/.test(a[0]) && eanOk(a[0])) return a[0];   // a valid EAN/UPC check digit is the second confirmation
+      }
+      if (w * h < 400000) break;                              // live video frames: no extra turns, keep it fast
+    }
+  } catch {}
+  try { await loadZXing(); return zxPicture(src, w, h); } catch { return null; }
+}
+function eanOk(t) {
+  if (![8, 12, 13, 14].includes(t.length)) return false;
+  const d = t.split("").map(Number), c = d.pop();
+  const s = d.reverse().reduce((a, x, i) => a + x * (i % 2 ? 1 : 3), 0);
+  return (10 - (s % 10)) % 10 === c;
+}
 function loadZXing() {
   return window.ZXing ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "/static/vendor/zxing.min.js"; sc.onload = res; sc.onerror = rej; document.head.append(sc); });
 }
@@ -1469,21 +1521,22 @@ route("scan", async () => {
       await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) { const t = result.getText(); if (/^\d+$/.test(t) && liveLast !== t) { liveLast = t; return; } liveLast = ""; const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(t); } });
     } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
-  // extra reader next to ZXing's own: every 0.7 s the middle of the picture is enlarged and tried again – small barcodes on boxes
+  // the strong reader (zxing-cpp/WebAssembly) on the live picture three times a second – no photo needed
+  let zxBusy = false;
   const zxTimer = setInterval(() => {
     const v = $("#sVid");
     if (!v) { clearInterval(zxTimer); return; }
-    if (kOn || !scanner || !v.videoWidth || scanBusy) return;
-    try { const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) { snapPic(v, v.videoWidth, v.videoHeight); handle(t); } } catch {}
-  }, 700);
+    if (kOn || !scanner || !v.videoWidth || scanBusy || zxBusy) return;
+    zxBusy = true;
+    zxBest(v, v.videoWidth, v.videoHeight).then((t) => { if (t && v.videoWidth) { snapPic(v, v.videoWidth, v.videoHeight); handle(t); } }).catch(() => {}).finally(() => { zxBusy = false; });
+  }, 330);
   $("#sPhoto input").onchange = async (e) => {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return;
     const res = $("#sRes"); res.innerHTML = L`<div class="card muted">Læser stregkoden på billedet…</div>`;
     try {
-      await loadZXing();
       const img = await createImageBitmap(file, { imageOrientation: "from-image" });
       snapPic(img, img.width, img.height);
-      let t = zxPicture(img, img.width, img.height);
+      let t = await zxBest(img, img.width, img.height);
       if (!t) {
         res.innerHTML = L`<div class="card muted">Stregerne kunne ikke læses – læser tallene under dem… (første gang hentes læseren, ca. 6 MB)</div>`;
         const cv = document.createElement("canvas"); const k = Math.min(1, 1800 / img.width); cv.width = img.width * k; cv.height = img.height * k;
@@ -1546,7 +1599,7 @@ route("scan", async () => {
     const v = $("#sVid");
     if (v.videoWidth && !kOn) {
       snapPic(v, v.videoWidth, v.videoHeight);
-      try { await loadZXing(); const t = zxPicture(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t); } } catch {}
+      try { const t = await zxBest(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t); } } catch {}
       res.innerHTML = L`<div class="card muted">🔢 Læser tallene under stregkoden…</div>`;
       try { await loadOCR(); const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d").drawImage(v, 0, 0);
         const d = await KochOCR.digits(cv); if (d) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(d); } } catch {}

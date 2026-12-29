@@ -89,3 +89,5 @@ Ukendt tag giver `404` med `{"unknown_tag": true}`.
 
 ---
 KOCH Engineering, Henrik J. Koch, Denmark – [LinkedIn](https://www.linkedin.com/in/henrikjkoch/)
+
+- **Stregkoder læses med zxing-cpp (WebAssembly)** – live i kameraet uden at tage billede, eller fra et foto i fuld opløsning; også Code 128 med et EAN-nummer i (fx Creality-æsker), skæve og slørede billeder.

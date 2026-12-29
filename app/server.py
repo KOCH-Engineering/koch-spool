@@ -8,6 +8,8 @@ import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, u
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
+import mimetypes
+mimetypes.add_type("application/wasm", ".wasm")   # the barcode reader (zxing-wasm) is streamed only with the right type
 from fastapi.staticfiles import StaticFiles
 
 APP_NAME = os.environ.get("APP_NAME", "KOCH Spool Tracker")
