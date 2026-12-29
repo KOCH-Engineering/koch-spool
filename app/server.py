@@ -488,7 +488,8 @@ def _demo_visit(sid, request, now, path):
         with tx() as c:
             _demo_vdb(c)
             c.execute("""INSERT INTO demo_visits(day,sid,country,first,last,hits,pages) VALUES(?,?,?,?,?,?,?)
-                         ON CONFLICT(day,sid) DO UPDATE SET last=excluded.last, hits=hits+excluded.hits, pages=pages+excluded.pages""",
+                         ON CONFLICT(day,sid) DO UPDATE SET last=excluded.last, hits=hits+excluded.hits, pages=pages+excluded.pages,
+                         country=CASE WHEN excluded.country != '??' THEN excluded.country ELSE country END""",
                       (day, sid[:32], cc, now, now, 0 if page else n, 1 if page else 0))
             if int(now) % 97 == 0:
                 c.execute("DELETE FROM demo_visits WHERE day < ?", (time.strftime("%Y-%m-%d", time.localtime(now - 365 * 86400)),))
