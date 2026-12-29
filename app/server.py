@@ -596,7 +596,7 @@ def _pt_conf():
 def _pt_call(conf, method, path, body=None):
     import ssl
     ctx = ssl.create_default_context()
-    if re.match(r"^https://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.|[^/]*\.local\b)", conf["url"]):
+    if re.match(r"^https://(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|localhost|127\.|host\.docker\.internal|portainer[:/]|[^/]*\.local\b)", conf["url"]):
         ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE      # Portainer's own self-signed certificate on the LAN
     req = urllib.request.Request(conf["url"] + path, method=method, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"X-API-Key": conf["token"], "Content-Type": "application/json", "User-Agent": APP_NAME})
@@ -611,9 +611,45 @@ def _pt_call(conf, method, path, body=None):
     return json.loads(raw or b"null")
 
 
+def _gateway():
+    """The Docker host as seen from inside this container: the default route's gateway (/proc/net/route)."""
+    try:
+        for line in open("/proc/net/route").read().splitlines()[1:]:
+            f = line.split()
+            if len(f) > 2 and f[1] == "00000000":
+                g = int(f[2], 16)
+                return ".".join(str((g >> (8 * i)) & 255) for i in range(4))
+    except OSError:
+        pass
+    return ""
+
+
+def _pt_find():
+    """Portainer usually runs on the same Pi: try the Docker host on 9443 (https) and 9000 (http). Its
+    /api/system/status answers without a token."""
+    hosts = [h for h in (_gateway(), "host.docker.internal", "portainer", "172.17.0.1") if h]
+    for h in dict.fromkeys(hosts):
+        for u in (f"https://{h}:9443", f"http://{h}:9000"):
+            try:
+                st = _pt_call({"url": u, "token": ""}, "GET", "/api/system/status")
+                if isinstance(st, dict) and (st.get("Version") or st.get("InstanceID")):
+                    return u
+            except Exception:  # noqa: BLE001
+                continue
+    return ""
+
+
 def _pt_stack(conf):
-    if not (conf["url"] and conf["token"]):
-        raise HTTPException(400, "Portainer er ikke sat op (adresse og adgangsnøgle)")
+    if not conf["token"]:
+        raise HTTPException(400, "Adgangsnøglen mangler – lav en i Portainer (My account → Access tokens) og sæt den ind")
+    if not conf["url"]:
+        found = _pt_find()
+        if not found:
+            raise HTTPException(400, "Portainers adresse mangler – appen kunne ikke finde Portainer selv. Skriv den adresse, du åbner Portainer på, fx https://192.168.1.10:9443")
+        with tx() as c:
+            _set_meta(c, "portainer_url", found)
+        applog("update", f"Fandt Portainer selv på {found}")
+        conf["url"] = found
     stacks = _pt_call(conf, "GET", "/api/stacks") or []
     st = next((x for x in stacks if str(x.get("Name", "")).lower() == conf["stack"].lower()), None)
     if not st:
@@ -641,7 +677,7 @@ def _pt_auto(sha):
     if _pt["sha"] == sha and time.time() - _pt["t"] < 180:
         return
     conf = _pt_conf()
-    if not (conf["auto"] and conf["url"] and conf["token"]):
+    if not (conf["auto"] and conf["token"]):
         return
     _pt.update(sha=sha, t=time.time(), msg="installing", ok=None)
 
@@ -680,10 +716,13 @@ def portainer_save(body: dict = Body(...)):
             _set_meta(c, "portainer_stack", re.sub(r"[^\w\-\.]", "", str(body.get("stack") or ""))[:60] or "koch-spool")
         if "auto" in body:
             _set_meta(c, "portainer_auto", "1" if body["auto"] else "0")
-    out = portainer_settings()
+    test = None
     if body.get("test"):
         st = _pt_stack(_pt_conf())
-        out["test"] = {"stack": st.get("Name"), "id": st.get("Id"), "git": bool(st.get("GitConfig"))}
+        test = {"stack": st.get("Name"), "id": st.get("Id"), "git": bool(st.get("GitConfig"))}
+    out = portainer_settings()         # after the test: it may have found Portainer's address by itself
+    if test:
+        out["test"] = test
     applog("update", "Portainer-indstillinger gemt")
     return out
 
@@ -706,7 +745,7 @@ def version(fresh: int = 0):
             "pending": _latest["pending"][:7], "pending_msg": _latest["pending_msg"],
             "installing": upd and _pt["sha"] == new and _pt["ok"] is not False and time.time() - _pt["t"] < 300,
             "install_error": _pt["msg"] if upd and _pt["sha"] == new and _pt["ok"] is False else "",
-            "can_install": bool(_pt_conf()["token"] and _pt_conf()["url"]),
+            "can_install": bool(_pt_conf()["token"]),
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
             "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),

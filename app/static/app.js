@@ -1870,7 +1870,7 @@ route("settings", async () => {
   const ptShow = async (msg) => {
     const p = await api("/api/portainer").catch(() => null), el = $("#ptCard"); if (!p || !el) return;
     el.innerHTML = L`<p class="small muted" style="margin-top:0">Portainer henter selv nye versioner hvert 5. minut. Med adressen og en adgangsnøgle beder appen Portainer installere med det samme, når en ny version er klar – også når du trykker F5.</p>
-      <form id="ptForm" class="form"><label class="f">Portainers adresse<input name="url" value="${esc(p.url)}" placeholder="fx https://10.0.0.20:9443" autocomplete="off"></label>
+      <form id="ptForm" class="form"><label class="f">Portainers adresse<input name="url" value="${esc(p.url)}" placeholder="${esc(L("tom = find selv"))}" autocomplete="off"></label>
       <label class="f">Stakkens navn<input name="stack" value="${esc(p.stack)}" placeholder="koch-spool"></label>
       <label class="f full">Adgangsnøgle (Access token)<input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="${p.token_set ? L("gemt – skriv en ny for at skifte") : "ptr_…"}"></label>
       <label class="row small full"><input type="checkbox" name="auto" ${p.auto ? "checked" : ""}> Installer straks, når en ny version er klar</label>
@@ -1883,8 +1883,8 @@ route("settings", async () => {
     $("#ptForm").onsubmit = async (e) => {
       e.preventDefault(); const f = e.target;
       const b = { url: f.url.value, stack: f.stack.value, auto: f.auto.checked, test: true }; if (f.token.value) b.token = f.token.value;
-      try { const r = await put("/api/portainer", b); ptShow(`<span class="pill ok">${L("Forbundet")}</span> ${L`stakken ${esc(r.test.stack)} er fundet`}`); }
-      catch (err) { ptShow(`<div class="issue warn">${esc(err.message)}</div>`); }
+      try { const r = await put("/api/portainer", b); ptShow(`<span class="pill ok">${L("Forbundet")}</span> ${L`stakken ${esc(r.test.stack)} er fundet`} · ${esc(r.url)}`); }
+      catch (err) { ptShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); }
     };
     if ($("#ptClr")) $("#ptClr").onclick = async () => { await put("/api/portainer", { clear_token: true }); ptShow(); };
     if ($("#ptNow")) $("#ptNow").onclick = async () => { try { await post("/api/update/install", {}); ptShow(L`<span class="pill ok">Sendt</span> Portainer installerer nu – siden genindlæser selv om et øjeblik.`); } catch (err) { ptShow(`<div class="issue warn">${esc(err.message)}</div>`); } };

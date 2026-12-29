@@ -445,3 +445,22 @@ def test_portainer_install_keeps_stack_env_and_hides_token(srv, monkeypatch):
     assert sum(1 for x in calls[n:] if x[0] == "PUT") == 1
     c.put("/api/portainer", json={"stack": "nope", "auto": False})
     assert c.put("/api/portainer", json={"test": True}).status_code == 404
+
+
+def test_portainer_found_on_the_docker_host(srv, monkeypatch):
+    s, c = srv
+    monkeypatch.setattr(s, "_gateway", lambda: "172.18.0.1")
+    seen = []
+
+    def fake(conf, method, path, body=None):
+        seen.append(conf["url"] + path)
+        if path == "/api/system/status":
+            if conf["url"] == "https://172.18.0.1:9443":
+                return {"Version": "2.21.0", "InstanceID": "x"}
+            raise RuntimeError("no")
+        return [{"Id": 1, "Name": "koch-spool", "EndpointId": 3}]
+    monkeypatch.setattr(s, "_pt_call", fake)
+    r = c.put("/api/portainer", json={"url": "", "token": "ptr_" + "b" * 40, "test": True})
+    assert r.status_code == 200 and r.json()["url"] == "https://172.18.0.1:9443" and r.json()["test"]["stack"] == "koch-spool"
+    c.put("/api/portainer", json={"clear_token": True})
+    assert "Adgangsnøglen mangler" in c.put("/api/portainer", json={"test": True}).json()["detail"]
