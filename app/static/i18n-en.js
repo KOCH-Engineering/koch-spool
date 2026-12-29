@@ -1382,4 +1382,6 @@ window.I18N_EN = {
   "– ingen farve –": "– no colour –",
   "Egen farve ({})": "Own colour ({})",
   "Anden farve …": "Other colour …",
+  "🖨️ Labelprinter: {} mm tape": "🖨️ Label printer: {} mm tape",
+  "Labels på denne side printes til den tape, der sidder i Brother-printeren nu – skift tapen, så følger appen med": "Labels on this page print for the tape that is in the Brother printer now – change the tape and the app follows",
 };
