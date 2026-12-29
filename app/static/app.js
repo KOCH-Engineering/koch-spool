@@ -1370,7 +1370,7 @@ async function editLoc(l) {
     <datalist id="locNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
     <div class="full small muted" id="locSame"></div>
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
-    <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="http://10.0.0.50"></label></div>
+    <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="fx http://10.0.0.50"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null, area_id: f.area_id.value ? +f.area_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), L("Gemt")); await locs(true); render(); });
   // show what the other places in the chosen room are called, so new names follow the same pattern
@@ -1559,7 +1559,7 @@ route("scan", async () => {
   </div>
   <div id="kStat" class="card small" style="display:none;margin-top:.5rem;padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
   <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
-  <p class="small muted" style="margin-top:1rem"><a href="#/ocr">✍️ Øveark til håndskrevne K-numre</a> – lær appen din håndskrift på én gang.</p>
+  <div class="row" style="margin-top:.8rem;align-items:center"><a class="btn" href="#/ocr">✍️ Øveark til håndskrift</a><span class="small muted">print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift</span></div>
   <p class="small muted" style="margin-top:.4rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
   const showNext = async () => { try { $("#sNext").innerHTML = kcode((await api("/api/next-code")).code); } catch {} };
   showNext();
@@ -1995,7 +1995,7 @@ const settingsPage = async () => {
     const p = await api("/api/portainer").catch(() => null), el = $("#ptCard"); if (!p || !el) return;
     el.innerHTML = L`<p class="small muted" style="margin-top:0">Portainer henter selv nye versioner hvert 5. minut. Med adressen og en adgangsnøgle beder appen Portainer installere med det samme, når en ny version er klar – også når du trykker F5.</p>
       <form id="ptForm" class="form"><label class="f full">Portainers adresse<input name="url" value="${esc(p.url)}" placeholder="${esc(L("tom = appen finder selv Portainer på din Pi (anbefalet)"))}" autocomplete="off"></label>
-      <label class="f">Stakkens navn<input name="stack" value="${esc(p.stack)}" placeholder="koch-spool"></label>
+      <label class="f">Stakkens navn<input name="stack" value="${esc(p.stack)}" placeholder="fx koch-spool"></label>
       <label class="f full">Adgangsnøgle (Access token)<input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="${p.token_set ? L("gemt – skriv en ny for at skifte") : "ptr_…"}"></label>
       <label class="row small full"><input type="checkbox" name="auto" ${p.auto ? "checked" : ""}> Installer straks, når en ny version er klar</label>
       <div class="row full"><button class="pri">Gem og test</button>${p.token_set && !p.from_env ? L`<button type="button" class="del" id="ptClr">Fjern nøglen</button>` : ""}${VERSION.update && p.token_set ? L`<button type="button" id="ptNow">⬇️ Installer ${esc(VERSION.latest)} nu</button>` : ""}</div></form>
@@ -2179,7 +2179,7 @@ const settingsPage = async () => {
   $("#addP").onclick = () => editP(null);
   const editPr = (p) => {
     p = p || { relation: "bonds" };
-    dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="PETG"></label>
+    dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="fx PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="fx PETG"></label>
       <label class="f full">Forhold<select name="rel">${Object.entries(REL).map(([k, v]) => `<option value="${k}" ${p.relation === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
       <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
     async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), L("Gemt")); render(); });
@@ -2427,7 +2427,7 @@ async function boot() {
   if (VERSION.demo) {          // demo address: a band at the top, no settings, nothing to install
     document.documentElement.classList.add("demo");   // on <html>: the router sets <body> class per page
     $$('#nav a[href="#/settings"]').forEach((a) => (a.textContent = L("Status")));   // settings become a read-only status page
-    document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">${L("Om appen ↗")}</a></div>`);
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/" target="_blank" rel="noopener">${L("Om appen (brochure) ↗")}</a> · <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">GitHub ↗</a></div>`);
     // closing the tab gives the place to the next in the queue (a reload comes back within 10 s and keeps it)
     addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
   }

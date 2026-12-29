@@ -1479,4 +1479,10 @@ window.I18N_EN = {
   "skriv adressen, fx demo.kocheng.dk": "type the address, e.g. demo.kocheng.dk",
   "Demoen er slået til, men har ingen adresse – skriv demo-adressen og tryk Gem.": "The demo is on but has no address – type the demo address and press Save.",
   "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til": "Type the demo address (e.g. demo.kocheng.dk) before turning the demo on",
+  "Om appen (brochure) ↗": "About the app (brochure) ↗",
+  "fx koch-spool": "e.g. koch-spool",
+  "fx http://10.0.0.50": "e.g. http://10.0.0.50",
+  "fx PLA": "e.g. PLA",
+  "fx PETG": "e.g. PETG",
+  "print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift": "print the sheet, write K-numbers in the boxes and load a photo of it – the app then learns your handwriting",
 };

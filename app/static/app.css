@@ -434,3 +434,6 @@ html.demo .stocktab th:last-child,html.demo .stocktab td:last-child{display:none
 html.demo .stockcard .row.sp > .small{display:none}
 #demoBox b.ok{color:var(--ok)}#demoBox .warn{color:var(--warn)}
 html.demo a[href*="/label/location"]{display:none!important}
+
+/* a hint must never look like a filled-in value: lighter and in italics */
+input::placeholder, textarea::placeholder { color: #9aa3ab; font-style: italic; opacity: 1; }
