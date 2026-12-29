@@ -646,3 +646,16 @@ def test_demo_load_shows_when_the_cap_was_reached(srv):
     assert h["inside"] == 1 and h["waiting"] == 1 and h["cap"] == 1
     assert r["hit"] and r["hit"][0]["waiting"] == 1
     assert a.get("/api/demo/load", headers=H).status_code == 403
+
+
+def test_demo_never_shows_the_owner_address(srv, monkeypatch):
+    s, c = srv
+    monkeypatch.setattr(s, "PUBLIC_URL", "https://spool.secret-home.dk")
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 10})
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    v = TC(s.app); H = {"host": "demo.example.dk"}
+    v.get("/", headers=H)
+    for u in ("/api/version", "/api/overview", "/api/spools", "/api/stock", "/api/locations", "/api/brother", "/"):
+        assert "secret-home" not in v.get(u, headers=H).text, u
+    req = type("R", (), {"headers": {"host": "demo.example.dk"}, "cookies": {}, "url": type("U", (), {"hostname": "demo.example.dk"})(), "base_url": "http://x/"})()
+    assert s.base_url(req) == "https://demo.example.dk"
