@@ -113,7 +113,7 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+MIGRATE = [("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
@@ -1443,7 +1443,7 @@ def link_add(fid: int, body: dict = Body(...)):
         if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
             raise HTTPException(404, "Filament findes ikke")
         cur = c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
-                        (fid, kind, label, url, price, (body.get("currency") or "DKK").upper()[:3], now()))
+                        (fid, kind, label, url, price, _cur(body.get("currency")), now()))
         f = one(c, "SELECT brand, name FROM filaments WHERE id=?", fid)
     learned = False
     if kind in ("buy", "product") and f and f["brand"] and not any(m["brand"].lower() == f["brand"].lower() for m in catalog()["materials"]):
@@ -1708,10 +1708,10 @@ def spool_add(body: dict = Body(...)):
                 raise HTTPException(409, "Det NFC-tag er allerede koblet til en anden rulle")
             nid = next_spool_id(c)
             _set_meta(c, "spool_hw", str(nid))
-            cur = c.execute("""INSERT INTO spools(id,filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,notes,batch,created,updated)
-                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""", (nid, fid, body.get("location_id") or None, uid, rem,
+            cur = c.execute("""INSERT INTO spools(id,filament_id,location_id,nfc_uid,remaining_g,empty_g,status,opened_at,price,currency,notes,batch,created,updated)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""", (nid, fid, body.get("location_id") or None, uid, rem,
                 clean_field("density", body.get("empty_g")), "active", body.get("opened_at") or None,
-                clean_field("density", body.get("price")), body.get("notes", ""), str(body.get("batch") or "").strip()[:60], now(), now()))
+                clean_field("density", body.get("price")), _cur(body.get("currency")), body.get("notes", ""), str(body.get("batch") or "").strip()[:60], now(), now()))
             ids.append(cur.lastrowid)
             _log(c, cur.lastrowid, "create", None, rem, "Rulle oprettet")
             if body.get("label", True) and (_meta(c, "label_auto") or "1") == "1":
@@ -1739,6 +1739,8 @@ def spool_update(sid: int, body: dict = Body(...)):
         for k in ("empty_g", "price"):
             if k in body:
                 upd[k] = clean_field("density", body[k])
+        if "currency" in body:
+            upd["currency"] = _cur(body["currency"])
         if "led" in body:
             upd["led"] = clean_field("dry_temp", body["led"])
         if "nfc_uid" in body:
@@ -3376,45 +3378,112 @@ def overview():
 
 
 # ------------------------------------------------------------------ stock value (list price)
-def _unit_price(c, f, s=None):
-    """Price for one full spool: the spool's own purchase price, else the lowest shop/product price on the filament."""
+# ------------------------------------------------------------------ currency: totals in DKK at the day's rate
+# The European Central Bank publishes reference rates every working day (~16:00 CET). Kept in meta 'fx'; asked
+# again after 6 hours. Without a rate yet, EUR uses the krone's fixed central rate to the euro (7.46038, ERM II).
+ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+DKK_PER_EUR_CENTRAL = 7.46038
+_fx = {"t": 0, "date": "", "rates": {}}     # rates: DKK for 1 unit of the currency
+
+
+def _fx_parse(xml):
+    date = re.search(r"time=['\"](\d{4}-\d{2}-\d{2})", xml)
+    per_eur = {m[0]: float(m[1]) for m in re.findall(r"currency=['\"]([A-Z]{3})['\"]\s+rate=['\"]([\d.]+)", xml)}
+    if "DKK" not in per_eur:
+        raise ValueError("ingen DKK-kurs i ECB-svaret")
+    dkk = per_eur["DKK"]
+    return (date.group(1) if date else ""), {"EUR": dkk, **{k: dkk / v for k, v in per_eur.items() if v}}
+
+
+def fx_rates():
+    """{'date', 'rates', 'source'} – rates in DKK per unit. Never raises: falls back to the last stored rates."""
+    if not _fx["rates"]:
+        try:
+            with tx() as c:
+                _fx.update(json.loads(_meta(c, "fx") or "{}"), t=0)
+        except Exception:  # noqa: BLE001
+            pass
+    if time.time() - _fx["t"] > 6 * 3600:
+        _fx["t"] = time.time()
+        try:
+            req = urllib.request.Request(ECB_URL, headers={"User-Agent": APP_NAME})
+            date, rates = _fx_parse(urllib.request.urlopen(req, timeout=6).read().decode("utf-8", "replace"))
+            _fx.update(date=date, rates=rates)
+            with tx() as c:
+                _set_meta(c, "fx", json.dumps({"date": date, "rates": rates}))
+        except Exception as e:  # noqa: BLE001
+            applog("fx", f"Kunne ikke hente dagens kurs fra ECB: {e}", "warn")
+    if _fx["rates"]:
+        return {"date": _fx["date"], "rates": _fx["rates"], "source": "ECB"}
+    return {"date": "", "rates": {"EUR": DKK_PER_EUR_CENTRAL}, "source": "central"}
+
+
+def _cur(v):
+    """A currency code as typed or chosen – three letters, DKK if empty or odd."""
+    v = re.sub(r"[^A-Za-z]", "", str(v or "")).upper()[:3]
+    return {"KR": "DKK", "EU": "EUR"}.get(v, v) if len(v) == 3 or v in ("KR", "EU") else "DKK"
+
+
+def to_dkk(amount, cur, fx=None):
+    """An amount in DKK, or None if the currency is unknown."""
+    if amount is None:
+        return None
+    cur = (cur or "DKK").upper()
+    if cur == "DKK":
+        return amount
+    r = (fx or fx_rates())["rates"].get(cur)
+    return amount * r if r else None
+
+
+def _unit_price(c, f, s=None, fx=None):
+    """Price for one full spool, in its own currency: the spool's purchase price (DKK), else the shop/product
+    price on the filament that is lowest in kroner."""
     if s and s.get("price") is not None:
-        return s["price"], "købspris", None
-    l = one(c, "SELECT price, currency, label FROM links WHERE filament_id=? AND price IS NOT NULL ORDER BY price LIMIT 1", f["id"])
-    return (l["price"], "listepris", l["currency"]) if l else (None, None, None)
+        return s["price"], "købspris", (s.get("currency") or "DKK").upper()
+    ls = rows(c.execute("SELECT price, currency FROM links WHERE filament_id=? AND price IS NOT NULL", (f["id"],)))
+    ls.sort(key=lambda l: (to_dkk(l["price"], l["currency"], fx) is None, to_dkk(l["price"], l["currency"], fx) or 0))
+    return (ls[0]["price"], "listepris", (ls[0]["currency"] or "DKK").upper()) if ls else (None, None, None)
 
 
 @app.get("/api/stock")
 def stock():
+    fx = fx_rates()
     with tx() as c:
         fs = rows(c.execute("SELECT * FROM filaments ORDER BY type, brand, name"))
         items, tot, missing, by_type = [], {"value": 0.0, "grams": 0.0, "spools": 0}, 0, {}
         for f in fs:
             sp = rows(c.execute("SELECT * FROM spools WHERE filament_id=? AND status='active'", (f["id"],)))
             grams = sum(s["remaining_g"] or 0 for s in sp)
-            lp, src, cur = _unit_price(c, f)
-            value, priced = 0.0, 0
+            lp, src, cur = _unit_price(c, f, fx=fx)
+            nom = f.get("nominal_g") or 1000
+            value_dkk, priced, curs, value_own = 0.0, 0, set(), 0.0
             for s in sp:
-                up, _, _ = _unit_price(c, f, s)
-                nom = f.get("nominal_g") or 1000
-                if up is not None:
-                    value += up * (s["remaining_g"] or 0) / nom
+                up, _, ucur = _unit_price(c, f, s, fx)
+                v = up * (s["remaining_g"] or 0) / nom if up is not None else None
+                vd = to_dkk(v, ucur, fx)
+                if vd is not None:
+                    value_dkk += vd
+                    value_own += v
+                    curs.add(ucur)
                     priced += 1
             if sp and priced < len(sp):
                 missing += len(sp) - priced
-            per_kg = (lp / (f.get("nominal_g") or 1000) * 1000) if lp is not None else None
+            one_cur = next(iter(curs)) if len(curs) == 1 else "DKK"        # mixed currencies → shown in kroner
+            per_kg = (lp / nom * 1000) if lp is not None else None
             items.append({"id": f["id"], "brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"],
                           "spools": len(sp), "grams": grams, "list_price": lp, "currency": cur or "DKK", "per_kg": per_kg,
-                          "value": round(value, 2), "priced": priced, "low": bool(f.get("low_g")) and grams < (f.get("low_g") or 0),
-                          "nominal_g": f.get("nominal_g")})
-            tot["value"] += value
+                          "value": round(value_own if len(curs) == 1 else value_dkk, 2), "value_currency": one_cur,
+                          "value_dkk": round(value_dkk, 2), "priced": priced,
+                          "low": bool(f.get("low_g")) and grams < (f.get("low_g") or 0), "nominal_g": f.get("nominal_g")})
+            tot["value"] += value_dkk
             tot["grams"] += grams
             tot["spools"] += len(sp)
             t = by_type.setdefault(f["type"] or "?", {"type": f["type"] or "?", "grams": 0.0, "value": 0.0, "spools": 0})
             t["grams"] += grams
-            t["value"] += value
+            t["value"] += value_dkk
             t["spools"] += len(sp)
         tot["value"] = round(tot["value"], 2)
+        tot["currency"] = "DKK"
         for t in by_type.values():
             t["value"] = round(t["value"], 2)
         spools = []
@@ -3424,17 +3493,21 @@ def stock():
             f = next((x for x in fs if x["id"] == s["filament_id"]), None)
             if not f:
                 continue
-            up, src, cur = _unit_price(c, f, s)
+            up, src, cur = _unit_price(c, f, s, fx)
             nom = f.get("nominal_g") or 1000
+            v = round(up * (s["remaining_g"] or 0) / nom, 2) if up is not None else None
             spools.append({"id": s["id"], "code": spool_code(s["id"]), "filament_id": f["id"], "brand": f["brand"], "name": f["name"],
                            "type": f["type"], "color": f["color"], "room": s["room_name"] or "", "room_id": s["room_id"],
                            "location": s["loc_name"] or "", "grams": s["remaining_g"] or 0,
                            "pct": round(100 * (s["remaining_g"] or 0) / nom) if nom else None,
-                           "price": up, "price_src": src, "currency": cur or "DKK",
-                           "value": round(up * (s["remaining_g"] or 0) / nom, 2) if up is not None else None})
+                           "price": up, "price_src": src, "currency": cur or "DKK", "value": v,
+                           "value_dkk": round(to_dkk(v, cur, fx), 2) if v is not None and to_dkk(v, cur, fx) is not None else None})
         spools.sort(key=lambda x: (x["room"] == "", x["room"], x["location"], x["type"], x["brand"], x["name"], x["id"]))
+        used = sorted({x["currency"] for x in spools if x["value"] is not None and x["currency"] != "DKK"})
+        fxinfo = {"date": fx["date"], "source": fx["source"],
+                  "rates": {k: round(fx["rates"][k], 4) for k in used if k in fx["rates"]}, "unknown": [k for k in used if k not in fx["rates"]]}
         return {"total": tot, "missing_price": missing, "types": sorted(by_type.values(), key=lambda x: -x["value"]),
-                "items": items, "spools": spools}
+                "items": items, "spools": spools, "fx": fxinfo}
 
 
 @app.put("/api/lang")
@@ -3453,11 +3526,11 @@ def stock_csv():
     b = io.StringIO()
     w = csv.writer(b, delimiter=";")
     fmt = lambda v: "" if v is None else f"{v:.2f}".replace(".", ",")
-    w.writerow(T(["Rulle", "Rum", "Placering", "Type", "Brand", "Navn", "Farve", "Tilbage (g)", "Tilbage (%)", "Pris pr. rulle", "Prisgrundlag", "Valuta", "Værdi"],
-                 ["Spool", "Room", "Location", "Type", "Brand", "Name", "Colour", "Left (g)", "Left (%)", "Price per spool", "Price from", "Currency", "Value"]))
+    w.writerow(T(["Rulle", "Rum", "Placering", "Type", "Brand", "Navn", "Farve", "Tilbage (g)", "Tilbage (%)", "Pris pr. rulle", "Prisgrundlag", "Valuta", "Værdi", "Værdi (DKK)"],
+                 ["Spool", "Room", "Location", "Type", "Brand", "Name", "Colour", "Left (g)", "Left (%)", "Price per spool", "Price from", "Currency", "Value", "Value (DKK)"]))
     for i in d["spools"]:
         w.writerow([i["code"], i["room"], i["location"], i["type"], i["brand"], i["name"], i["color"], f"{i['grams']:.0f}",
-                    "" if i["pct"] is None else i["pct"], fmt(i["price"]), {"købspris": T("købspris", "purchase price"), "listepris": T("listepris", "list price")}.get(i["price_src"], i["price_src"] or ""), i["currency"], fmt(i["value"])])
+                    "" if i["pct"] is None else i["pct"], fmt(i["price"]), {"købspris": T("købspris", "purchase price"), "listepris": T("listepris", "list price")}.get(i["price_src"], i["price_src"] or ""), i["currency"], fmt(i["value"]), fmt(i["value_dkk"])])
     return Response("\ufeff" + b.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{T('lagerstatus', 'stock')}-{time.strftime("%Y%m%d")}.csv"'})
 

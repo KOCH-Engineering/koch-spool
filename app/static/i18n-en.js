@@ -1332,4 +1332,13 @@ window.I18N_EN = {
   "Alle dine printere": "All your printers",
   "+ Rulle mere": "+ One more spool",
   "En rulle mere af samme filament – samme placering og pris som denne": "Another spool of the same filament – same place and price as this one",
+  "Samlet værdi i DKK": "Total value in DKK",
+  "ECB-kurs {}": "ECB rate {}",
+  "kronens faste centralkurs – dagens kurs kunne ikke hentes": "the krone's fixed central rate – today's rate could not be fetched",
+  "kender ikke kursen for {} – tæller ikke med": "no rate known for {} – not counted",
+  "Købspris": "Purchase price",
+  "Vis farven": "Show the colour",
+  "lys": "light",
+  "mørk": "dark",
+  "Ukendt farve": "Unknown colour",
 };

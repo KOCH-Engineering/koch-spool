@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
-const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"></span>`;
+const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"${c ? ` data-hex="${esc(c)}" role="button" tabindex="0" title="${esc(L("Vis farven"))}"` : ""}></span>`;
 const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
 const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
@@ -724,8 +724,7 @@ function editLink(fid, l) {
     <label class="f">Type<select name="kind">${Object.entries(LINK).map(([k, v]) => `<option value="${k}" ${l.kind === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
     <label class="f">Navn (fx butik)<input name="label" value="${esc(l.label || "")}" placeholder="fx 3DJake"></label>
     <label class="f full">Adresse<input name="url" type="url" required value="${esc(l.url || "")}" placeholder="https://…"></label>
-    <label class="f">Pris<input name="price" inputmode="decimal" value="${esc(l.price ?? "")}"></label>
-    <label class="f">Valuta<input name="currency" value="${esc(l.currency || "DKK")}"></label></div>
+    <label class="f">Pris<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(l.price ?? "")}">${curSel("currency", l.currency)}</span></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = { kind: form.kind.value, label: form.label.value, url: form.url.value, price: form.price.value, currency: form.currency.value };
@@ -741,11 +740,11 @@ async function addSpools(f, like = {}) {   // like: a spool to copy place and pr
     <label class="f">Antal<input name="count" type="number" min="1" max="50" value="1"></label>
     <label class="f">Filament pr. rulle (g)<input name="remaining_g" inputmode="decimal" value="${esc(f.nominal_g ?? 1000)}"></label>
     <label class="f">Placering<select name="location_id">${locOptions(like.location_id)}</select></label>
-    <label class="f">Pris pr. rulle<input name="price" inputmode="decimal" value="${esc(like.price ?? "")}"></label>
+    <label class="f">Pris pr. rulle<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(like.price ?? "")}">${curSel("currency", like.currency)}</span></label>
     <label class="f full">NFC-tag (kun ved 1 rulle)<input name="nfc_uid" placeholder="fx E004015012345678"></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
   async (form) => {
-    const r = await run(() => post("/api/spools", { filament_id: f.id, count: form.count.value, remaining_g: form.remaining_g.value, location_id: form.location_id.value || null, price: form.price.value, nfc_uid: form.nfc_uid.value }));
+    const r = await run(() => post("/api/spools", { filament_id: f.id, count: form.count.value, remaining_g: form.remaining_g.value, location_id: form.location_id.value || null, price: form.price.value, currency: form.currency.value, nfc_uid: form.nfc_uid.value }));
     toast(L`Oprettet: ${r.codes.join(", ")}`); render();
   });
 }
@@ -794,6 +793,24 @@ function colourScore(hex, fam, name) {
   else if (!grey && hue != null && !(brown && !["red", "orange", "gold", "yellow"].includes(key))) { const h = hueDist(c.h, hue); d = h <= 60 ? h / 60 : null; }
   return byName ? 0 : d;
 }
+// the colour in words, for when the dot is not enough: the nearest family, lighter or darker
+function colourName(hex) {
+  const c = hsl(hex); if (!c) return "";
+  let best = null;
+  for (const [k, n] of COLOURS) { const d = colourScore(hex, k, ""); if (d != null && (!best || d < best[0])) best = [d, k, n]; }
+  if (!best) return "";
+  const [, k, n] = best, plain = ["white", "black"].includes(k);
+  const tone = plain ? "" : c.l > 0.72 ? L("lys") : c.l < 0.3 ? L("mørk") : "";
+  return tone ? `${tone} ${n.toLowerCase()}`.replace(/^./, (x) => x.toUpperCase()) : n;
+}
+function showColour(el) {
+  const hex = el.dataset.hex, row = el.closest("tr, .item, .lrow, .fband, .card");
+  const name = row ? (row.querySelector("a[href^='#/filament/'], a[href^='#/spool/'] + a, .t, .fbname a") || {}).textContent || "" : "";
+  dialog(`<div class="colpop"><span class="bigsw" style="background:${esc(hex)}"></span><div><div class="colname">${esc(colourName(hex) || L("Ukendt farve"))}</div>
+    <div class="muted small">${esc(hex.toUpperCase())}${name ? " · " + esc(name.trim()) : ""}</div></div></div>`, null);
+}
+document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("a, button, label, .chip, #dlg")) { e.preventDefault(); showColour(el); } });
+document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".sw[data-hex]")) { e.preventDefault(); showColour(e.target); } });
 route("spools", async (_, q) => {
   await locs();
   const st = q.status || "active";
@@ -876,7 +893,7 @@ route("spool", async ([id]) => {
     <div class="card facts"><div class="row chead"><b>Rulle</b><span class="kbox lg">${esc(s.code)}</span></div><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
-      <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? s.price.toLocaleString(LOCALE) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
+      <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? kr(s.price, s.currency) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
       <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried" title="Notér hvornår rullen sidst blev tørret">Tørret…</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
     <div class="card labelcard"><div class="row sp chead"><b>Label</b></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
@@ -958,12 +975,12 @@ route("spool", async ([id]) => {
     <label class="f">NFC-tag<input name="nfc_uid" value="${esc(s.nfc_uid || "")}"></label>
     <label class="f">Åbnet<input name="opened_at" type="date" value="${esc(s.opened_at || "")}"></label>
     <label class="f">Tørret<input name="dried_at" type="date" value="${esc(s.dried_at || "")}"></label>
-    <label class="f">Pris<input name="price" inputmode="decimal" value="${esc(s.price ?? "")}"></label>
+    <label class="f">Købspris<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(s.price ?? "")}">${curSel("currency", s.currency)}</span></label>
     <label class="f">Batch / lot-nr.<input name="batch" value="${esc(s.batch || "")}" placeholder="fra mærkaten på rullen" autocomplete="off"></label>
     <label class="f full">Noter<textarea name="notes">${esc(s.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
   async (form) => {
-    const b = {}; ["location_id", "slot", "led", "status", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "batch", "notes"].forEach((k) => (b[k] = form[k].value));
+    const b = {}; ["location_id", "slot", "led", "status", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "currency", "batch", "notes"].forEach((k) => (b[k] = form[k].value));
     b.location_id = b.location_id ? +b.location_id : null;
     await run(() => put(`/api/spools/${s.id}`, b), L("Gemt")); render();
   });
@@ -1655,6 +1672,8 @@ route("scan", async () => {
 
 
 // ------------------------------------------------------------------ stock status with list prices
+const CURS = ["DKK", "EUR", "SEK", "NOK", "USD", "GBP", "CHF", "PLN", "CZK"];
+const curSel = (name, v) => { v = (v || "DKK").toUpperCase(); return `<select name="${name}" class="cursel">${(CURS.includes(v) ? CURS : [v, ...CURS]).map((c) => `<option ${c === v ? "selected" : ""}>${c}</option>`).join("")}</select>`; };
 const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
 route("stock", async (_, q) => {
   const d = await api("/api/stock");
@@ -1681,16 +1700,16 @@ route("stock", async (_, q) => {
       type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name) || kn(a.code) - kn(b.code),
       room: (a, b) => last(a.room, b.room) || txt(a.room, b.room) || last(a.location, b.location) || txt(a.location, b.location) || kn(a.code) - kn(b.code),
       grams: (a, b) => a.grams - b.grams || kn(a.code) - kn(b.code),
-      value: (a, b) => last(a.value != null, b.value != null) * -1 || (b.value || 0) - (a.value || 0) || kn(a.code) - kn(b.code),
+      value: (a, b) => last(a.value_dkk != null, b.value_dkk != null) * -1 || (b.value_dkk || 0) - (a.value_dkk || 0) || kn(a.code) - kn(b.code),
     };
     const sp = ordered(sp0, C[sort] || C.room);
-    const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value || 0), 0);
+    const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value_dkk || 0), 0);   // totals always in kroner
     bar = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
     body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("room", L("Rum · placering"))}${th("grams", L("Tilbage"), 1)}${th("value", L("Værdi"), 1)}</tr>
-    ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a></td>
+    ${sp.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td><a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a></td>
       <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a></td><td><span class="pill">${mt(x.type)}</span></td>
       <td class="small">${x.room ? `<b>${esc(x.room)}</b>${x.location ? " · " : ""}` : ""}${esc(x.location || (x.room ? "" : "–"))}</td>
-      <td style="text-align:right;white-space:nowrap">${gr(x.grams)}${x.pct != null ? `<div class="bar ${x.pct < 15 ? "low" : ""}" style="min-width:4rem"><i style="width:${Math.min(100, x.pct)}%"></i></div>` : ""}</td>
+      <td class="gcell"><span class="gwrap">${x.pct != null ? `<span class="bar ${x.pct < 15 ? "low" : ""}"><i style="width:${Math.min(100, x.pct)}%"></i></span>` : ""}<span>${gr(x.grams)}</span></span></td>
       <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="7" class="muted">Ingen ruller her.</td></tr>`}
     <tr><th></th><th>${L`${sp.length} ruller`}</th><th></th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${sumV ? kr(sumV) : "–"}</th></tr></table></div>`;
   } else {
@@ -1701,15 +1720,15 @@ route("stock", async (_, q) => {
       grams: (a, b) => b.grams - a.grams || txt(a.brand + a.name, b.brand + b.name),
       list_price: (a, b) => last(a.list_price != null, b.list_price != null) * -1 || (b.list_price || 0) - (a.list_price || 0),
       per_kg: (a, b) => (b.per_kg || 0) - (a.per_kg || 0),
-      value: (a, b) => (b.value || 0) - (a.value || 0) || txt(a.brand + a.name, b.brand + b.name),
+      value: (a, b) => (b.value_dkk || 0) - (a.value_dkk || 0) || txt(a.brand + a.name, b.brand + b.name),
     };
     const items = ordered(d.items.filter((i) => q.all || i.spools), C[sort] || C.type);
     bar = L`<div class="tabs"><a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>`;
     body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("spools", L("Ruller"), 1)}${th("grams", L("Tilbage"), 1)}${th("list_price", L("Listepris"), 1)}${th("per_kg", L("Pr. kg"), 1)}${th("value", L("Værdi"), 1)}</tr>
-    ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a>${i.low ? L` <span class="pill err">lavt</span>` : ""}</td><td><span class="pill">${mt(i.type)}</span></td>
+    ${items.map((i) => `<tr><td class="swc">${sw(i.color)}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a>${i.low ? L` <span class="pill err">lavt</span>` : ""}</td><td><span class="pill">${mt(i.type)}</span></td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
       <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
-      <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
+      <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value, i.value_currency) : "–"}</b></td></tr>`).join("")}
     <tr><th></th><th>I alt</th><th></th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
@@ -1718,6 +1737,7 @@ route("stock", async (_, q) => {
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
+    ${d.fx && (Object.keys(d.fx.rates).length || d.fx.unknown.length) ? `<div class="small muted" style="margin-top:.45rem">${L("Samlet værdi i DKK")} · ${Object.entries(d.fx.rates).map(([k, v]) => `1 ${esc(k)} = ${v.toLocaleString(LOCALE, { minimumFractionDigits: 4 })} kr`).join(" · ")} (${d.fx.source === "ECB" && d.fx.date ? L`ECB-kurs ${new Date(d.fx.date).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}` : L`kronens faste centralkurs – dagens kurs kunne ikke hentes`})${d.fx.unknown.length ? " · " + L`kender ikke kursen for ${esc(d.fx.unknown.join(", "))} – tæller ikke med` : ""}</div>` : ""}
     ${d.missing_price ? L`<div class="small muted" style="margin-top:.45rem">${d.missing_price} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.</div>` : ""}</div>
   <div class="tabbar"><div class="tabs"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>${bar}</div>
   ${body}`;

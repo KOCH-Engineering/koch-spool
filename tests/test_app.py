@@ -391,3 +391,31 @@ def test_shop_link_called_maker_page_is_renamed(srv):
     assert rows["https://motivs.eu/x"] == ("buy", "motivs.eu")
     assert rows["https://www.creality.com/x"] == ("product", "Producentens produktside")
     assert "https://shop.dk/a?x" not in rows and "https://shop.dk/a" in rows      # duplicate of a shop link: removed
+
+
+ECB_SAMPLE = """<?xml version="1.0" encoding="UTF-8"?><gesmes:Envelope><Cube><Cube time='2026-12-28'>
+<Cube currency='USD' rate='1.0400'/><Cube currency='DKK' rate='7.4610'/><Cube currency='SEK' rate='11.50'/></Cube></Cube></gesmes:Envelope>"""
+
+
+def test_ecb_rates_are_dkk_per_unit(srv):
+    s, _ = srv
+    date, r = s._fx_parse(ECB_SAMPLE)
+    assert date == "2026-12-28" and r["EUR"] == 7.461
+    assert abs(r["USD"] - 7.461 / 1.04) < 1e-9 and abs(r["SEK"] - 7.461 / 11.5) < 1e-9
+
+
+def test_stock_rows_keep_their_currency_totals_are_dkk(srv, monkeypatch):
+    s, c = srv
+    monkeypatch.setattr(s, "_fx", {"t": s.time.time(), "date": "2026-12-28", "rates": s._fx_parse(ECB_SAMPLE)[1]})
+    f = c.post("/api/filaments", json={"brand": "Creality", "name": "Hyper PETG Grey", "type": "PETG", "nominal_g": 1000}).json()["id"]
+    c.post(f"/api/filaments/{f}/links", json={"url": "https://motivs.eu/x", "kind": "buy", "price": 14.9, "currency": "EUR"})
+    c.post("/api/spools", json={"filament_id": f, "count": 1, "remaining_g": 1000})
+    g = c.post("/api/filaments", json={"brand": "3DSUPREME", "name": "PETG White", "type": "PETG", "nominal_g": 1000}).json()["id"]
+    c.post("/api/spools", json={"filament_id": g, "count": 1, "remaining_g": 500, "price": 100})
+    d = c.get("/api/stock").json()
+    row = next(x for x in d["spools"] if x["filament_id"] == f)
+    assert row["currency"] == "EUR" and row["value"] == 14.9 and row["value_dkk"] == round(14.9 * 7.461, 2)
+    it = next(x for x in d["items"] if x["id"] == f)
+    assert it["value"] == 14.9 and it["value_currency"] == "EUR"
+    assert d["total"]["currency"] == "DKK" and d["total"]["value"] == round(14.9 * 7.461 + 50, 2)
+    assert d["fx"]["date"] == "2026-12-28" and d["fx"]["rates"] == {"EUR": 7.461}
