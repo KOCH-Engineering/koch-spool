@@ -516,7 +516,7 @@ def test_demo_is_read_only_scrubbed_and_cannot_be_escaped(srv):
 def test_demo_queue_lets_visitors_in_by_turns(srv):
     s, _ = srv
     s._demo_in.clear(); s._demo_wait.clear()
-    old = s.DEMO_MAX; s.DEMO_MAX = 2
+    old = s._demo_max_cur; s._demo_max_cur = 2
     try:
         t = 1000.0
         assert s._demo_queue_pos("a", t) == 0 and s._demo_queue_pos("b", t) == 0
@@ -528,7 +528,7 @@ def test_demo_queue_lets_visitors_in_by_turns(srv):
         assert s._demo_queue_pos("c", t + s.DEMO_IDLE + 5) == 0
         assert s._demo_queue_pos("d", t + s.DEMO_IDLE + 6) == 1
     finally:
-        s.DEMO_MAX = old; s._demo_in.clear(); s._demo_wait.clear()
+        s._demo_max_cur = old; s._demo_in.clear(); s._demo_wait.clear()
 
 
 def test_demo_hides_place_names_and_fakes_printing(srv):
@@ -600,3 +600,21 @@ def test_demo_visitors_are_counted_by_country_without_ip(srv):
     with s.tx() as db:
         assert "1.2.3.4" not in json.dumps(s.rows(db.execute("SELECT * FROM demo_visits")))
     assert c.get("/api/demo/stats", headers={"host": "demo.example.dk"}).status_code == 403   # visitors cannot see it
+
+
+def test_demo_queue_size_can_be_set_and_previewed(srv):
+    s, c = srv
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 1})
+    assert c.get("/api/demo").json()["max"] == 1
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    a, b = TC(s.app), TC(s.app)
+    H = {"host": "demo.example.dk"}
+    assert "DEMO" in a.get("/", headers=H).text or a.get("/api/version", headers=H).status_code == 200
+    q = b.get("/", headers=H).text
+    assert "number 1 in the queue" in q                                        # the second visitor waits
+    st = c.get("/api/demo/stats").json()
+    assert st["now"] == {"inside": 1, "waiting": 1, "max": 1}
+    p = c.get("/api/demo/queue-preview?pos=3").text
+    assert "number 3 in the queue" in p and "refresh" not in p
+    assert a.get("/api/demo/queue-preview", headers=H).status_code == 403    # not for visitors
+    assert c.put("/api/demo", json={"max": 0}).status_code == 400

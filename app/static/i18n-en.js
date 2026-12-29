@@ -1527,4 +1527,8 @@ window.I18N_EN = {
   "Vises ikke i demoen": "Not shown in the demo",
   "🌍 Demo: {} kigger nu · {} i dag · {} på 30 dage →": "🌍 Demo: {} looking now · {} today · {} in 30 days →",
   "Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → kocheng.dk → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.": "Cloudflare does not send the country yet. Turn it on: Cloudflare → kocheng.dk → Network → IP Geolocation: On (or Rules → Settings → Managed Transforms → Add visitor location headers). New visits then get a country.",
+  "Plads til ad gangen": "Places at a time",
+  "Resten står i kø. Sæt fx 1 og åbn demoen i to vinduer for at se køen.": "The rest wait in a queue. Set e.g. 1 and open the demo in two windows to see the queue.",
+  "Se køsiden ↗": "See the queue page ↗",
+  "Skriv et tal mellem 1 og 100": "Type a number between 1 and 100",
 };

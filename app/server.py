@@ -356,7 +356,7 @@ def _demo_queue_pos(sid, now):
         _demo_in[sid] = now
         return 0
     order = sorted(_demo_wait, key=lambda k: _demo_wait[k][0])
-    free = DEMO_MAX - len(_demo_in)
+    free = _demo_max_cur - len(_demo_in)
     if free > 0 and (sid not in _demo_wait and not order or sid in order[:free]):
         _demo_wait.pop(sid, None)
         _demo_in[sid] = now
@@ -377,8 +377,17 @@ DEMO_QUEUE_PAGE = """<!doctype html><html lang="da"><head><meta charset="utf-8">
 
 
 def _demo_conf():
+    global _demo_max_cur
     with tx() as c:
-        return {"on": (_meta(c, "demo_on") or "0") == "1", "host": (os.environ.get("DEMO_HOST") or _meta(c, "demo_host") or "").strip().lower()}
+        try:
+            _demo_max_cur = max(1, min(100, int(_meta(c, "demo_max") or DEMO_MAX)))
+        except ValueError:
+            _demo_max_cur = DEMO_MAX
+        return {"on": (_meta(c, "demo_on") or "0") == "1", "host": (os.environ.get("DEMO_HOST") or _meta(c, "demo_host") or "").strip().lower(),
+                "max": _demo_max_cur}
+
+
+_demo_max_cur = DEMO_MAX   # places at a time: set on the Demo card (meta demo_max), env DEMO_MAX is the default
 
 
 def is_demo(request: Request):
@@ -487,6 +496,14 @@ def _demo_visit(sid, request, now, path):
         pass
 
 
+@app.get("/api/demo/queue-preview")
+def demo_queue_preview(pos: int = 3):
+    """For the owner: the queue page exactly as a waiting visitor sees it (it does not reload or join the queue)."""
+    page = DEMO_QUEUE_PAGE.replace("{pos}", str(max(1, min(99, pos))))
+    page = re.sub(r'<meta http-equiv="refresh"[^>]*>', "", page)
+    return Response(page, media_type="text/html", headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/demo/stats")
 def demo_stats():
     """For the owner only (the demo cannot reach it): who is looking now, visits per period, countries and a visit log."""
@@ -504,7 +521,7 @@ def demo_stats():
     for v in log:
         v["minutes"] = max(1, round((v["last"] - v["first"]) / 60))
         v["live"] = now - v["last"] < DEMO_IDLE
-    return {"now": {"inside": inside, "waiting": waiting, "max": DEMO_MAX}, "visitors": per, "countries": countries, "days": days, "log": log}
+    return {"now": {"inside": inside, "waiting": waiting, "max": _demo_max_cur}, "visitors": per, "countries": countries, "days": days, "log": log}
 
 
 async def _demo(request: Request, call_next, conf):
@@ -660,6 +677,14 @@ def demo_save(body: dict = Body(...)):
             if h and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
                 raise HTTPException(400, "Skriv en adresse som demo.kocheng.dk")
             _set_meta(c, "demo_host", h)
+        if "max" in body:
+            try:
+                m = int(body.get("max"))
+            except (TypeError, ValueError):
+                raise HTTPException(400, "Skriv et tal mellem 1 og 100")
+            if not 1 <= m <= 100:
+                raise HTTPException(400, "Skriv et tal mellem 1 og 100")
+            _set_meta(c, "demo_max", str(m))
         if "partdb_cat" in body:
             _set_meta(c, "demo_partdb_cat", str(body.get("partdb_cat") or "").strip()[:80])
             _demo_pdb.clear()
