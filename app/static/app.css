@@ -372,7 +372,7 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 .item.srow1 .sbar1 .bar{margin:0}
 .item.srow1 .sg{text-align:right;white-space:nowrap}
 .item.srow1 .spct{text-align:right}
-.list:has(> .srow1){gap:.3rem}
+.list:has(> .srow1){gap:.5rem;margin-top:.8rem}
 @media (max-width:760px){
   .item.srow1{grid-template-columns:auto auto minmax(0,1fr) 2.2rem 3.6rem;gap:.5rem}
   .item.srow1 .smat,.item.srow1 .sloc,.item.srow1 .spct{display:none}
