@@ -659,3 +659,14 @@ def test_demo_never_shows_the_owner_address(srv, monkeypatch):
         assert "secret-home" not in v.get(u, headers=H).text, u
     req = type("R", (), {"headers": {"host": "demo.example.dk"}, "cookies": {}, "url": type("U", (), {"hostname": "demo.example.dk"})(), "base_url": "http://x/"})()
     assert s.base_url(req) == "https://demo.example.dk"
+
+
+def test_demo_pages_carry_a_link_preview(srv):
+    s, c = srv
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 1})
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    first = TC(s.app).get("/", headers={"host": "demo.example.dk"}).text
+    queued = TC(s.app).get("/", headers={"host": "demo.example.dk"}).text
+    for page in (first, queued):
+        assert 'property="og:image"' in page and 'og:title' in page
+    assert "number 1 in the queue" in queued
