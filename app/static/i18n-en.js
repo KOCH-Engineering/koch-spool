@@ -1542,4 +1542,13 @@ window.I18N_EN = {
   "Byer – 30 dage": "Cities – 30 days",
   "Adresse og adgang": "Address and access",
   "Kategori": "Category",
+  "Belastning time for time": "Load hour by hour",
+  "Flest inde på samme tid – stregen er loftet ({} pladser), rødt betyder at nogen stod i kø": "Most inside at the same time – the line is the cap ({} places), red means someone was queuing",
+  "loft {}": "cap {}",
+  "inde": "inside",
+  "Dage hvor loftet blev ramt – de sidste 30 dage": "Days the cap was reached – the last 30 days",
+  "op til {} i kø": "up to {} queued",
+  "fuldt, ingen kø": "full, no queue",
+  "Står folk tit i kø, kan du hæve Plads til ad gangen herunder – hold øje med Pi'ens CPU nederst på siden, når du gør det.": "If people often queue, raise Places at a time below – keep an eye on the Pi's CPU at the bottom of the page when you do.",
+  "Loftet er ikke blevet ramt – der har altid været plads.": "The cap has not been reached – there has always been room.",
 };

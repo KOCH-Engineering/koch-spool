@@ -1,3 +1,4 @@
+import time
 import os
 """Tests for KOCH Spool Tracker – run before every build (GitHub Actions) and locally: python -m pytest tests"""
 import json, os, sys, tempfile, importlib
@@ -630,3 +631,18 @@ def test_demo_visit_keeps_city_from_cloudflare(srv):
     st = c.get("/api/demo/stats").json()
     assert {"country": "DK", "city": "København", "n": 1} in st["cities"]
     assert st["log"][0]["city"] == "København" and "9.9.9.9" not in json.dumps(st)
+
+
+def test_demo_load_shows_when_the_cap_was_reached(srv):
+    s, c = srv
+    s._demo_in.clear(); s._demo_wait.clear(); s._demo_load_mem.update(b=0, **{"in": 0, "wait": 0, "saved": 0})
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 1})
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    a, b = TC(s.app), TC(s.app)
+    H = {"host": "demo.example.dk"}
+    a.get("/", headers=H); b.get("/", headers=H); b.get("/", headers=H)
+    r = c.get("/api/demo/load").json()
+    h = r["hours"][int(time.strftime("%H"))]
+    assert h["inside"] == 1 and h["waiting"] == 1 and h["cap"] == 1
+    assert r["hit"] and r["hit"][0]["waiting"] == 1
+    assert a.get("/api/demo/load", headers=H).status_code == 403

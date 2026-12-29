@@ -2029,7 +2029,7 @@ const settingsPage = async () => {
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
-  <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
+  <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
   <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
@@ -2124,6 +2124,29 @@ const settingsPage = async () => {
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
   };
   statsShow(); const statsT = setInterval(statsShow, 30000);
+  // one day hour by hour: how many were inside at once, the cap, and when people had to wait
+  const loadShow = async (day) => {
+    const el = $("#demoLoad"); if (!el) return;
+    const r = await api(`/api/demo/load?day=${encodeURIComponent(day || "")}`).catch(() => null); if (!r) return;
+    const top = Math.max(r.cap, ...r.hours.map((h) => h.inside + h.waiting), 1) * 1.12;
+    const dfmt = (d) => new Date(d + "T12:00").toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+    const tm = (t) => new Date(t * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+    const capPct = 100 * r.cap / top;
+    el.innerHTML = `<div class="row sp"><h3 class="chead" style="margin:0">${L("Belastning time for time")}</h3>
+        <select id="dlDay" style="width:auto">${r.days.map((d) => `<option value="${d}" ${d === r.day ? "selected" : ""}>${esc(dfmt(d))}</option>`).join("")}</select></div>
+      <div class="small muted dsh" style="margin-top:var(--sp-2)">${L`Flest inde på samme tid – stregen er loftet (${r.cap} pladser), rødt betyder at nogen stod i kø`}</div>
+      <div class="dlchart"><div class="dlcap" style="bottom:${capPct}%"><span>${L`loft ${r.cap}`}</span></div>
+        ${r.hours.map((h) => { const hi = h.inside ? Math.max(6, 100 * h.inside / top) : 2, hq = h.waiting ? 100 * h.waiting / top : 0;
+          return `<div class="dscol" style="--h:${hi + hq}%" title="${String(h.h).padStart(2, "0")}:00–${String(h.h + 1).padStart(2, "0")}:00 · ${h.inside} ${L("inde")}${h.waiting ? ` · ${h.waiting} ${L("i kø")}` : ""}"><span class="dsv">${h.waiting ? `<b class="bad">+${h.waiting}</b>` : (h.inside || "")}</span>${h.waiting ? `<i class="q" style="height:${hq}%"></i>` : ""}<i class="${h.inside ? (h.inside >= h.cap ? "full" : "") : "z"}" style="height:${hi}%"></i></div>`; }).join("")}</div>
+      <div class="dsaxis small muted"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      <div class="small muted dsh" style="margin-top:var(--sp-3)">${L("Dage hvor loftet blev ramt – de sidste 30 dage")}</div>
+      ${r.hit.length ? `<table class="dsmini">${r.hit.map((x) => `<tr class="dlrow" data-day="${x.day}"><td>${esc(dfmt(x.day))}</td><td class="muted">${tm(x.first)}–${tm(x.last + 600)}</td><td>${x.waiting ? L`op til ${x.waiting} i kø` : L("fuldt, ingen kø")}</td></tr>`).join("")}</table>
+        <div class="issue small" style="margin-top:var(--sp-2)">${L("Står folk tit i kø, kan du hæve Plads til ad gangen herunder – hold øje med Pi'ens CPU nederst på siden, når du gør det.")}</div>`
+        : `<div class="small ok">${L("Loftet er ikke blevet ramt – der har altid været plads.")}</div>`}`;
+    $("#dlDay").onchange = (e) => loadShow(e.target.value);
+    $$("#demoLoad .dlrow").forEach((tr) => (tr.onclick = () => loadShow(tr.dataset.day)));
+  };
+  loadShow();
   const spNow = () => { try { return localStorage.getItem("space") || "0.8"; } catch { return "0.8"; } };
   const spMark = () => $$("#spSeg a").forEach((a) => a.classList.toggle("on", a.dataset.sp === spNow()));
   $$("#spSeg a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); try { localStorage.setItem("space", a.dataset.sp); } catch {} document.documentElement.style.setProperty("--space", a.dataset.sp); spMark(); }));

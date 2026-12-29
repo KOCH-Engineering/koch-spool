@@ -507,6 +507,62 @@ def _demo_visit(sid, request, now, path):
         pass
 
 
+_demo_load_mem = {"b": 0, "in": 0, "wait": 0, "saved": 0}
+
+
+def _demo_load_note(now):
+    """Remember how full the demo was: per 10-minute slot the most visitors inside at once, the longest queue and the cap."""
+    b = int(now // 600 * 600)
+    inside = sum(1 for t in _demo_in.values() if now - t <= DEMO_IDLE)
+    waiting = sum(1 for j, t in _demo_wait.values() if now - t <= 30)
+    m = _demo_load_mem
+    if m["b"] != b:
+        m.update(b=b, **{"in": 0, "wait": 0, "saved": 0})
+    if inside <= m["in"] and waiting <= m["wait"] and now - m["saved"] < 300:
+        return
+    m["in"], m["wait"] = max(m["in"], inside), max(m["wait"], waiting)
+    if now - m["saved"] < 15 and waiting == 0:
+        return
+    m["saved"] = now
+    try:
+        with tx() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS demo_load(slot INTEGER PRIMARY KEY, inside INTEGER, waiting INTEGER, cap INTEGER)")
+            c.execute("""INSERT INTO demo_load(slot,inside,waiting,cap) VALUES(?,?,?,?) ON CONFLICT(slot) DO UPDATE SET
+                         inside=MAX(inside,excluded.inside), waiting=MAX(waiting,excluded.waiting), cap=excluded.cap""",
+                      (b, m["in"], m["wait"], _demo_max_cur))
+            if b % 86400 == 0:
+                c.execute("DELETE FROM demo_load WHERE slot < ?", (b - 400 * 86400,))
+    except Exception:  # noqa: BLE001 – the statistics must never break the demo
+        pass
+
+
+@app.get("/api/demo/load")
+def demo_load(day: str = ""):
+    """For the owner: one day hour by hour (most inside at once, longest queue, cap), and the days the cap was reached."""
+    day = day if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or "") else time.strftime("%Y-%m-%d")
+    t0 = time.mktime(time.strptime(day, "%Y-%m-%d"))
+    with tx() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS demo_load(slot INTEGER PRIMARY KEY, inside INTEGER, waiting INTEGER, cap INTEGER)")
+        rs = rows(c.execute("SELECT slot, inside, waiting, cap FROM demo_load WHERE slot >= ? AND slot < ?", (t0, t0 + 86400)))
+        since = time.time() - 30 * 86400
+        allr = rows(c.execute("SELECT slot, inside, waiting, cap FROM demo_load WHERE slot >= ? ORDER BY slot", (since,)))
+        vdays = [r["day"] for r in rows(c.execute("SELECT DISTINCT day FROM demo_visits ORDER BY day DESC LIMIT 60"))] if \
+            c.execute("SELECT 1 FROM sqlite_master WHERE name='demo_visits'").fetchone() else []
+    hours = []
+    for h in range(24):
+        hs = [r for r in rs if t0 + h * 3600 <= r["slot"] < t0 + (h + 1) * 3600]
+        hours.append({"h": h, "inside": max([r["inside"] for r in hs] or [0]), "waiting": max([r["waiting"] for r in hs] or [0]),
+                      "cap": max([r["cap"] for r in hs] or [_demo_max_cur])})
+    hit = {}
+    for r in allr:                                    # a slot reached the cap when the demo was full or people waited
+        if r["waiting"] > 0 or r["inside"] >= r["cap"]:
+            d = time.strftime("%Y-%m-%d", time.localtime(r["slot"]))
+            x = hit.setdefault(d, {"day": d, "slots": 0, "waiting": 0, "first": r["slot"], "last": r["slot"]})
+            x["slots"] += 1; x["waiting"] = max(x["waiting"], r["waiting"]); x["last"] = r["slot"]
+    return {"day": day, "hours": hours, "cap": _demo_max_cur, "hit": sorted(hit.values(), key=lambda x: x["day"], reverse=True),
+            "days": sorted(set(vdays + [time.strftime("%Y-%m-%d")]), reverse=True)}
+
+
 @app.get("/api/demo/queue-preview")
 def demo_queue_preview(pos: int = 3):
     """For the owner: the queue page exactly as a waiting visitor sees it (it does not reload or join the queue)."""
@@ -551,12 +607,15 @@ async def _demo(request: Request, call_next, conf):
     sid = request.cookies.get("ksdemo") or uuid.uuid4().hex
     pos = _demo_queue_pos(sid, now)
     if pos:
+        _demo_load_note(now)                # a visitor had to wait: remember it
+    if pos:
         if p.startswith("/api/"):
             return JSONResponse({"detail": f"Du er i kø som nummer {pos}", "queue": pos}, status_code=503)
         r = Response(DEMO_QUEUE_PAGE.replace("{pos}", str(pos)), media_type="text/html", headers={"Cache-Control": "no-store"})
         r.set_cookie("ksdemo", sid, max_age=86400, httponly=True, samesite="lax")
         return r
     _demo_visit(sid, request, now, p)
+    _demo_load_note(now)
     if p.startswith("/api/"):
         hits = [t for t in _demo_hits.get(ip, []) if now - t < 60]
         if len(hits) >= 180:                  # 3 a second for a whole minute – far more than a person clicking

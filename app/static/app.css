@@ -469,7 +469,7 @@ html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 .dslog th{color:var(--muted);font-weight:600}
 .dsdays i.z{background:var(--line);opacity:1}
 .dstile b{font-size:1.2rem}
-html.demo #demoBox, html.demo #demoStats, html.demo h2:has(+ #demoStats) { display: none !important; }
+html.demo #demoBox, html.demo #demoStats, html.demo #demoLoad, html.demo h2:has(+ #demoStats) { display: none !important; }
 html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app select:disabled, html.demo #app textarea:disabled { opacity: .5; cursor: not-allowed; }
 /* design rule: a card, list or table right under tabs, buttons or a filter row always gets --sp-3 above it (never touching) */
 #app > :not(h1, h2, h3, .card) + .card, #app > :not(h1, h2, h3, .card) + .list, #app > :not(h1, h2, h3) + table, .tabbar + * { margin-top: var(--sp-3); }
@@ -491,3 +491,14 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .dsec{border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:var(--sp-3)}
 .dsec h4{margin:0 0 var(--sp-2);font-size:.92rem}
 #demoBox > p:first-child + form > .dsec:first-child{border-top:0;padding-top:0}
+
+.dlchart{position:relative;display:flex;align-items:flex-end;gap:3px;height:90px;box-shadow:0 1px 0 var(--line);margin-top:var(--sp-1)}
+.dlchart .dscol{flex-direction:column}
+.dlchart .dscol i.full{background:#c2410c}
+.dlchart .dscol i.q{background:#dc2626;opacity:.85;border-radius:2px 2px 0 0}
+.dlcap{position:absolute;left:0;right:0;border-top:1.5px dashed #6b7280;pointer-events:none}
+.dlcap span{position:absolute;right:0;top:-1.1rem;font-size:.68rem;color:var(--muted);background:var(--card);padding:0 .2rem}
+.dsv .bad{color:#dc2626}
+.dlrow{cursor:pointer}.dlrow:hover td{background:var(--soft)}
+.dlchart .dscol{position:relative;justify-content:flex-end}
+.dlchart .dsv{position:absolute;left:0;right:0;text-align:center;bottom:calc(var(--h) + 2px);margin:0}
