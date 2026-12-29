@@ -1532,4 +1532,8 @@ window.I18N_EN = {
   "Se køsiden ↗": "See the queue page ↗",
   "Skriv et tal mellem 1 og 100": "Type a number between 1 and 100",
   "Det, der kan aflæses lige nu. Indstillingerne kan ses (men ikke ændres) under Indstillinger.": "What can be read right now. The settings can be seen (but not changed) under Settings.",
+  "Byer (30 dage):": "Cities (30 days):",
+  "Sted": "Place",
+  "Vil du også se byen? Slå det til: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.": "Want to see the city too? Turn it on: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. New visits then get a city.",
+  "Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.": "Country and city come from Cloudflare. No IP addresses are kept – only a random visit id per day.",
 };

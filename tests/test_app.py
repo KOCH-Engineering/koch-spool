@@ -618,3 +618,15 @@ def test_demo_queue_size_can_be_set_and_previewed(srv):
     assert "number 3 in the queue" in p and "refresh" not in p
     assert a.get("/api/demo/queue-preview", headers=H).status_code == 403    # not for visitors
     assert c.put("/api/demo", json={"max": 0}).status_code == 400
+
+
+def test_demo_visit_keeps_city_from_cloudflare(srv):
+    s, c = srv
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 10})
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    v = TC(s.app)
+    v.get("/", headers={"host": "demo.example.dk", "cf-ipcountry": "DK", "cf-ipcity": "K\u00f8benhavn".encode("utf-8"),
+                        "cf-connecting-ip": "9.9.9.9"})
+    st = c.get("/api/demo/stats").json()
+    assert {"country": "DK", "city": "København", "n": 1} in st["cities"]
+    assert st["log"][0]["city"] == "København" and "9.9.9.9" not in json.dumps(st)
