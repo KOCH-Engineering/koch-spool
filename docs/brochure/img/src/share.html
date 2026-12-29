@@ -1,4 +1,4 @@
-<!-- Source of ../share.png: open in Chrome, 1200x630 window at 2x zoom (device scale 2), screenshot = 2400x1260 -->
+<!-- Source of ../share.png: open in Chrome, 1200x630 window at device scale 2, screenshot = 2400x1260. Keep text large: Facebook shows it ~680 px wide. -->
 <!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box} body{margin:0;width:1200px;height:630px;position:relative;overflow:hidden;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1f2937}
 .left{position:absolute;left:0;top:0;width:560px;height:630px}
@@ -26,6 +26,24 @@
 .lk{display:inline-block;border:2px solid #111;border-radius:3px;padding:0 5px;font-weight:900;font-size:16px;margin-top:5px} .lm{font-size:10px;margin-left:5px}
 .label img{width:60px;height:60px}
 .cap{position:absolute;left:398px;top:556px;font-size:11.5px;color:#7c2d12;white-space:nowrap}
+
+.win2{position:absolute;left:28px;top:40px;width:584px;height:394px;background:#f3f4f6;border-radius:14px;box-shadow:0 18px 40px rgba(120,60,20,.22);overflow:hidden;border:1px solid #e5e7eb}
+.win2 .bar{height:34px}.win2 .url{font-size:13px;height:22px;border-radius:11px}
+.body{padding:14px;display:flex;flex-direction:column;gap:12px}
+.c2{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px}
+.h2{font-size:14px;font-weight:800;letter-spacing:.05em;color:#c2410c;margin-bottom:5px}
+.t2{font-size:20px;font-weight:800;color:#1f2937}
+.m2{font-size:15px;color:#6b7280;margin-top:3px}
+.r2{display:flex;justify-content:space-between}
+.bg2{height:9px;border-radius:5px;background:#e5e7eb;margin:7px 0 2px}.bg2 i{display:block;height:100%;border-radius:5px;background:#ea580c}
+.ch2{display:inline-flex;align-items:center;gap:6px;border:1px solid #e5e7eb;border-radius:14px;padding:3px 10px;font-size:15px;font-weight:700;margin-right:6px}
+.ch2 i{width:13px;height:13px;border-radius:50%;display:inline-block}
+.label2{position:absolute;left:300px;top:440px;width:310px;height:120px;transform:rotate(-4deg);background:#fff;border-radius:8px;box-shadow:0 12px 26px rgba(60,30,10,.3),0 0 0 1px rgba(0,0,0,.06);padding:12px 16px;display:flex;gap:12px;align-items:center}
+.label2:before{content:"";position:absolute;left:120px;top:-13px;width:70px;height:24px;background:rgba(255,255,255,.6);border:1px solid rgba(0,0,0,.06);transform:rotate(3deg)}
+.lb2{font-weight:800;font-size:19px;color:#111}.ln2{font-weight:700;font-size:16px;color:#111;margin-top:1px}
+.lk2{display:inline-block;border:2.5px solid #111;border-radius:4px;padding:0 7px;font-weight:900;font-size:23px;margin-top:6px;color:#111}.lm2{font-size:14px;margin-left:7px;color:#111}
+.label2 img{width:84px;height:84px}
+.cap2{position:absolute;left:30px;top:486px;font-size:15px;color:#7c2d12;width:250px;line-height:1.35}
 </style></head><body><div class="left" style="background:#fff;padding:56px 0 0 56px">
 <img src="../logo.svg" style="height:68px;display:block">
 <div style="margin-top:34px;font-size:17px;font-weight:800;letter-spacing:.12em;color:#c2410c">KOCH SPOOL TRACKER</div>
@@ -34,19 +52,13 @@
 <div style="margin-top:26px;font-size:19.5px;line-height:1.5;color:#374151;width:490px">Scan, label and weigh your filament. Your Prusa printers take off what they use – and it tells you what will print, and what worked for others.</div>
 <div style="position:absolute;left:56px;bottom:34px;font-size:17px;color:#4b5563"><b style="color:#1f2937">Free · self-hosted</b> · Raspberry Pi or NAS · no cloud</div>
 </div><div class="right">
-<div class="win"><div class="bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span><span class="url">🔒 demo.kocheng.dk</span></div>
-<div class="nav"><b>KOCH Spool</b><span>Scan</span><span>Overview</span><span>Filaments</span><span>Spools</span><span>Stock</span><span>Locations</span></div>
-<div class="grid">
- <div class="card"><div class="h">📷 SCANNED</div><div class="t">3DSUPREME PETG Bright White</div><div class="m">EAN 7426934816617 · 1 kg · 1.75 mm<br>→ Office · Shelf 2 · Level 3</div></div>
- <div class="card"><div class="h">⚖️ WEIGHED</div><div class="row"><span class="t">K012 Prusament PETG</span><span class="t" style="font-size:15px">612 g</span></div><div class="barg"><i style="width:60%"></i></div><div class="m">in its bag and box – worked out for you</div></div>
- <div class="card"><div class="h">🖨️ CORE ONE INDX</div><div class="m">benchy_4col.bgcode · 63 %</div><div class="barg"><i style="width:63%"></i></div>
-   <span class="chip">T1 <span class="c" style="background:#dc2626"></span> K004</span><span class="chip">T2 <span class="c" style="background:#2563eb"></span> K009</span><span class="chip">T3 <span class="c" style="background:#f3f4f6;border:1px solid #d1d5db"></span> K012</span><span class="chip">T4 <span class="c" style="background:#111"></span> K007</span>
-   <div class="m" style="margin-top:4px">grams taken off each spool when it ends</div></div>
- <div class="card"><div class="h">✅ WILL IT PRINT?</div><div class="row"><span>PA12-CF15</span><span class="ok">✓ hardened</span></div><div class="row"><span>PETG + PLA</span><span class="ok">✓ support</span></div><div class="row"><span>ASA, no enclosure</span><span class="no">✕</span></div></div>
- <div class="card"><div class="h">👍 WHAT WORKED</div><div class="row"><span>Nozzle</span><b>245 °C</b></div><div class="row"><span>Bed</span><b>85 °C</b></div><div class="row"><span>Layer</span><b>0.20 mm</b></div></div>
- <div class="card"><div class="h">🔎 FIND WITH AI</div><div class="t">Unknown box? Scan it.</div><div class="m">brand, material, colour, temperatures, picture and the maker's own page – filled in for you</div></div>
+<div class="win2"><div class="bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span><span class="url">🔒 demo.kocheng.dk</span></div>
+<div class="body">
+ <div class="c2"><div class="h2">📷 SCANNED → 🔎 FOUND WITH AI</div><div class="t2">3DSUPREME PETG Bright White</div><div class="m2">1 kg · 1.75 mm · 230–250 °C · maker's page</div></div>
+ <div class="c2"><div class="h2">⚖️ STOCK</div><div class="r2"><span class="t2">K012 Prusament PETG</span><span class="t2">612 g</span></div><div class="bg2"><i style="width:60%"></i></div><div class="m2">PETG 12 kg · PC 6.9 kg · TPU 2 kg</div></div>
+ <div class="c2"><div class="h2">🖨️ CORE ONE INDX · 63 %</div><div class="m2" style="color:#374151">grams taken off each spool when the print ends</div>
+   <div style="margin-top:6px"><span class="ch2"><i style="background:#dc2626"></i>K004</span><span class="ch2"><i style="background:#2563eb"></i>K009</span><span class="ch2"><i style="background:#f3f4f6;border:1px solid #cbd5e1"></i>K012</span><span class="ch2"><i style="background:#111"></i>K007</span></div></div>
 </div></div>
-<div class="ai">🤖 <i>"Do I have enough black PETG for this print?"</i> – <b>Yes, 1.6 kg on 2 spools.</b></div>
-<div class="label"><div class="lt"><div class="lb">Prusament</div><div class="ln">PC Blend Light Grey</div><div><span class="lk">K001</span><span class="lm">PC</span></div></div><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASIAAAEiAQAAAAB1xeIbAAACbUlEQVR4Xu1aQW6DMBCcbZByJFIf0KfQn1X9GTwlP4BjJNBWs2sDOaSiUtzaqudgJWDBenc9Hq8BAk4aMYcr3Rjv4WX99R1qr4hjngA68/l4Uu1bVf/bWyh4jai+33DMq8d6wdO7G090+wzzuAXArwFsjj2r9vpx3q++R8x787hHofr+Hqnyi1HQTxHRHovIe5qZlsr6x8j1jQ2zHcC0N13QcjJMAG+hck6aLFxBljeq3zU/5K9c8ytXu7BKy8jtLRdcCk0XQCZ7crW+bLuCzrHFtTe3k/R7MCie97xR9hhztX4nL2OiM+U9AFFtZmt9rl49ZhdsRxVyvI1M425nACrnJNeYw9vsTANMDeRDb4LhAmC4LFLzPo3OaQAsjWI6q3TXhqJyhg5i2yoLxbnuaxP5HgjCJugcX2Z9BhBWXTjIX8dYrvZa4dxOBG6331wDQgCqzkmV9y+e95SXRvVhGoyLyIevtbfK9+k4x7V82NJuiidOg5r36XzPIkLYVu12s9sBSq0hp/J9WPkoceTdmX8RETm7vveFoO5rVzxTKbCOSUZvZ3I9C5fTq0q3CZ32JvrUNz7T+rKfFSoJ5ms/RbHiGU9RXGNa8pc9xlytv6tjmtiJp+ZB2htytb5wu0juRAPtJzZgEWESNkZDVeekWmt33ymEs1krqEX2CRRUeH7dee8R/qTXJOFstuM+qrueVT/fVDGIJT+bP7HrAMq2y9WNY7iMahVNAZrZF1sWM6XwMeYaob3vraLZjQt158gABOiQq/XF2xXrZqpX1otZNHZlaULTtE/xYzyA3x/jiv0nCtvJbag4/L5d/+GNX/e9mHLwBQiMAAAAAElFTkSuQmCC"></div>
-<div class="cap">↑ the real label, from a Brother P-touch</div>
+<div class="label2"><div class="lt"><div class="lb2">Prusament</div><div class="ln2">PC Blend Light Grey</div><div><span class="lk2">K001</span><span class="lm2">PC</span></div></div><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAASIAAAEiAQAAAAB1xeIbAAACbUlEQVR4Xu1aQW6DMBCcbZByJFIf0KfQn1X9GTwlP4BjJNBWs2sDOaSiUtzaqudgJWDBenc9Hq8BAk4aMYcr3Rjv4WX99R1qr4hjngA68/l4Uu1bVf/bWyh4jai+33DMq8d6wdO7G090+wzzuAXArwFsjj2r9vpx3q++R8x787hHofr+Hqnyi1HQTxHRHovIe5qZlsr6x8j1jQ2zHcC0N13QcjJMAG+hck6aLFxBljeq3zU/5K9c8ytXu7BKy8jtLRdcCk0XQCZ7crW+bLuCzrHFtTe3k/R7MCie97xR9hhztX4nL2OiM+U9AFFtZmt9rl49ZhdsRxVyvI1M425nACrnJNeYw9vsTANMDeRDb4LhAmC4LFLzPo3OaQAsjWI6q3TXhqJyhg5i2yoLxbnuaxP5HgjCJugcX2Z9BhBWXTjIX8dYrvZa4dxOBG6331wDQgCqzkmV9y+e95SXRvVhGoyLyIevtbfK9+k4x7V82NJuiidOg5r36XzPIkLYVu12s9sBSq0hp/J9WPkoceTdmX8RETm7vveFoO5rVzxTKbCOSUZvZ3I9C5fTq0q3CZ32JvrUNz7T+rKfFSoJ5ms/RbHiGU9RXGNa8pc9xlytv6tjmtiJp+ZB2htytb5wu0juRAPtJzZgEWESNkZDVeekWmt33ymEs1krqEX2CRRUeH7dee8R/qTXJOFstuM+qrueVT/fVDGIJT+bP7HrAMq2y9WNY7iMahVNAZrZF1sWM6XwMeYaob3vraLZjQt158gABOiQq/XF2xXrZqpX1otZNHZlaULTtE/xYzyA3x/jiv0nCtvJbag4/L5d/+GNX/e9mHLwBQiMAAAAAElFTkSuQmCC"></div>
+<div class="cap2">the real label →<br>printed on a Brother P-touch</div>
 </div></body></html>
