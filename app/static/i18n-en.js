@@ -1512,4 +1512,9 @@ window.I18N_EN = {
   "nu": "now",
   "Ukendt land": "Unknown country",
   "Landet kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.": "The country comes from Cloudflare. No IP addresses are kept – only a random visit id per day.",
+  "Hele kataloget ({})": "Whole catalogue ({})",
+  "På dit lager ({})": "In your stock ({})",
+  "Intet på dit lager passer til søgningen.": "Nothing in your stock matches the search.",
+  "Leder du efter noget, du ikke har?": "Looking for something you don't have?",
+  "🌍 Søg i hele kataloget": "🌍 Search the whole catalogue",
 };

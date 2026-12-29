@@ -1114,24 +1114,37 @@ route("spool", async ([id]) => {
 });
 
 // ------------------------------------------------------------------ catalog
-function catScope() { try { return localStorage.catScope || ""; } catch { return ""; } }
 route("catalog", async (_, q) => {
   if (q.slug) return catalogItem(q.slug, +q.package || 0);
-  const facets = await api("/api/catalog/facets");
+  const [facets, ownAll] = await Promise.all([api("/api/catalog/facets"), api("/api/filaments").catch(() => [])]);
+  // your own stock comes first, on every visit and in every filter – the rest of the world only when you ask for it
+  let scope = q.scope === "all" ? "all" : "mine";
+  const stockF = ownAll.filter((f) => f.spools_active > 0);
+  const cnt = (arr, k) => { const m = {}; arr.forEach((f) => { const v = (f[k] || "").trim(); if (v) m[v] = (m[v] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])); };
+  const opts = () => scope === "mine" ? { types: cnt(stockF, "type"), brands: cnt(stockF, "brand").sort((a, b) => a[0].localeCompare(b[0])) } : { types: facets.types.slice(0, 80), brands: facets.brands };
   app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? (VERSION.catalog.opt || VERSION.catalog.count).toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) + (VERSION.catalog.shops ? L` · ${VERSION.catalog.shops.toLocaleString(LOCALE)} fra butikker` : "") : ""}</span></div>
     <div class="row" style="margin-bottom:.8rem"><input id="cq" placeholder="Søg, fx prusament petg galaxy" value="${esc(q.q || "")}" style="flex:1;min-width:200px">
-      <select id="ct"><option value="">Alle materialer</option>${facets.types.slice(0, 80).map(([t, n]) => `<option ${q.type === t ? "selected" : ""} value="${esc(t)}">${esc(t)} (${n})</option>`).join("")}</select>
-      <select id="cb"><option value="">Alle brands</option>${facets.brands.map(([b, n]) => `<option ${q.brand === b ? "selected" : ""} value="${esc(b)}">${esc(b)} (${n})</option>`).join("")}</select>
-      <select id="cs"><option value="">Hele kataloget</option><option value="mine" ${catScope() === "mine" ? "selected" : ""}>Kun dem jeg har</option></select></div>
+      <select id="ct"></select><select id="cb"></select>
+      <div class="tabs seg" id="cScope"><a href="#" data-sc="mine">${L`På lager (${stockF.length})`}</a><a href="#" data-sc="all">${L`Hele kataloget (${(VERSION.catalog && (VERSION.catalog.opt || VERSION.catalog.count) || 0).toLocaleString(LOCALE)})`}</a></div></div>
     <div id="cres" class="muted">Søg efter et filament – eller scan EAN-koden fra æsken i feltet øverst.</div>`;
+  const fillSel = (keepT, keepB) => {
+    const o = opts(), sel = (id, all, list, keep) => { const has = list.some(([v]) => v === keep);
+      $(id).innerHTML = `<option value="">${all}</option>` + list.map(([v, n]) => `<option value="${esc(v)}" ${v === keep ? "selected" : ""}>${esc(v)} (${n})</option>`).join("") + (keep && !has ? `<option value="${esc(keep)}" selected>${esc(keep)} (0)</option>` : ""); };
+    sel("#ct", L("Alle materialer"), o.types, keepT); sel("#cb", L("Alle brands"), o.brands, keepB);
+    $$("#cScope a").forEach((a) => a.classList.toggle("on", a.dataset.sc === scope));
+  };
+  fillSel(q.type || "", q.brand || "");
   const doSearch = async () => {
     const qq = $("#cq").value.trim(), t = $("#ct").value, b = $("#cb").value;
-    history.replaceState(null, "", `#/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}`);
-    if (!qq && !t && !b && $("#cs").value !== "mine") return;
-    const mine = $("#cs").value === "mine";
+    history.replaceState(null, "", `#/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}${scope === "all" ? "&scope=all" : ""}`);
+    const mine = scope === "mine";
+    if (!mine && !qq && !t && !b) { $("#cres").className = "muted"; $("#cres").innerHTML = L("Søg efter et filament – eller scan EAN-koden fra æsken i feltet øverst."); return; }
+    const toks = qq.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (f) => (!t || (f.type || "").toLowerCase() === t.toLowerCase()) && (!b || (f.brand || "").toLowerCase() === b.toLowerCase())
+      && toks.every((w) => `${f.brand} ${f.name} ${f.type} ${f.gtin || ""} ${f.color_name || ""}`.toLowerCase().includes(w));
     const [r, own0] = await Promise.all([mine ? { total: 0, items: [] } : api(`/api/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}&limit=60`),
-      api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => [])]);
-    const own = own0.filter((f) => !b || (f.brand || "").toLowerCase() === b.toLowerCase());
+      mine ? stockF : api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => [])]);
+    const own = own0.filter(mine ? match : (f) => !b || (f.brand || "").toLowerCase() === b.toLowerCase());
     // catalogue rows you already own are marked and come first, so "do I have it?" is answered right here
     const ownBy = {}; own0.forEach((f) => { if (f.catalog_slug) ownBy[f.catalog_slug] = f; });
     r.items.sort((x, y) => (ownBy[y.slug] ? 1 : 0) - (ownBy[x.slug] ? 1 : 0));
@@ -1139,7 +1152,12 @@ route("catalog", async (_, q) => {
     $("#cres").className = "";
     // the catalogue only holds the brands in OpenPrintTag – your own filaments of other brands are shown too, and one can be made from here
     const ownHtml = own.length ? L`<h2 style="margin:.2rem 0 .4rem">Dine egne filamenter (${own.length})</h2><div class="list">${own.slice(0, mine ? 200 : 30).map((f) => `<a class="item" href="#/filament/${f.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type, "")}${f.gtin ? " · EAN " + esc(f.gtin) : ""}</div></div>${has(f)}</a>`).join("")}</div>` : (mine ? L`<p class="muted">Du har ingen filamenter, der passer til søgningen.</p>` : "");
-    if (mine) { $("#cres").innerHTML = ownHtml; return; }
+    if (mine) {
+      $("#cres").innerHTML = (own.length ? ownHtml.replace(L`Dine egne filamenter (${own.length})`, L`På dit lager (${own.length})`) : L`<p class="muted">Intet på dit lager passer til søgningen.</p>`)
+        + L`<div class="row small" style="margin-top:var(--sp-3);align-items:center"><span class="muted">Leder du efter noget, du ikke har?</span><button class="sm" id="cAll">🌍 Søg i hele kataloget</button></div>`;
+      $("#cAll").onclick = () => { scope = "all"; fillSel($("#ct").value, $("#cb").value); doSearch(); };
+      return;
+    }
     const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
     const look = r.looking && r.looking.length ? L`<div class="small muted">🔎 Leder igen hos ${r.looking.map((u) => esc(new URL(u).host)).join(", ")} – søg igen om et øjeblik.</div>` : "";
     $("#cres").innerHTML = ownHtml + none + look + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
@@ -1150,8 +1168,8 @@ route("catalog", async (_, q) => {
   };
   let h; $("#cq").oninput = () => { clearTimeout(h); h = setTimeout(doSearch, 300); };
   $("#ct").onchange = doSearch; $("#cb").onchange = doSearch;
-  $("#cs").onchange = () => { try { localStorage.catScope = $("#cs").value; } catch {} doSearch(); };
-  if (q.q || q.type || q.brand || catScope() === "mine") doSearch();
+  $$("#cScope a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); if (scope === a.dataset.sc) return; scope = a.dataset.sc; fillSel($("#ct").value, $("#cb").value); doSearch(); }));
+  doSearch();
   $("#cq").focus();
 });
 
