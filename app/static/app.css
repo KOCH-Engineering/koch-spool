@@ -361,3 +361,17 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 /* see-through filament: a checkerboard shows through the colour */
 .bigsw.see,.midsw.see{background:repeating-conic-gradient(#d9dde2 0 25%,#fff 0 50%) 50%/14px 14px}
 .bigsw.see i,.midsw.see i{opacity:.55}
+/* spool lists: everything on one line */
+.item.srow1{display:grid;grid-template-columns:auto auto minmax(0,1fr) minmax(0,12rem) 6rem 4.2rem 2.6rem;gap:.7rem;padding:.4rem .7rem}
+.item.srow1 .tline{display:flex;align-items:center;gap:.5rem;min-width:0}
+.item.srow1 .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item.srow1 .smat{white-space:nowrap}
+.item.srow1 .sloc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item.srow1 .sbar1 .bar{margin:0}
+.item.srow1 .sg{text-align:right;white-space:nowrap}
+.item.srow1 .spct{text-align:right}
+.list:has(> .srow1){gap:.3rem}
+@media (max-width:760px){
+  .item.srow1{grid-template-columns:auto auto minmax(0,1fr) 2.2rem 3.6rem;gap:.5rem}
+  .item.srow1 .smat,.item.srow1 .sloc,.item.srow1 .spct{display:none}
+}

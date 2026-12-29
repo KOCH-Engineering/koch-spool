@@ -85,7 +85,10 @@ function confirmDlg(text, yes = L("Ja, slet")) {
   return new Promise((res) => {
     dialog(L`<p>${text}</p><div class="row"><button class="pri del" value="y">${esc(yes)}</button><button type="button" data-close>Fortryd</button></div>`,
       () => { res(true); });
-    $("#dlg").addEventListener("close", () => res(false), { once: true });
+    // a dialog closed just before (e.g. "Delete" inside an edit dialog) reports its close a moment later –
+    // that late event must not count as "Cancel" on this question, so only a close of THIS question answers no
+    const dlg = $("#dlg"), onClose = () => { if (dlg.open) return; dlg.removeEventListener("close", onClose); res(false); };
+    dlg.addEventListener("close", onClose);
   });
 }
 
@@ -136,11 +139,13 @@ function thumb(f) {
   return f.image ? `<img class="thumb" src="${esc(f.image)}" loading="lazy" alt="">` : `<span class="thumb">${sw(f.color, "lg")}</span>`;
 }
 function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low" : ""}"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div>`; }
-function spoolItem(s) {
+function spoolItem(s) {   // one line: dot · K-number · name · material · place … short bar · grams
   const f = s.filament || {};
-  return `<a class="item" href="#/spool/${s.id}">${sw(f.color, "lg")}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div>
-    <div class="small muted"><span class="kbox sm">${esc(s.code)}</span> ${mt(f.type)}${s.location ? " · " + esc(s.location) : ""}${s.slot ? " · " + esc(s.slot) : ""}${s.status !== "active" ? ` · <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` · <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}</div>
-    ${bar(s.pct, s.pct != null && s.pct < 15)}</div><div style="text-align:right"><b>${gr(s.remaining_g)}</b>${s.pct != null ? `<div class="small muted">${s.pct}%</div>` : ""}</div></a>`;
+  const extra = `${s.status !== "active" ? ` <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}`;
+  return `<a class="item srow1" href="#/spool/${s.id}">${sw(f.color)}<span class="kbox sm">${esc(s.code)}</span>
+    <span class="tline"><span class="t">${esc(f.brand)} ${esc(f.name)}</span><span class="smat">${mt(f.type)}</span></span>
+    <span class="sloc muted small">${esc([s.location, s.slot].filter(Boolean).join(" · "))}${extra}</span>
+    <span class="sbar1">${bar(s.pct, s.pct != null && s.pct < 15)}</span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small">${s.pct != null ? s.pct + "%" : ""}</span></a>`;
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
