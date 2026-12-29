@@ -1554,4 +1554,6 @@ window.I18N_EN = {
   "Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.": "Protect the Pi (optional – the app has its own limit): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, same IP, 100 requests per 10 seconds, Block (shortest duration). On the Free plan the rule cannot pick Hostname, so it applies to every address under the domain.",
   "🤖 Link-robotter de sidste 30 dage: {} – fx Facebook, der henter preview-billedet. De tælles ikke med som besøgende og frigiver deres plads efter få sekunder.": "🤖 Link robots in the last 30 days: {} – e.g. Facebook fetching the preview picture. They are not counted as visitors and free their place after a few seconds.",
   "robot": "robot",
+  "Kategori {}": "Category {}",
+  "Part-DB kunne ikke nås:": "Part-DB could not be reached:",
 };

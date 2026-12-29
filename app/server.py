@@ -718,8 +718,9 @@ def demo_settings():
     seen = sorted(_seen_hosts, key=lambda k: -_seen_hosts[k])[:8]
     with tx() as c:
         pcat = _meta(c, "demo_partdb_cat") or ""
+        pcat_name = _meta(c, "demo_partdb_cat_name") or ""
     return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST")),
-            "partdb_cat": pcat, "partdb_ready": bool(PARTDB_URL and PARTDB_TOKEN),
+            "partdb_cat": pcat, "partdb_cat_name": pcat_name, "partdb_ready": bool(PARTDB_URL and PARTDB_TOKEN),
             "seen": [{"host": k, "ago": int(time.time() - _seen_hosts[k])} for k in seen]}
 
 
@@ -772,6 +773,7 @@ def demo_save(body: dict = Body(...)):
             _set_meta(c, "demo_max", str(m))
         if "partdb_cat" in body:
             _set_meta(c, "demo_partdb_cat", str(body.get("partdb_cat") or "").strip()[:80])
+            _set_meta(c, "demo_partdb_cat_name", str(body.get("partdb_cat_name") or "").strip()[:200])
             _demo_pdb.clear()
         if body.get("on") and not (os.environ.get("DEMO_HOST") or _meta(c, "demo_host")):
             raise HTTPException(400, "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til")

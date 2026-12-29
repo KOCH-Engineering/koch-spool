@@ -2076,7 +2076,7 @@ const settingsPage = async () => {
           <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
           <div class="row" style="margin-top:var(--sp-2)">${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div>
           ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:var(--sp-1)">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}</div>
-        ${d.partdb_ready ? `<div class="dsec"><h4>${L("Part-DB i demoen")}</h4><div class="form"><label class="f full">${L("Kategori")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label></div></div>` : ""}
+        ${d.partdb_ready ? `<div class="dsec"><h4>${L("Part-DB i demoen")}</h4><div class="form"><label class="f full">${L("Kategori")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat_name || L`Kategori ${d.partdb_cat}`)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label></div></div>` : ""}
         <div class="dsec row" style="align-items:center"><button class="pri">${L("Gem")}</button><span class="small">${msg || ""}</span></div>
       </form>
       <div class="dsec">      <details class="small muted"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
@@ -2085,13 +2085,15 @@ const settingsPage = async () => {
         <li>${L("Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.")}</li>
         <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details></div>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
-      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
+      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value, partdb_cat_name: f.pcat.value ? f.pcat.selectedOptions[0].textContent : "" } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
       catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
     if ($("#demoCopy")) $("#demoCopy").onclick = () => copyText(d.url);
     const pc = $("#demoForm [name=pcat]");
     if (pc) api("/api/import/partdb/categories").then((r) => {
-      pc.innerHTML = `<option value="">${L("Vises ikke")}</option>` + (r.items || []).map((k) => `<option value="${esc(k.id)}" ${k.id === d.partdb_cat ? "selected" : ""}>${esc(k.path)}</option>`).join("");
-    }).catch(() => {});
+      pc.innerHTML = `<option value="">${L("Vises ikke")}</option>` + (r.items || []).map((k) => `<option value="${esc(k.id)}" ${String(k.id) === String(d.partdb_cat) ? "selected" : ""}>${esc(k.path)}</option>`).join("");
+    }).catch((e) => {          // Part-DB could not be reached: say so instead of leaving a bare number
+      pc.insertAdjacentHTML("afterend", `<span class="small" style="color:#b91c1c;display:block">${esc(L("Part-DB kunne ikke nås:"))} ${esc(LS(e.message))}</span>`);
+    });
   };
   demoShow();
   // who looks at the demo: now, per period, countries (from Cloudflare) and a log – no IP addresses are kept
