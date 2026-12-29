@@ -4764,16 +4764,62 @@ def ai_settings():
     with tx() as c:
         model_web = _meta(c, "openrouter_model_web") or ""
     dweb = _ai_default_web(models, rec)
-    return {"key_set": bool(key), "key_from_env": from_env, "model": model or _ai_default(rec), "default": _ai_default(rec),
+    with tx() as c:
+        mgmt_set = bool(_meta(c, "openrouter_mgmt_key") or os.environ.get("OPENROUTER_MGMT_KEY"))
+    return {"key_set": bool(key), "key_from_env": from_env, "mgmt_set": mgmt_set, "model": model or _ai_default(rec), "default": _ai_default(rec),
             "model_web": model_web or dweb, "default_web": dweb,
             "recommended": [strip(m) for m in rec],
             "all": [strip(m) for m in sorted(models, key=lambda m: m["id"]) if m["id"] not in rec_ids],
             "est_tokens": AI_EST}
 
 
+_ai_credit = {"t": 0, "v": None}
+
+
+@app.get("/api/ai/credit")
+def ai_credit(fresh: int = 0):
+    """What the OpenRouter key has spent (the key itself tells this) and – with a management key – the credit left
+    on the whole account (other apps such as Part-DB spend from it too). Cached 60 s. Keys never leave the server."""
+    if not fresh and time.time() - _ai_credit["t"] < 60 and _ai_credit["v"]:
+        return _ai_credit["v"]
+    with tx() as c:
+        key, mkey = _ai_key(c), (_meta(c, "openrouter_mgmt_key") or os.environ.get("OPENROUTER_MGMT_KEY", "")).strip()
+    out = {"key_set": bool(key), "mgmt_set": bool(mkey)}
+
+    def get(path, k):
+        req = urllib.request.Request(AI_BASE + path, headers={"Authorization": f"Bearer {k}", "User-Agent": APP_NAME})
+        return json.loads(urllib.request.urlopen(req, timeout=10).read()).get("data") or {}
+    if key:
+        try:
+            d = get("/key", key)
+            out["key"] = {k: d.get(k) for k in ("usage", "usage_daily", "usage_monthly", "limit", "limit_remaining", "limit_reset", "is_free_tier")}
+        except Exception as e:  # noqa: BLE001
+            out["key_error"] = str(e)[:160]
+    if mkey:
+        try:
+            d = get("/credits", mkey)
+            tc, tu = float(d.get("total_credits") or 0), float(d.get("total_usage") or 0)
+            out["account"] = {"credits": round(tc, 4), "used": round(tu, 4), "left": round(tc - tu, 4)}
+        except urllib.error.HTTPError as e:
+            out["account_error"] = "Nøglen er ikke en management key" if e.code in (401, 403) else f"OpenRouter svarede {e.code}"
+        except Exception as e:  # noqa: BLE001
+            out["account_error"] = str(e)[:160]
+    _ai_credit.update(t=time.time(), v=out)
+    return out
+
+
 @app.put("/api/ai")
 def ai_settings_set(body: dict = Body(...)):
     with tx() as c:
+        if body.get("clear_mgmt"):
+            _set_meta(c, "openrouter_mgmt_key", "")
+        elif str(body.get("mgmt_key") or "").strip():
+            k = str(body["mgmt_key"]).strip()
+            if not re.fullmatch(r"[A-Za-z0-9_\-\.]{20,200}", k):
+                raise HTTPException(400, "Det ligner ikke en OpenRouter-nøgle (den starter med sk-or-)")
+            _set_meta(c, "openrouter_mgmt_key", k)
+        if "mgmt_key" in body or "clear_mgmt" in body or "key" in body or "clear_key" in body:
+            _ai_credit.update(t=0)
         if body.get("clear_key"):
             _set_meta(c, "openrouter_key", "")
         elif str(body.get("key") or "").strip():

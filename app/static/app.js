@@ -2032,6 +2032,26 @@ route("settings", async () => {
         ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}
         ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}</select></label>
       <div style="margin-top:.2rem">${a.recommended.length ? L`Opslag med et link bruger den første model. Med en EAN eller et navn søger AI'en selv på nettet og skal skelne mellem lignende produkter – her bruges den anden, stærkere model. Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud); websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
+    // credit: what this key spent, and – with an optional management key – what is left on the whole account
+    if (a.key_set && $("#aiKey")) {
+      $("#aiKey").closest(".row").insertAdjacentHTML("afterend", `<div id="aiCredit" class="aicredit small"><span class="muted">${L("Henter kredit fra OpenRouter …")}</span></div>`);
+      const crDraw = (c) => {
+        const el = $("#aiCredit"); if (!el) return;
+        const k = c.key || {}, acc = c.account, cash = (v) => "$" + (+v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const top = `<a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a>`;
+        el.innerHTML = (acc ? `<span class="crleft${acc.left < 1 ? " low" : ""}">${L("Kredit tilbage:")} <b>${cash(acc.left)}</b></span> <span class="muted">${L`af ${cash(acc.credits)} på kontoen`}</span> · `
+            : c.account_error ? `<span class="warn">${esc(LS(c.account_error))}</span> · ` : "")
+          + (c.key ? `<span class="muted">${L`Denne nøgle har brugt ${cash(k.usage || 0)} i alt · ${cash(k.usage_daily || 0)} i dag`}${k.limit_remaining != null ? L` · grænse på nøglen: ${cash(k.limit_remaining)} tilbage` : ""}</span> · ` : c.key_error ? `<span class="warn">${esc(c.key_error)}</span> · ` : "")
+          + top
+          + `<details class="crm"><summary>${c.mgmt_set ? L("Management key gemt") : L("Vis kredit tilbage på hele kontoen")}</summary>
+             <div class="small muted" style="margin:.2rem 0">${L("En almindelig nøgle kan kun se sit eget forbrug. Til saldoen på hele kontoen – som Part-DB og andre også bruger af – skal OpenRouter have en management key: openrouter.ai → Settings → Management keys → Create. Den bruges kun til at læse saldoen og vises aldrig igen.")}</div>
+             <div class="row"><input type="password" id="aiMgmt" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:12rem" placeholder="${c.mgmt_set ? esc(L("gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiMgmtSave">${L("Gem")}</button>${c.mgmt_set ? `<button class="sm del" id="aiMgmtClr">${L("Fjern")}</button>` : ""}</div></details>`;
+        const save = async (b) => { try { await put("/api/ai", b); crDraw(await api("/api/ai/credit?fresh=1")); } catch (e) { toast(e.message); } };
+        $("#aiMgmtSave").onclick = () => { const v = $("#aiMgmt").value.trim(); if (v) save({ mgmt_key: v }); };
+        if ($("#aiMgmtClr")) $("#aiMgmtClr").onclick = () => save({ clear_mgmt: true });
+      };
+      api("/api/ai/credit").then(crDraw).catch(() => { if ($("#aiCredit")) $("#aiCredit").innerHTML = `<a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a>`; });
+    }
     api("/api/ai/stats").then((st) => {
       if (!st.items.length || !$("#aiBox")) return;
       const pct = (v) => v == null ? "–" : v + " %";

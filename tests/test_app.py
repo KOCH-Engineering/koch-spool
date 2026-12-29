@@ -465,3 +465,21 @@ def test_portainer_found_on_the_docker_host(srv, monkeypatch):
     assert r.status_code == 200 and r.json()["url"] == "https://172.18.0.1:9443" and r.json()["test"]["stack"] == "koch-spool"
     c.put("/api/portainer", json={"clear_token": True})
     assert "Adgangsnøglen mangler" in c.put("/api/portainer", json={"test": True}).json()["detail"]
+
+
+def test_ai_credit_never_returns_keys(srv, monkeypatch):
+    s, c = srv
+    c.put("/api/ai", json={"key": "sk-or-v1-" + "k" * 30, "mgmt_key": "sk-or-v1-" + "m" * 30})
+    class R:
+        def __init__(self, d): self.d = d
+        def read(self): return json.dumps({"data": self.d}).encode()
+    def fake(req, timeout=10):
+        u = req.full_url if hasattr(req, "full_url") else str(req)
+        if "/models" in u:
+            return R([])
+        return R({"total_credits": 10, "total_usage": 2.5} if u.endswith("/credits") else {"usage": 1.25, "usage_daily": 0.1})
+    monkeypatch.setattr(s.urllib.request, "urlopen", fake)
+    r = c.get("/api/ai/credit?fresh=1")
+    assert r.json()["account"]["left"] == 7.5 and r.json()["key"]["usage"] == 1.25
+    for u in ("/api/ai/credit", "/api/ai", "/api/export"):
+        assert "kkkkkk" not in c.get(u).text and "mmmmmm" not in c.get(u).text
