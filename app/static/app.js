@@ -1936,7 +1936,23 @@ async function brotherSettings() {
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
-route("settings", async (...a) => (VERSION.demo ? demoStatus() : settingsPage(...a)));
+route("settings", async (...a) => (VERSION.demo ? (a[1] && a[1].view ? demoSettings(...a) : demoStatus()) : settingsPage(...a)));
+// the demo can look at the settings page: the same page, every field and button switched off, nothing private filled in
+async function demoSettings(...a) {
+  await settingsPage(...a).catch(() => {});
+  const lock = () => {
+    $$("#app input, #app select, #app textarea").forEach((e) => { if (e.closest("#spSeg")) return; e.disabled = true; if (e.type === "password") e.value = ""; });
+    $$("#app button").forEach((b) => { if (!b.matches("[data-stab]")) b.disabled = true; });
+    $$("#app form").forEach((f) => (f.onsubmit = (e) => e.preventDefault()));
+    // cards whose content comes from a private source stay empty in the demo – say so instead of "…"
+    $$("#app .card, #app .srow > div, #app dd").forEach((c) => { if (c.textContent.trim() === "…") c.innerHTML = `<div class="small muted">${L("Vises ikke i demoen")}</div>`; });
+  };
+  const h1 = $("#app h1");
+  if (h1) h1.insertAdjacentHTML("afterend", `<div class="issue" style="margin-bottom:var(--sp-3)">${L("Kun visning: sådan ser indstillingerne ud. I demoen er alle felter slået fra, og nøgler, adresser og andre private oplysninger vises ikke.")} <a href="#/settings">${L("← Status")}</a></div>`);
+  lock();
+  const mo = new MutationObserver(lock); mo.observe(app, { childList: true, subtree: true });
+  window.addEventListener("hashchange", () => mo.disconnect(), { once: true });
+}
 // the demo's "Settings": what can be read – label printer, OpenRouter credit, 3D printers – nothing to change
 async function demoStatus() {
   const [b, cr, ps] = await Promise.all([api("/api/brother").catch(() => ({})), api("/api/ai/credit").catch(() => ({})), api("/api/printers/status").catch(() => [])]);
@@ -1945,7 +1961,7 @@ async function demoStatus() {
   const tape = !b.configured ? L("Ingen labelprinter sat op") : b.error ? `<span class="pill down">${L("Slukket eller offline")}</span>`
     : st.width_mm ? `<span class="pill ${st.errors && st.errors.length ? "err" : "ok"}">${st.errors && st.errors.length ? esc(st.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> ${L("Tape i printeren nu:")} <b>${st.tape_mm || st.width_mm} mm</b> ${esc(LS(st.media_name || ""))}${tapeCol(st, false)}` : esc(LS(b.note || ""));
   const acc = cr.account;
-  app.innerHTML = `<div class="row sp"><h1>${L("Status")}</h1></div>
+  app.innerHTML = `<div class="row sp"><h1>${L("Status")}</h1><a class="btn" href="#/settings?view=1">${L("⚙️ Se indstillingerne")}</a></div>
     <p class="small muted" style="margin-top:-.3rem">${L("I demoen kan indstillingerne ikke ses eller ændres – her er det, der kan aflæses.")}</p>
     <div class="grid2" style="gap:.8rem">
       <div class="card"><h3 class="chead">${L("Labelprinter")}</h3><div class="small">${b.configured ? "Brother PT-P900W · " : ""}${tape}</div>

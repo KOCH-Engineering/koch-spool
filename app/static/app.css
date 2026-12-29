@@ -469,3 +469,5 @@ html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 .dslog th{color:var(--muted);font-weight:600}
 .dsdays i.z{background:var(--line);opacity:1}
 .dstile b{font-size:1.2rem}
+html.demo #demoBox, html.demo #demoStats, html.demo h2:has(+ #demoBox) { display: none !important; }
+html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app select:disabled, html.demo #app textarea:disabled { opacity: .5; cursor: not-allowed; }

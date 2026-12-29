@@ -1521,4 +1521,8 @@ window.I18N_EN = {
   "Tæt": "Tight",
   "Luftig": "Airy",
   "Luften mellem kort, rækker og overskrifter i hele appen": "The space between cards, rows and headings in the whole app",
+  "Kun visning: sådan ser indstillingerne ud. I demoen er alle felter slået fra, og nøgler, adresser og andre private oplysninger vises ikke.": "View only: this is what the settings look like. In the demo every field is switched off, and keys, addresses and other private details are not shown.",
+  "← Status": "← Status",
+  "⚙️ Se indstillingerne": "⚙️ See the settings",
+  "Vises ikke i demoen": "Not shown in the demo",
 };
