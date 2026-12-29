@@ -1317,4 +1317,6 @@ window.I18N_EN = {
   "+ 3D-printer": "+ 3D printer",
   "Slukket eller offline": "Switched off or offline",
   "PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk": "PrusaLink doesn't answer – the printer is probably switched off or off the network",
+  "🔎 Find med AI": "🔎 Find with AI",
+  "Åbner Nyt filament og lader AI'en finde produktet på nettet ud fra stregkoden – du vælger selv, hvad der bruges (koster typisk et par cent)": "Opens New filament and lets the AI find the product on the web from the barcode – you choose what to use (usually a few cents)",
 };

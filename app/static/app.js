@@ -570,7 +570,7 @@ const tapeCol = (st, fix) => st && st.tape_color ? ` · <span class="tapesw" sty
 const AI_LBL = () => Object.fromEntries([...FFORM.map(([k, l]) => [k, l]), ["tags", L("Egenskaber")], ["link", L("Link og pris")]]);
 const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${esc(v)}"></span> ${esc(v)}` : k === "diameter" ? `${(+v).toLocaleString(LOCALE)} mm` : esc(Array.isArray(v) ? v.join(", ") : v);
 
-function editFilament(f) {
+function editFilament(f, opts = {}) {
   f = f || { diameter: 1.75, color: "#888888" };
   let aiLink = null;
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
@@ -614,6 +614,7 @@ function editFilament(f) {
         <div class="row" style="margin-top:.4rem"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
         <div class="muted" style="margin-top:.2rem">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
       : `<div class="muted" style="margin-top:.4rem">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`);
+    if ((r.warnings || []).some((w) => /anden EAN|different EAN/.test(w))) $$("[data-ai]:checked", res).forEach((c) => (c.checked = false));   // probably another product: nothing ticked
     if ($("#aiUse")) $("#aiUse").onclick = () => {
       let n = 0;
       $$("[data-ai]:checked", res).forEach((c) => {
@@ -628,6 +629,7 @@ function editFilament(f) {
       res.innerHTML = `<div class="issue ok" style="margin-top:.4rem">${L`${n} felter udfyldt – tjek dem og tryk Gem.`}</div>`;
     };
   };
+  if (opts.ai) { $("#aiQ").value = opts.ai; $("#aiGo").click(); }   // started from a scanned unknown barcode
 }
 
 route("filament", async ([id]) => {
@@ -1431,11 +1433,12 @@ route("scan", async () => {
         ${r.online ? L`<div style="margin-top:.4rem">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
         ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
         ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>` : ""}
-        <div class="row" style="margin-top:.6rem"><button class="pri" id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
+        <div class="row" style="margin-top:.6rem"><button class="pri" id="eanAi" title="Åbner Nyt filament og lader AI'en finde produktet på nettet ud fra stregkoden – du vælger selv, hvad der bruges (koster typisk et par cent)">🔎 Find med AI</button><button id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
         <div id="eanTxt" class="small muted" style="margin-top:.4rem"></div>
         <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
       let fromLabel = {};
       $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code });
+      $("#eanAi").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { ai: r.code });
       // read the label's text from the same picture: brand, material, colour and weight fill in the new filament
       if (lastPic) {
         const pic = lastPic; $("#eanTxt").textContent = L("🔤 Læser teksten på etiketten…");
