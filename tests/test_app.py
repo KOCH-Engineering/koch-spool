@@ -670,3 +670,18 @@ def test_demo_pages_carry_a_link_preview(srv):
     for page in (first, queued):
         assert 'property="og:image"' in page and 'og:title' in page
     assert "number 1 in the queue" in queued
+
+
+def test_demo_link_robots_are_counted_apart_and_free_their_place(srv):
+    s, c = srv
+    s._demo_in.clear(); s._demo_wait.clear()
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk", "max": 10})
+    TC = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient
+    TC(s.app).get("/", headers={"host": "demo.example.dk", "cf-ipcountry": "DK"})
+    TC(s.app).get("/", headers={"host": "demo.example.dk", "cf-ipcountry": "US", "user-agent": "facebookexternalhit/1.1"})
+    st = c.get("/api/demo/stats").json()
+    assert st["visitors"]["today"] == 1 and st["visitors"]["robots"] == 1
+    assert [x["country"] for x in st["countries"]] == ["DK"]
+    assert any(v["bot"] for v in st["log"])
+    import time as _t
+    assert sum(1 for t in s._demo_in.values() if _t.time() - t <= s.DEMO_IDLE - 60) == 1   # the robot's place runs out in ~10 s

@@ -387,6 +387,8 @@ def _demo_conf():
                 "max": _demo_max_cur}
 
 
+DEMO_BOT = re.compile(r"facebookexternalhit|Facebot|meta-externalagent|Twitterbot|LinkedInBot|Slackbot|Discordbot|TelegramBot|WhatsApp|"
+                      r"redditbot|Discourse|SkypeUriPreview|Applebot|bingbot|Googlebot|embedly|bot\b|crawler|spider|preview", re.I)
 _demo_max_cur = DEMO_MAX   # places at a time: set on the Demo card (meta demo_max), env DEMO_MAX is the default
 
 
@@ -470,8 +472,15 @@ _demo_vseen = {}
 def _demo_vdb(c):
     c.execute("""CREATE TABLE IF NOT EXISTS demo_visits(day TEXT, sid TEXT, country TEXT, first REAL, last REAL,
                  hits INTEGER DEFAULT 0, pages INTEGER DEFAULT 0, PRIMARY KEY(day, sid))""")
-    if "city" not in [r[1] for r in c.execute("PRAGMA table_info(demo_visits)")]:
+    cols = [r[1] for r in c.execute("PRAGMA table_info(demo_visits)")]
+    if "city" not in cols:
         c.execute("ALTER TABLE demo_visits ADD COLUMN city TEXT DEFAULT ''")
+    if "bot" not in cols:
+        c.execute("ALTER TABLE demo_visits ADD COLUMN bot INTEGER DEFAULT 0")
+        # visits counted before robots were told apart: Meta's link-preview robots come from its data-centre towns
+        c.execute("""UPDATE demo_visits SET bot = 1 WHERE country = 'US' AND city IN ('Altoona','Columbus','New Albany','DeKalb','Fort Worth',
+                     'Gallatin','Los Lunas','Social Circle','Prineville','Forest City','Henrico','Sandston','Papillion','Eagle Mountain',
+                     'Huntsville','Mesa','Kansas City','Jeffersonville','Temple','Stanton Springs','Richland Parish')""")
 
 
 def _demo_visit(sid, request, now, path):
@@ -496,11 +505,12 @@ def _demo_visit(sid, request, now, path):
     try:
         with tx() as c:
             _demo_vdb(c)
-            c.execute("""INSERT INTO demo_visits(day,sid,country,city,first,last,hits,pages) VALUES(?,?,?,?,?,?,?,?)
+            c.execute("""INSERT INTO demo_visits(day,sid,country,city,first,last,hits,pages,bot) VALUES(?,?,?,?,?,?,?,?,?)
                          ON CONFLICT(day,sid) DO UPDATE SET last=excluded.last, hits=hits+excluded.hits, pages=pages+excluded.pages,
                          country=CASE WHEN excluded.country != '??' THEN excluded.country ELSE country END,
                          city=CASE WHEN excluded.city != '' THEN excluded.city ELSE city END""",
-                      (day, sid[:32], cc, city, now, now, 0 if page else n, 1 if page else 0))
+                      (day, sid[:32], cc, city, now, now, 0 if page else n, 1 if page else 0,
+                       1 if DEMO_BOT.search(request.headers.get("user-agent") or "") else 0))
             if int(now) % 97 == 0:
                 c.execute("DELETE FROM demo_visits WHERE day < ?", (time.strftime("%Y-%m-%d", time.localtime(now - 365 * 86400)),))
     except Exception:  # noqa: BLE001 – counting visitors must never break the demo
@@ -580,13 +590,14 @@ def demo_stats():
     d = lambda days: time.strftime("%Y-%m-%d", time.localtime(now - days * 86400))
     with tx() as c:
         _demo_vdb(c)
-        cnt = lambda since: one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ?", since)["n"]
-        per = {"today": cnt(d(0)), "week": cnt(d(6)), "month": cnt(d(29)), "all": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits")["n"]}
-        countries = rows(c.execute("SELECT country, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? GROUP BY country ORDER BY n DESC", (d(29),)))
-        days = rows(c.execute("SELECT day, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? GROUP BY day ORDER BY day", (d(29),)))
-        cities = rows(c.execute("""SELECT country, city, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND city != ''
+        cnt = lambda since: one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0", since)["n"]
+        per = {"today": cnt(d(0)), "week": cnt(d(6)), "month": cnt(d(29)), "all": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE bot = 0")["n"],
+               "robots": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 1", d(29))["n"]}
+        countries = rows(c.execute("SELECT country, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0 GROUP BY country ORDER BY n DESC", (d(29),)))
+        days = rows(c.execute("SELECT day, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND bot = 0 GROUP BY day ORDER BY day", (d(29),)))
+        cities = rows(c.execute("""SELECT country, city, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? AND city != '' AND bot = 0
                                    GROUP BY country, city ORDER BY n DESC LIMIT 30""", (d(29),)))
-        log = rows(c.execute("SELECT day, country, city, first, last, hits, pages FROM demo_visits ORDER BY last DESC LIMIT 100"))
+        log = rows(c.execute("SELECT day, country, city, first, last, hits, pages, bot FROM demo_visits ORDER BY last DESC LIMIT 100"))
     for v in log:
         v["minutes"] = max(1, round((v["last"] - v["first"]) / 60))
         v["live"] = now - v["last"] < DEMO_IDLE
@@ -615,6 +626,8 @@ async def _demo(request: Request, call_next, conf):
         r.set_cookie("ksdemo", sid, max_age=86400, httponly=True, samesite="lax")
         return r
     _demo_visit(sid, request, now, p)
+    if sid in _demo_in and DEMO_BOT.search(request.headers.get("user-agent") or ""):
+        _demo_in[sid] = min(_demo_in[sid], now - DEMO_IDLE + 10)      # a link-preview robot frees its place after ~10 s
     _demo_load_note(now)
     if p.startswith("/api/"):
         hits = [t for t in _demo_hits.get(ip, []) if now - t < 60]
