@@ -1941,11 +1941,13 @@ route("settings", async () => {
   <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
   </section>
   <section class="stab" data-tab="kilder">
-  <h2>AI og butikker</h2><div class="card settings-rows"><div class="srow"><b>AI-opslag</b><div id="aiBox" class="small muted">…</div></div><div class="srow"><b>Butikker</b><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
+  <h2>OpenRouter</h2><div class="card orcard" id="orBox"><div class="small muted">…</div></div>
+  <h2>AI-opslag</h2><div class="card" id="aiBox"><div class="small muted">…</div></div>
+  <h2>Butikker</h2><div class="card"><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
     <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:.3rem"></div>
-    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div></div>
-  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
+    <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div>
+  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
@@ -2021,51 +2023,56 @@ route("settings", async () => {
   api("/api/mcp").then(mcpDraw).catch(() => {});
   const usd = (v) => v < 0.001 ? "< $0,001".replace(",", LANG === "da" ? "," : ".") : "$" + v.toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 4 : 3 });
   const aiOpt = (m, sel, def) => `<option value="${esc(m.id)}" ${m.id === sel ? "selected" : ""}>${esc(m.name)}${m.tier === "cheap" ? L(" – billig") : m.tier === "best" ? L(" – nyeste") : ""} · ≈ ${usd(m.cost)}${m.id === def ? L(" (standard)") : ""}</option>`;
+  const cash = (v) => "$" + (+v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // OpenRouter: the credit first (big, with the top-up button), then the two keys in the same layout
+  const orDraw = (a, c) => {
+    const el = $("#orBox"); if (!el) return;
+    c = c || {}; const k = c.key || {}, acc = c.account;
+    const keyRow = (id, label, help, set, fromEnv, ph) => `<div class="orkey"><div><b>${label}</b><div class="small muted">${help}</div></div>
+      <input type="password" id="${id}" autocomplete="new-password" spellcheck="false" data-lpignore="true" data-1p-ignore placeholder="${esc(set ? (fromEnv ? L("sat i Portainer") : L("•••••••• gemt")) : ph)}" title="${esc(set ? L("Skriv en ny nøgle for at skifte") : "")}">
+      <span class="orbtns"><button type="button" class="sm" id="${id}Save">${L("Gem")}</button>${set && !fromEnv ? `<button type="button" class="sm del" id="${id}Del">${L("Fjern")}</button>` : ""}</span></div>`;
+    el.innerHTML = `<div class="orcredit">
+        <div class="ortile">${acc ? `<div class="small muted">${L("Kredit tilbage")}</div><div class="orbig${acc.left < 1 ? " low" : ""}">${cash(acc.left)}</div><div class="small muted">${L`af ${cash(acc.credits)} på kontoen`}</div>`
+          : `<div class="small muted">${L("Kredit tilbage")}</div><div class="orbig muted">–</div><div class="small muted">${c.account_error ? esc(LS(c.account_error)) : a.key_set ? L("kræver en management key – se nedenfor") : L("sæt en nøgle ind nedenfor")}</div>`}</div>
+        <div class="oruse small">${c.key ? `<div>${L`Brugt af KOCH Spool: ${cash(k.usage)} i alt · ${cash(k.usage_daily)} i dag`}</div>${k.limit_remaining != null ? `<div class="muted">${L`Grænse på nøglen: ${cash(k.limit_remaining)} tilbage`}</div>` : ""}` : c.key_error ? `<div class="warn">${esc(c.key_error)}</div>` : ""}
+          <a class="btn pri sm" href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a></div></div>
+      <div class="orkeys">${keyRow("aiKey", L("API key"), `${L("til AI-opslag")} · <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">${L("lav en ↗")}</a>`, a.key_set, a.key_from_env, "sk-or-v1-…")}
+        ${keyRow("aiMgmt", L("Management key"), `${L("valgfri – viser kreditten")} · <a href="https://openrouter.ai/settings/management-keys" target="_blank" rel="noopener">${L("lav en ↗")}</a>`, a.mgmt_set, false, "sk-or-v1-…")}</div>
+      <div class="small muted">${L("En almindelig nøgle kan kun se sit eget forbrug. Kreditten på hele kontoen – som Part-DB og andre også bruger af – kræver en management key.")}</div>
+      <div class="small muted">${L("Nøglerne bliver på serveren: de vises aldrig igen og kommer ikke med i backup.")}</div>`;
+    const save = async (b, msg) => { await run(() => put("/api/ai", b), msg); load(true); };
+    $("#aiKeySave").onclick = () => { const v = $("#aiKey").value.trim(); if (v) save({ key: v }, L("Nøgle gemt")); };
+    if ($("#aiKeyDel")) $("#aiKeyDel").onclick = async () => { if (await confirmDlg(L("Fjern OpenRouter-nøglen?"))) save({ clear_key: true }, L("Fjernet")); };
+    $("#aiMgmtSave").onclick = () => { const v = $("#aiMgmt").value.trim(); if (v) save({ mgmt_key: v }, L("Nøgle gemt")); };
+    if ($("#aiMgmtDel")) $("#aiMgmtDel").onclick = () => save({ clear_mgmt: true }, L("Fjernet"));
+  };
   const aiDraw = (a) => {
     const known = [...a.recommended, ...a.all].some((m) => m.id === a.model);
-    $("#aiBox").innerHTML = L`<div>Hent filament-data fra en produktside, en EAN eller et navn – med din egen nøgle fra <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter ↗</a>. Bruges under Ret filament → 🔎 Hent oplysninger.</div>
-      <div class="row" style="margin-top:.35rem"><input type="password" id="aiKey" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:14rem" placeholder="${a.key_set ? (a.key_from_env ? L("Nøgle sat i Portainer (OPENROUTER_KEY)") : L("•••••••• gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiSave">${L("Gem nøgle")}</button>${a.key_set && !a.key_from_env ? `<button class="sm del" id="aiDel">${L("Fjern")}</button>` : ""}</div>
-      <label class="f" style="margin-top:.35rem">${L("Model til opslag med link (læser siden)")}<select id="aiModel">${known ? "" : `<option selected>${esc(a.model)}</option>`}
-        ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}
-        ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model, a.default)).join("")}</optgroup>` : ""}</select></label>
-      <label class="f" style="margin-top:.35rem">${L("Model til websøgning (EAN eller navn)")}<select id="aiModelWeb">${[...a.recommended, ...a.all].some((m) => m.id === a.model_web) ? "" : `<option selected>${esc(a.model_web)}</option>`}
-        ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}
-        ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, a.model_web, a.default_web)).join("")}</optgroup>` : ""}</select></label>
-      <div style="margin-top:.2rem">${a.recommended.length ? L`Opslag med et link bruger den første model. Med en EAN eller et navn søger AI'en selv på nettet og skal skelne mellem lignende produkter – her bruges den anden, stærkere model. Prisen er pr. opslag (ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind, ${a.est_tokens[1].toLocaleString(LOCALE)} ud); websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")} ${a.key_set ? L("Nøglen vises aldrig igen og kommer ikke med i backup.") : ""}</div>`;
-    // credit: what this key spent, and – with an optional management key – what is left on the whole account
-    if (a.key_set && $("#aiKey")) {
-      $("#aiKey").closest(".row").insertAdjacentHTML("afterend", `<div id="aiCredit" class="aicredit small"><span class="muted">${L("Henter kredit fra OpenRouter …")}</span></div>`);
-      const crDraw = (c) => {
-        const el = $("#aiCredit"); if (!el) return;
-        const k = c.key || {}, acc = c.account, cash = (v) => "$" + (+v || 0).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const top = `<a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a>`;
-        el.innerHTML = (acc ? `<span class="crleft${acc.left < 1 ? " low" : ""}">${L("Kredit tilbage:")} <b>${cash(acc.left)}</b></span> <span class="muted">${L`af ${cash(acc.credits)} på kontoen`}</span> · `
-            : c.account_error ? `<span class="warn">${esc(LS(c.account_error))}</span> · ` : "")
-          + (c.key ? `<span class="muted">${L`Denne nøgle har brugt ${cash(k.usage || 0)} i alt · ${cash(k.usage_daily || 0)} i dag`}${k.limit_remaining != null ? " · " + L`grænse på nøglen: ${cash(k.limit_remaining)} tilbage` : ""}</span> · ` : c.key_error ? `<span class="warn">${esc(c.key_error)}</span> · ` : "")
-          + top
-          + `<details class="crm"><summary>${c.mgmt_set ? L("Management key gemt – tryk for at skifte") : L("🔑 Indtast management key for at se kreditten på hele kontoen")}</summary>
-             <div class="small muted" style="margin:.2rem 0">${L("En almindelig nøgle kan kun se sit eget forbrug. Til saldoen på hele kontoen – som Part-DB og andre også bruger af – skal OpenRouter have en management key: openrouter.ai → Settings → Management keys → Create. Den bruges kun til at læse saldoen og vises aldrig igen.")}</div>
-             <div class="row"><input type="password" id="aiMgmt" autocomplete="new-password" spellcheck="false" style="flex:1;min-width:12rem" placeholder="${c.mgmt_set ? esc(L("gemt – skriv en ny for at skifte")) : "sk-or-v1-…"}"><button class="sm" id="aiMgmtSave">${L("Gem")}</button>${c.mgmt_set ? `<button class="sm del" id="aiMgmtClr">${L("Fjern")}</button>` : ""}</div></details>`;
-        const save = async (b) => { try { await put("/api/ai", b); crDraw(await api("/api/ai/credit?fresh=1")); } catch (e) { toast(e.message); } };
-        $("#aiMgmtSave").onclick = () => { const v = $("#aiMgmt").value.trim(); if (v) save({ mgmt_key: v }); };
-        if ($("#aiMgmtClr")) $("#aiMgmtClr").onclick = () => save({ clear_mgmt: true });
-      };
-      api("/api/ai/credit").then(crDraw).catch(() => { if ($("#aiCredit")) $("#aiCredit").innerHTML = `<a href="https://openrouter.ai/settings/credits" target="_blank" rel="noopener">${L("Fyld kredit på ↗")}</a>`; });
-    }
+    const sel = (id, cur, def) => `<select id="${id}">${[...a.recommended, ...a.all].some((m) => m.id === cur) ? "" : `<option selected>${esc(cur)}</option>`}
+        ${a.recommended.length ? `<optgroup label="${esc(L("Anbefalet"))}">${a.recommended.map((m) => aiOpt(m, cur, def)).join("")}</optgroup>` : ""}
+        ${a.all.length ? `<optgroup label="${esc(L`Alle modeller (${a.all.length})`)}">${a.all.map((m) => aiOpt(m, cur, def)).join("")}</optgroup>` : ""}</select>`;
+    $("#aiBox").innerHTML = `<div class="small muted" style="margin-bottom:.5rem">${L("Udfylder et filament ud fra en produktside, en EAN eller et navn – under Ret filament → 🔎 Hent oplysninger. Du ser kilden til hvert forslag og vælger selv.")}</div>
+      <div class="grid2 aimodels"><label class="f">${L("Opslag med link (læser siden)")}${sel("aiModel", a.model, a.default)}</label>
+        <label class="f">${L("Websøgning (EAN eller navn)")}${sel("aiModelWeb", a.model_web, a.default_web)}</label></div>
+      <div class="small muted" style="margin-top:.3rem">${a.recommended.length ? L`Websøgning skal skelne mellem lignende produkter og bruger derfor en stærkere model. Pris pr. opslag ved ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind og ${a.est_tokens[1].toLocaleString(LOCALE)} ud; websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")}</div>`;
     api("/api/ai/stats").then((st) => {
       if (!st.items.length || !$("#aiBox")) return;
       const pct = (v) => v == null ? "–" : v + " %";
-      $("#aiBox").insertAdjacentHTML("beforeend", `<details class="aistats" style="margin-top:.4rem"><summary>${L`Træfsikkerhed pr. model (${st.items.reduce((a, r) => a + r.n, 0)} opslag)`}</summary>
+      $("#aiBox").insertAdjacentHTML("beforeend", `<details class="aistats" style="margin-top:.5rem"><summary>${L`Træfsikkerhed pr. model (${st.items.reduce((a, r) => a + r.n, 0)} opslag)`}</summary>
         <table class="aitab"><tr><th>${L("Model")}</th><th>${L("Slags")}</th><th>${L("Opslag")}</th><th>${L("Fejl")}</th><th title="${esc(L("Andel af forslagene, du tog i brug med Brug valgte"))}">${L("Taget i brug")}</th><th>${L("EAN-advarsler")}</th><th>${L("Pris i alt")}</th><th>${L("Tid")}</th></tr>
         ${st.items.map((r) => `<tr><td>${esc(r.model)}</td><td>${r.how === "web" ? L("websøgning") : L("link")}</td><td>${r.n}</td><td>${r.errors || 0}</td><td>${pct(r.taken_pct)}${r.rated ? ` <span class="muted">(${r.used}/${r.offered_rated})</span>` : ""}</td><td>${r.warned || 0}</td><td>${r.cost != null ? usd(r.cost) : "–"}</td><td>${r.secs != null ? Math.round(r.secs) + " s" : "–"}</td></tr>`).join("")}</table>
-        <div class="muted" style="margin-top:.2rem">${L("Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.")}</div></details>`);
+        <div class="small muted" style="margin-top:.2rem">${L("Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.")}</div></details>`);
     }).catch(() => {});
-    $("#aiSave").onclick = async () => { const k = $("#aiKey").value.trim(); if (!k) return; aiDraw(await run(() => put("/api/ai", { key: k }), L("Nøgle gemt"))); };
-    if ($("#aiDel")) $("#aiDel").onclick = async () => { if (await confirmDlg(L("Fjern OpenRouter-nøglen?"))) aiDraw(await run(() => put("/api/ai", { clear_key: true }), L("Fjernet"))); };
-    $("#aiModel").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")));
-    $("#aiModelWeb").onchange = async (e) => aiDraw(await run(() => put("/api/ai", { model_web: e.target.value }), L("Gemt")));
+    $("#aiModel").onchange = async (e) => { await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")); };
+    $("#aiModelWeb").onchange = async (e) => { await run(() => put("/api/ai", { model_web: e.target.value }), L("Gemt")); };
   };
-  api("/api/ai").then(aiDraw).catch(() => {});
+  const load = async (fresh) => {
+    const a = await api("/api/ai").catch(() => null); if (!a) return;
+    orDraw(a, null); aiDraw(a);
+    if (a.key_set || a.mgmt_set) orDraw(a, await api("/api/ai/credit" + (fresh ? "?fresh=1" : "")).catch(() => ({})));
+  };
+  load();
+
   const shopRead = async (url) => {
     $("#shopInfo").textContent = L("Læser … (første gang op til nogle minutter)");
     const r = await run(() => post("/api/shops/refresh", url ? { url } : {}));

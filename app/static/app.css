@@ -409,3 +409,13 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 .aicredit{margin-top:.3rem;line-height:1.5}.aicredit .crleft b{font-size:1.05em}.aicredit .crleft.low b{color:var(--err)}.aicredit .warn{color:var(--warn)}
 .aicredit .crm{margin-top:.2rem}.aicredit .crm summary{cursor:pointer;color:var(--muted)}
 .aicredit .crm summary{color:var(--acc);font-weight:600;list-style-position:inside}
+/* OpenRouter card: credit first, then the keys in one layout */
+.orcredit{display:flex;align-items:center;gap:1.2rem;padding-bottom:.7rem;margin-bottom:.6rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.ortile{min-width:9rem}.orbig{font-size:1.9rem;font-weight:800;line-height:1.1}.orbig.low{color:var(--err)}
+.oruse{display:flex;flex-direction:column;gap:.25rem;align-items:flex-start}.oruse .btn{margin-top:.25rem}.oruse .warn{color:var(--warn)}
+.orkeys{display:flex;flex-direction:column;gap:.55rem;margin-bottom:.5rem}
+.orkey{display:grid;grid-template-columns:16rem minmax(0,1fr) 9.5rem;gap:.7rem;align-items:center}
+.orkey input{width:100%;box-sizing:border-box}.orbtns{display:flex;gap:.3rem}.orkey b{display:block}
+@media (max-width:760px){.orkey{grid-template-columns:1fr auto}.orkey > div:first-child{grid-column:1/-1}}
+.aimodels{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}@media (max-width:760px){.aimodels{grid-template-columns:1fr}}
+.orkey .small a{white-space:nowrap}
