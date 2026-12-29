@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
-const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"${c ? ` data-hex="${esc(c)}" role="button" tabindex="0" title="${esc(L("Vis farven"))}"` : ""}></span>`;
+const sw = (c, cls = "") => `<span class="sw ${cls}" style="background:${esc(c || "#ccc")}"${c ? ` data-hex="${esc(c)}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"` : ""}></span>`;
 const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
 const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
@@ -810,6 +810,19 @@ function showColour(el) {
     <div class="muted small">${esc(hex.toUpperCase())}${name ? " · " + esc(name.trim()) : ""}</div></div></div>`, null);
 }
 document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("a, button, label, .chip, #dlg")) { e.preventDefault(); showColour(el); } });
+// hover: a small card with the colour bigger and its name (mouse only – touch uses the click)
+let colTip = null;
+document.addEventListener("pointerover", (e) => {
+  const el = e.pointerType === "mouse" && e.target.closest?.(".sw[data-hex]"); if (!el || el.closest("#dlg")) return;
+  colTip?.remove(); colTip = document.createElement("div"); colTip.className = "coltip";
+  colTip.innerHTML = `<span class="midsw" style="background:${esc(el.dataset.hex)}"></span><span><b>${esc(colourName(el.dataset.hex) || L("Ukendt farve"))}</b><br><span class="muted">${esc(el.dataset.hex.toUpperCase())}</span></span>`;
+  document.body.appendChild(colTip);
+  const r = el.getBoundingClientRect(), t = colTip.getBoundingClientRect();
+  colTip.style.left = Math.max(6, Math.min(innerWidth - t.width - 6, r.left + r.width / 2 - t.width / 2)) + "px";
+  colTip.style.top = (r.top - t.height - 8 < 6 ? r.bottom + 8 : r.top - t.height - 8) + "px";
+});
+document.addEventListener("pointerout", (e) => { if (colTip && e.target.closest?.(".sw[data-hex]")) { colTip.remove(); colTip = null; } });
+addEventListener("scroll", () => { colTip?.remove(); colTip = null; }, { passive: true });
 document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".sw[data-hex]")) { e.preventDefault(); showColour(e.target); } });
 route("spools", async (_, q) => {
   await locs();
