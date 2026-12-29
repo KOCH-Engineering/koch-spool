@@ -1485,4 +1485,10 @@ window.I18N_EN = {
   "fx PLA": "e.g. PLA",
   "fx PETG": "e.g. PETG",
   "print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift": "print the sheet, write K-numbers in the boxes and load a photo of it – the app then learns your handwriting",
+  "Part-DB i demoen": "Part-DB in the demo",
+  "Vises ikke": "Not shown",
+  "Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.": "At most 5 filaments from the chosen category – only name, brand, material and catalogue picture, and they cannot be imported.",
+  "Fra Part-DB": "From Part-DB",
+  "Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.": "The app can read filaments from Part-DB and import them with catalogue data. Here is a small sample – nothing can be imported in the demo.",
+  "fundet i kataloget": "found in the catalogue",
 };

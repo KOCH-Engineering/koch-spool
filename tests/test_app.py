@@ -560,3 +560,27 @@ def test_demo_cookie_can_only_make_a_demo(srv):
     assert c.get("/api/export").status_code in (403, 404) and c.put("/api/demo", json={"on": False}).status_code == 403
     c.cookies.clear()
     c.put("/api/demo", json={"on": False})
+
+
+def test_demo_part_db_sample_is_small_and_cannot_import(srv):
+    s, c = srv
+    fake = [{"partdb_id": str(i), "name": f"PLA {i}", "brand": "Prusament", "type": "PLA", "description": "secret note", "lots": [{"amount": 3, "price": 199}],
+             "links": ["http://10.0.0.9/x"], "images": [{"partdb": "http://10.0.0.9/m.jpg"}], "catalog": {"photos": ["https://cdn.example/p.jpg"]} if i % 2 else None,
+             "filament_like": True} for i in range(9)]
+    calls = []
+    s.partdb_preview = lambda category="", q="": (calls.append(category), {"count": 9, "items": fake})[1]
+    D = {"host": "demo.example.dk"}
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk"})
+    assert c.get("/api/demo/partdb", headers=D).json()["on"] is False          # nothing until the owner picks a category
+    c.put("/api/demo", json={"partdb_cat": "63"})
+    r = c.get("/api/demo/partdb", headers=D).json()
+    assert r["on"] and len(r["items"]) == 5 and calls == ["63"]
+    t = json.dumps(r)
+    for bad in ("secret note", "10.0.0.9", "199", "partdb_id", "lots"):
+        assert bad not in t, bad
+    c.get("/api/demo/partdb", headers=D)
+    assert calls == ["63"]                                                       # cached: visitors never hammer Part-DB
+    assert c.get("/api/import/partdb?category=63", headers=D).status_code == 403
+    assert c.get("/api/import/partdb/categories", headers=D).status_code == 403
+    assert c.post("/api/import/partdb", json={"items": fake}, headers=D).status_code == 403
+    assert c.put("/api/demo", json={"partdb_cat": ""}, headers=D).status_code == 403

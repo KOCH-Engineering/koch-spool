@@ -1931,7 +1931,13 @@ async function demoStatus() {
       <div class="card"><h3 class="chead">OpenRouter</h3>${acc ? `<div class="small muted">${L("Kredit tilbage")}</div><div class="orbig">${cash(acc.left)}</div><div class="small muted">${L`af ${cash(acc.credits)} på kontoen`}</div>` : `<div class="small muted">${L("Kreditten kan ikke aflæses lige nu.")}</div>`}
         <div class="small muted" style="margin-top:.4rem">${L("AI-opslag er slået fra i demoen, fordi hvert opslag koster.")}</div></div>
     </div>
+    <div id="demoPdb"></div>
     <h2>${L("3D-printere")}</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${p.ok ? `<span class="pill ok">${esc(LS(p.state || L("Klar")))}</span>` : `<span class="pill down">${L("Slukket eller offline")}</span>`}</div><div class="small muted">${esc(p.model || "")}${p.tools > 1 ? ` · ${p.tools} ${L("værktøjer")}` : ""}</div></div>`).join("") || `<div class="card muted">${L("Ingen printere.")}</div>`}</div>`;
+  api("/api/demo/partdb").then((r) => {
+    if (!r.on || !r.items.length || !$("#demoPdb")) return;
+    $("#demoPdb").innerHTML = `<h2>${L("Fra Part-DB")}</h2><p class="small muted" style="margin-top:-.3rem">${L("Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.")}</p>
+      <div class="list">${r.items.map((it) => `<div class="row" style="align-items:center;gap:.6rem;padding:.3rem 0">${it.photo ? `<img src="${esc(it.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span style="width:40px"></span>`}<span><b>${esc(it.brand)}</b> ${esc(it.name)}</span>${it.type ? `<span class="pill">${esc(it.type)}</span>` : ""}${it.in_catalog ? `<span class="pill ok">${L("fundet i kataloget")}</span>` : ""}</div>`).join("")}</div>`;
+  }).catch(() => {});
 }
 const settingsPage = async () => {
   const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
@@ -2021,6 +2027,7 @@ const settingsPage = async () => {
     el.innerHTML = `<p class="small muted" style="margin-top:0">${L("Vis andre, hvad appen kan – med dine egne filamenter, ruller og placeringer, som de er lige nu. Uden adgangskode, kun visning: intet kan ændres, og priser, værdier, noter, udlån, nøgler, indstillinger og printeradresser vises ikke.")}</p>
       <form id="demoForm" class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.kocheng.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
       <label class="row small" style="align-self:end"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
+      ${d.partdb_ready ? `<label class="f full">${L("Part-DB i demoen")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label>` : ""}
       <div class="row full"><button class="pri">${L("Gem")}</button>${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div></form>
       <div class="small" style="margin-top:.3rem">${msg || ""}</div>
       ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:.3rem">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}
@@ -2030,9 +2037,13 @@ const settingsPage = async () => {
         <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → WAF → Rate limiting rules → Create rule: Hostname equals demo.kocheng.dk, 60 requests per 10 seconds pr. IP, Block i 1 minut. Appen har sit eget loft oveni.")}</li>
         <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
-      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }) }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
+      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value } : {}) }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
       catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
     if ($("#demoCopy")) $("#demoCopy").onclick = () => copyText(d.url);
+    const pc = $("#demoForm [name=pcat]");
+    if (pc) api("/api/import/partdb/categories").then((r) => {
+      pc.innerHTML = `<option value="">${L("Vises ikke")}</option>` + (r.items || []).map((k) => `<option value="${esc(k.id)}" ${k.id === d.partdb_cat ? "selected" : ""}>${esc(k.path)}</option>`).join("");
+    }).catch(() => {});
   };
   demoShow();
   const showTab = (k) => {

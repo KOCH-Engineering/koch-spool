@@ -334,7 +334,7 @@ def code_ok(request: Request):
 # so many visitors cost the Pi little.
 DEMO_GET = re.compile(r"^/api/(version|overview|filaments|filaments/\d+|filaments/\d+/printers|spools|spools/\d+|stock|locations|"
                       r"locations/\d+|rooms|areas|search|catalog|catalog/facets|catalog/item/[^/]+|next-code|pairs|pairs/for|printers|"
-                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health|brother|ai/credit)$")
+                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health|brother|ai/credit|demo/partdb)$")
 DEMO_POST = {"/api/scan/resolve", "/api/demo/leave"}   # reading a code is a look-up, not a change; leave frees the place
 DEMO_STRIP = {"price", "value", "value_dkk", "list_price", "per_kg", "cost", "notes", "loan_to", "loaned_to", "loan", "nfc_uid",
               "wled_url", "link_url", "link_user", "link_auth", "link_info", "host", "ip", "serial", "token", "key", "fx",
@@ -560,8 +560,40 @@ async def guard(request: Request, call_next):
 def demo_settings():
     d = _demo_conf()
     seen = sorted(_seen_hosts, key=lambda k: -_seen_hosts[k])[:8]
+    with tx() as c:
+        pcat = _meta(c, "demo_partdb_cat") or ""
     return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST")),
+            "partdb_cat": pcat, "partdb_ready": bool(PARTDB_URL and PARTDB_TOKEN),
             "seen": [{"host": k, "ago": int(time.time() - _seen_hosts[k])} for k in seen]}
+
+
+_demo_pdb = {}   # the small Part-DB sample shown in the demo, kept 10 minutes so visitors never hammer Part-DB
+
+
+@app.get("/api/demo/partdb")
+def demo_partdb():
+    """A small, read-only sample from ONE Part-DB category the owner chose: at most 5 filaments, name/brand/material
+    and a public catalogue picture only – no ids, prices, stock, links or Part-DB pictures, and nothing can be imported."""
+    with tx() as c:
+        cat, last = _meta(c, "demo_partdb_cat") or "", _meta(c, "partdb_cat") or ""
+    if not cat or not PARTDB_URL or not PARTDB_TOKEN:
+        return {"on": False, "items": []}
+    hit = _demo_pdb.get(cat)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    try:
+        r = partdb_preview(category=cat)
+    except HTTPException:
+        r = {"items": []}
+    finally:
+        with tx() as c:                       # the owner's own import page keeps the category they last used
+            _set_meta(c, "partdb_cat", last)
+    items = [it for it in r.get("items", []) if it.get("filament_like")][:5]
+    out = {"on": True, "items": [{"name": it.get("name") or "", "brand": it.get("brand") or "", "type": it.get("type") or "",
+                                  "photo": ((it.get("catalog") or {}).get("photos") or [""])[0] if it.get("catalog") else "",
+                                  "in_catalog": bool(it.get("catalog"))} for it in items]}
+    _demo_pdb[cat] = (time.time(), out)
+    return out
 
 
 @app.put("/api/demo")
@@ -574,6 +606,9 @@ def demo_save(body: dict = Body(...)):
             if h and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
                 raise HTTPException(400, "Skriv en adresse som demo.kocheng.dk")
             _set_meta(c, "demo_host", h)
+        if "partdb_cat" in body:
+            _set_meta(c, "demo_partdb_cat", str(body.get("partdb_cat") or "").strip()[:80])
+            _demo_pdb.clear()
         if body.get("on") and not (os.environ.get("DEMO_HOST") or _meta(c, "demo_host")):
             raise HTTPException(400, "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til")
     _demo_cache.clear()
