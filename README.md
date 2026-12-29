@@ -70,6 +70,9 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 - **Station-API** til NFC-læser + vægt, LED-"Find" via WLED, sikkerhedskopi som JSON (uden printernes nøgler)
 
 
+
+**Designregler** (afstande, justering, felter): se [docs/DESIGN.md](docs/DESIGN.md).
+
 ## På vej
 
 - **KOCH Seeker** – en smart håndholdt finder til ruller og andre ting: små batterifri UHF-tags (EPC Gen2 / ISO 18000-63) på rullerne svarer et industrielt Chainway CM710-læsemodul fra flere meters afstand, den peger dig hen til den rigtige hylde, kasse eller skuffe – og arbejder sammen med KOCH Spool, så "hvor er K027?" ender med at staven bipper ved den.

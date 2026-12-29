@@ -1,0 +1,37 @@
+# KOCH Spool Tracker – designregler
+
+Faste regler for alle sider, så layoutet er ens og roligt. Gælder også nye sider og kort.
+
+## Afstande – én skala
+
+Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal:
+
+| Variabel | Størrelse | Bruges til |
+|---|---|---|
+| `--sp-1` | 0,25 rem (4 px) | inde i et element: mellem ikon og tekst, chips i en række |
+| `--sp-row` | 0,35 rem (≈ 6 px) | mellem rækker i en liste (ruller, filamenter) – rækkerne må ikke røre hinanden, men heller ikke svæve |
+| `--sp-2` | 0,5 rem (8 px) | mellem felt og hjælpetekst, mellem knapper i en gruppe |
+| `--sp-3` | 0,8 rem (13 px) | mellem kort, og mellem et filterkort og listen under det |
+| `--sp-4` | 2 rem (32 px) | mellem kolonnegrupper side om side (fx materialer på lagersiden) |
+
+## Linjer og justering
+
+- Alt i en række står **i samme højde**: tekst, mærker (pills), farveprikker og bjælker centreres lodret.
+- Tekst i en tabelrække har **samme skriftstørrelse** – mindre tekst ved siden af større ser ud til at sidde for højt. Brug farve (grå) til at nedtone, ikke mindre skrift.
+- Tal og "x ruller · y kr" brydes aldrig over to linjer (`white-space: nowrap`); giv kolonnen plads i stedet.
+- Overskrifter flugter med det, der står ved siden af dem.
+
+## Felter
+
+- Eksempeltekst (placeholder) er **lysegrå kursiv og starter med "fx"** – den må aldrig ligne en udfyldt værdi.
+- Kan en værdi findes automatisk, udfyldes feltet med den rigtige værdi i stedet for et eksempel.
+
+## Plads og rækkefølge
+
+- Kompakt: ingen tomme felter eller overstore kasser; hjælpetekst står lille under det, den forklarer.
+- Det vigtigste øverst (rulle → filament → label), og handlinger står ved det, de virker på.
+- Siden må aldrig hoppe sidelæns ved faneskift (`scrollbar-gutter: stable`, `[hidden]` skjuler altid).
+
+## Før en ændring afleveres
+
+Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justering efter reglerne ovenfor.

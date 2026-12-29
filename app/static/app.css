@@ -213,7 +213,10 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .tapechip{display:inline-flex;align-items:center;gap:.25rem;border:1px solid var(--line);border-radius:999px;padding:.15rem .6rem;font-size:.85rem;background:#f1f3f5;white-space:nowrap;cursor:help}
 .miss{color:#a35a00;font-style:italic}
 .stockcard{padding:.7rem .9rem}
-.srows{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));column-gap:1.4rem}
+.srows{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));column-gap:var(--sp-4)}
+.srows.wv{grid-template-columns:repeat(auto-fill,minmax(400px,1fr))}
+.srows.wv .srow2{grid-template-columns:4.2rem 1fr 4.2rem auto}
+.srow2 > span:last-child{white-space:nowrap}
 .srow2{display:grid;grid-template-columns:4.2rem 1fr 4.2rem 4.6rem;align-items:center;gap:.5rem;padding:.28rem .1rem;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
 .srow2:hover .sname{color:var(--acc)}
 .sbar{height:8px;background:#f1f3f5;border-radius:4px;overflow:hidden}.sbar i{display:block;height:100%;background:var(--acc);border-radius:4px}
@@ -372,7 +375,7 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
 .item.srow1 .sbar1 .bar{margin:0}
 .item.srow1 .sg{text-align:right;white-space:nowrap}
 .item.srow1 .spct{text-align:right}
-.list:has(> .srow1){gap:.5rem;margin-top:.8rem}
+.list:has(> .srow1){gap:var(--sp-row);margin-top:var(--sp-3)}
 @media (max-width:760px){
   .item.srow1{grid-template-columns:auto auto minmax(0,1fr) 2.2rem 3.6rem;gap:.5rem}
   .item.srow1 .smat,.item.srow1 .sloc,.item.srow1 .spct{display:none}
@@ -442,3 +445,8 @@ input::placeholder, textarea::placeholder { color: #9aa3ab; font-style: italic; 
 html.demo .ibs, html.demo [data-addarea], html.demo [data-addloc] { display: none !important; }
 html.demo a[href^="#/log"], html.demo a[href^="#/trusted"], html.demo a[href^="#/ocr"], html.demo a[href^="#/jobs?new"], html.demo [data-done], html.demo [data-dj] { display: none !important; }
 html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
+
+/* ================= DESIGN RULES (see docs/DESIGN.md) – one spacing scale for the whole app ================= */
+:root { --sp-1: .25rem; --sp-row: .35rem; --sp-2: .5rem; --sp-3: .8rem; --sp-4: 2rem; }
+/* table cells: everything on one text size so the lines sit level (small text looked higher than the names) */
+.stocktab td.small { font-size: inherit; }
