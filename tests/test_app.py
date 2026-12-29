@@ -496,7 +496,8 @@ def test_demo_is_read_only_scrubbed_and_cannot_be_escaped(srv):
     assert c.get("/api/stock", headers=D).status_code == 200
     st = c.get("/api/stock", headers=D).text
     assert '"price"' not in st and '"value"' not in st and "secret note" not in c.get(f"/api/filaments/{f}", headers=D).text
-    for u in ("/api/ai", "/api/export", "/api/portainer", "/api/mcp", "/api/trusted", "/api/demo", "/api/log", "/api/ai/credit"):
+    assert "zzzzzz" not in c.get("/api/ai/credit", headers=D).text           # credit may be read, never a key
+    for u in ("/api/ai", "/api/export", "/api/portainer", "/api/mcp", "/api/trusted", "/api/demo", "/api/log"):
         assert c.get(u, headers=D).status_code in (403, 404), u
     assert c.get("/mcp/abc", headers=D).status_code == 404
     assert c.put(f"/api/spools/{sid}", json={"remaining_g": 1}, headers=D).status_code == 403
@@ -543,7 +544,7 @@ def test_demo_hides_place_names_and_fakes_printing(srv):
     for u in ("/api/locations", "/api/rooms", "/api/areas", "/api/stock", "/api/spools", f"/api/spools/{sid}"):
         t = c.get(u, headers=D).text
         assert "Gang" not in t and "Kasser" not in t and "Box 1" not in t, u
-    assert c.get("/api/brother", headers=D).json()["configured"]
+    assert "host" not in c.get("/api/brother", headers=D).json()                 # the printer may be read, not its address
     r = c.post("/api/brother/print", json={"src": f"/label/spool/{sid}.pdf?tape=24"}, headers=D).json()
     assert r["demo"] and r["labels"] == 1
     assert c.get(f"/label/location/{l}/tape.pdf", headers=D).status_code == 403
