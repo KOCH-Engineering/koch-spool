@@ -1245,17 +1245,37 @@ route("locations", async () => {
   // how room, area and location fit together – a small drawing that can be closed (and opened again with ?)
   let hideHelp = false; try { hideHelp = localStorage.getItem("locHelp") === "0"; } catch (e) { /* private mode */ }
   const help = `<div class="card lochelp" id="locHelp"${hideHelp ? " hidden" : ""}><button type="button" class="sm lhx" id="locHelpX" title="${esc(L("Skjul"))}">✕</button>
-    <svg viewBox="0 0 230 120" class="lhsvg" role="img" aria-label="${esc(L("Rum, område og placering"))}">
-      <rect x="4" y="4" width="222" height="112" rx="8" fill="none" stroke="#9aa3ad" stroke-width="2" stroke-dasharray="5 4"/>
-      <text x="14" y="21" class="lt room">${esc(L("Rum"))}</text>
-      <rect x="92" y="18" width="90" height="94" rx="3" fill="#fff" stroke="#1f2933" stroke-width="2.5"/>
-      <line x1="92" y1="49" x2="182" y2="49" stroke="#1f2933" stroke-width="2.5"/><line x1="92" y1="80" x2="182" y2="80" stroke="#1f2933" stroke-width="2.5"/>
-      <rect x="104" y="56" width="46" height="24" rx="2" fill="#fff4ec" stroke="#e8590c" stroke-width="2.5"/>
-      <rect x="114" y="63" width="20" height="9" rx="1.5" fill="#fff" stroke="#e8590c" stroke-width="1.2"/>
-      <circle cx="166" cy="70" r="8" fill="#9aa3ad"/><circle cx="166" cy="70" r="3" fill="#fff"/>
-      <circle cx="113" cy="39" r="8" fill="#9aa3ad"/><circle cx="113" cy="39" r="3" fill="#fff"/><circle cx="133" cy="39" r="8" fill="#9aa3ad"/><circle cx="133" cy="39" r="3" fill="#fff"/>
-      <text x="14" y="62" class="lt area">${esc(L("Område"))}</text><line x1="60" y1="58" x2="90" y2="58" stroke="#1f2933" stroke-width="1.2"/>
-      <text x="14" y="98" class="lt loc">${esc(L("Placering"))}</text><line x1="66" y1="94" x2="104" y2="76" stroke="#e8590c" stroke-width="1.2"/>
+    <svg viewBox="0 0 300 170" class="lhsvg" role="img" aria-label="${esc(L("Rum, område og placering set fra oven"))}">
+      <defs>
+        <pattern id="lhFloor" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#f7f4ee"/><path d="M0 10H10M10 0V10" stroke="#ece6da" stroke-width=".8"/></pattern>
+        <filter id="lhSh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="1.2" dy="1.6" stdDeviation="1.3" flood-color="#000" flood-opacity=".18"/></filter>
+        <marker id="lhAr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8z" fill="context-stroke"/></marker>
+      </defs>
+      <!-- the room from above: floor, walls, a door and a window -->
+      <rect x="96" y="10" width="194" height="150" fill="url(#lhFloor)"/>
+      <path d="M96 10H290V160H196M168 160H96V10" fill="none" stroke="#3b4652" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M168 160A28 28 0 0 1 196 132" fill="none" stroke="#9aa3ad" stroke-width="1.2" stroke-dasharray="3 3"/><line x1="196" y1="160" x2="196" y2="132" stroke="#9aa3ad" stroke-width="2"/>
+      <line x1="290" y1="60" x2="290" y2="110" stroke="#cfe3f3" stroke-width="7"/><line x1="290" y1="60" x2="290" y2="110" stroke="#7aa7cc" stroke-width="1.2"/>
+      <!-- a desk with a printer -->
+      <rect x="218" y="122" width="62" height="30" rx="2" fill="#e8dcc7" stroke="#b9a883" filter="url(#lhSh)"/>
+      <rect x="236" y="127" width="26" height="20" rx="2" fill="#5b6672"/><rect x="241" y="131" width="16" height="12" rx="1" fill="#8d97a2"/>
+      <!-- the rack against the top wall = the area -->
+      <rect x="112" y="18" width="128" height="34" rx="2" fill="#fff" stroke="#1f2933" stroke-width="2" filter="url(#lhSh)"/>
+      <path d="M144 18V52M176 18V52M208 18V52" stroke="#c4cad1" stroke-width="1.2"/>
+      <!-- other spools on the rack -->
+      <g fill="#9aa3ad"><circle cx="128" cy="35" r="10"/><circle cx="160" cy="35" r="10" fill="#2e7d32"/><circle cx="224" cy="35" r="10" fill="#1565c0"/></g>
+      <g fill="#fff"><circle cx="128" cy="35" r="3.2"/><circle cx="160" cy="35" r="3.2"/><circle cx="224" cy="35" r="3.2"/></g>
+      <!-- the box on the rack = the location, open, with its spool and its label -->
+      <rect x="179" y="21" width="26" height="28" rx="2" fill="#fff4ec" stroke="#e8590c" stroke-width="2.2"/>
+      <circle cx="192" cy="35" r="9" fill="#ef6c00"/><circle cx="192" cy="35" r="3" fill="#fff"/>
+      <rect x="183" y="45.5" width="18" height="5.5" rx="1" fill="#fff" stroke="#e8590c" stroke-width="1"/>
+      <!-- names with arrows -->
+      <text x="6" y="30" class="lt loc">${esc(L("Placering"))}</text><text x="6" y="42" class="lt sub loc">Box 1</text>
+      <path d="M62 34C110 0 150 4 178 26" fill="none" stroke="#e8590c" stroke-width="1.3" marker-end="url(#lhAr)"/>
+      <text x="6" y="82" class="lt area">${esc(L("Område"))}</text><text x="6" y="94" class="lt sub">${esc(L("Reol 2"))}</text>
+      <path d="M52 86C90 86 118 74 126 55" fill="none" stroke="#1f2933" stroke-width="1.3" marker-end="url(#lhAr)"/>
+      <text x="6" y="134" class="lt room">${esc(L("Rum"))}</text><text x="6" y="146" class="lt sub room">${esc(L("Kontor"))}</text>
+      <path d="M40 138C70 140 88 120 104 112" fill="none" stroke="#6b7682" stroke-width="1.3" marker-end="url(#lhAr)"/>
     </svg>
     <div class="lhtxt"><div><b>${L("Rum")}</b> ${L("– fx Kontor, Gang, Lager.")}</div>
       <div><b>${L("Område")}</b> <span class="muted">${L("(valgfrit)")}</span> ${L("– noget, der rummer flere placeringer: en reol med hylder, et skab, gulvet.")}</div>

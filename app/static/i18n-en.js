@@ -1398,4 +1398,7 @@ window.I18N_EN = {
   "– det præcise sted, rullen ligger, og som får sin egen label: Box 1, Hylde 3, Under skrivebordet.": "– the exact spot the spool is in, with its own label: Box 1, Shelf 3, Under the desk.",
   "Tommelfingerregel: kan du sætte en label på tingen, er det en placering.": "Rule of thumb: if you can put a label on it, it is a location.",
   "Hvad er rum, område og placering?": "What are room, area and location?",
+  "Rum, område og placering set fra oven": "Room, area and location seen from above",
+  "Kontor": "Office",
+  "Reol 2": "Rack 2",
 };
