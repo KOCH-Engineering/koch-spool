@@ -483,3 +483,48 @@ def test_ai_credit_never_returns_keys(srv, monkeypatch):
     assert r.json()["account"]["left"] == 7.5 and r.json()["key"]["usage"] == 1.25
     for u in ("/api/ai/credit", "/api/ai", "/api/export"):
         assert "kkkkkk" not in c.get(u).text and "mmmmmm" not in c.get(u).text
+
+
+def test_demo_is_read_only_scrubbed_and_cannot_be_escaped(srv):
+    s, c = srv
+    f = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Galaxy Black", "type": "PETG", "notes": "secret note"}).json()["id"]
+    c.post(f"/api/filaments/{f}/links", json={"url": "https://shop.test/x", "price": 199, "currency": "DKK"})
+    sid = c.post("/api/spools", json={"filament_id": f, "count": 1, "remaining_g": 800, "price": 250, "notes": "hidden"}).json()["ids"][0]
+    c.put("/api/ai", json={"key": "sk-or-v1-" + "z" * 30})
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk"})
+    D = {"host": "demo.example.dk"}
+    assert c.get("/api/stock", headers=D).status_code == 200
+    st = c.get("/api/stock", headers=D).text
+    assert '"price"' not in st and '"value"' not in st and "secret note" not in c.get(f"/api/filaments/{f}", headers=D).text
+    for u in ("/api/ai", "/api/export", "/api/portainer", "/api/mcp", "/api/trusted", "/api/demo", "/api/log", "/api/ai/credit"):
+        assert c.get(u, headers=D).status_code in (403, 404), u
+    assert c.get("/mcp/abc", headers=D).status_code == 404
+    assert c.put(f"/api/spools/{sid}", json={"remaining_g": 1}, headers=D).status_code == 403
+    assert c.post("/api/filaments", json={"name": "x"}, headers=D).status_code == 403
+    assert c.delete(f"/api/spools/{sid}", headers=D).status_code == 403
+    # a header can only make a request a demo, never the other way round
+    for h in ({"host": "demo.example.dk", "x-forwarded-host": "spool.example.dk"}, {"host": "spool.example.dk", "x-forwarded-host": "demo.example.dk"}):
+        assert c.get("/api/export", headers=h).status_code in (403, 404)
+        assert c.put(f"/api/spools/{sid}", json={"remaining_g": 1}, headers=h).status_code == 403
+    assert c.get(f"/api/spools/{sid}").json()["remaining_g"] == 800          # nothing changed
+    assert "zzzzzz" not in c.get("/api/version", headers=D).text and c.get("/api/version", headers=D).json()["demo"]
+    c.put("/api/demo", json={"on": False})
+    assert c.get("/api/stock", headers=D).status_code == 403                  # off = closed
+
+
+def test_demo_queue_lets_visitors_in_by_turns(srv):
+    s, _ = srv
+    s._demo_in.clear(); s._demo_wait.clear()
+    old = s.DEMO_MAX; s.DEMO_MAX = 2
+    try:
+        t = 1000.0
+        assert s._demo_queue_pos("a", t) == 0 and s._demo_queue_pos("b", t) == 0
+        assert s._demo_queue_pos("c", t) == 1 and s._demo_queue_pos("d", t) == 2
+        assert s._demo_queue_pos("c", t + 1) == 1                               # keeps its place
+        assert s._demo_queue_pos("b", t + 1) == 0                               # inside stays inside
+        # a leaves (idle); c is next
+        s._demo_queue_pos("c", t + 20); s._demo_queue_pos("d", t + 20); s._demo_queue_pos("b", t + 170)
+        assert s._demo_queue_pos("c", t + s.DEMO_IDLE + 5) == 0
+        assert s._demo_queue_pos("d", t + s.DEMO_IDLE + 6) == 1
+    finally:
+        s.DEMO_MAX = old; s._demo_in.clear(); s._demo_wait.clear()

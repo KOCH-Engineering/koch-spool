@@ -326,14 +326,176 @@ def code_ok(request: Request):
     return c.strip() == ACCESS_CODE
 
 
+# ------------------------------------------------------------------ demo: the real app with your filaments, read-only
+# Everything that arrives on the demo address (e.g. demo.kocheng.dk – a second public hostname on the same
+# Cloudflare tunnel) is a demo visitor, whatever cookies or headers they send. A visitor may look at a fixed list
+# of read-only pages; nothing can be changed, and prices, values, notes, who a spool is lent to, printer and
+# shelf-light addresses never leave the server. Each visitor has a request limit, and answers are cached briefly
+# so many visitors cost the Pi little.
+DEMO_GET = re.compile(r"^/api/(version|overview|filaments|filaments/\d+|filaments/\d+/printers|spools|spools/\d+|stock|locations|"
+                      r"locations/\d+|rooms|areas|search|catalog|catalog/facets|catalog/item/[^/]+|next-code|pairs|pairs/for|printers|"
+                      r"printers/status|runs|runs/summary|runs/\d+|packaging|labels/queue|community|lookup|system|health)$")
+DEMO_POST = {"/api/scan/resolve", "/api/demo/leave"}   # reading a code is a look-up, not a change; leave frees the place
+DEMO_STRIP = {"price", "value", "value_dkk", "list_price", "per_kg", "cost", "notes", "loan_to", "loaned_to", "loan", "nfc_uid",
+              "wled_url", "link_url", "link_user", "link_auth", "link_info", "host", "ip", "serial", "token", "key", "fx",
+              "missing_price", "batch"}
+_demo_hits, _demo_cache = {}, {}
+DEMO_MAX = int(os.environ.get("DEMO_MAX", "10"))     # visitors inside at the same time
+DEMO_IDLE = int(os.environ.get("DEMO_IDLE", "180"))  # a visitor who does nothing for 3 minutes gives the place on
+_demo_in, _demo_wait = {}, {}                         # sid -> last seen (inside) / (joined, last seen) (waiting)
+
+
+def _demo_queue_pos(sid, now):
+    """0 = inside; otherwise the place in the queue (1 = next)."""
+    for d in (_demo_in,):
+        for k in [k for k, t in d.items() if now - t > DEMO_IDLE]:
+            d.pop(k, None)
+    for k in [k for k, (j, t) in _demo_wait.items() if now - t > 30]:     # left the queue page
+        _demo_wait.pop(k, None)
+    if sid in _demo_in:
+        _demo_in[sid] = now
+        return 0
+    order = sorted(_demo_wait, key=lambda k: _demo_wait[k][0])
+    free = DEMO_MAX - len(_demo_in)
+    if free > 0 and (sid not in _demo_wait and not order or sid in order[:free]):
+        _demo_wait.pop(sid, None)
+        _demo_in[sid] = now
+        return 0
+    joined = _demo_wait.get(sid, (now, now))[0]
+    _demo_wait[sid] = (joined, now)
+    order = sorted(_demo_wait, key=lambda k: _demo_wait[k][0])
+    return order.index(sid) + 1
+
+
+DEMO_QUEUE_PAGE = """<!doctype html><html lang="da"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="5"><title>KOCH Spool · kø</title><link rel="icon" href="/static/icon.svg">
+<style>body{font:17px/1.5 system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0}
+.c{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:2rem 2.4rem;text-align:center;max-width:26rem}
+.n{font-size:3.2rem;font-weight:800;color:#e8590c;line-height:1.1}img{height:54px;margin-bottom:.8rem}.m{color:#6b7682;font-size:.9rem}</style></head>
+<body><div class="c"><img src="/static/logo.svg" alt="KOCH Spool"><div>Der er mange i demoen lige nu.<br>Du er i kø som nummer</div><div class="n">{pos}</div>
+<div class="m">Siden åbner af sig selv, når det er din tur.<br>You are number {pos} in the queue – the page opens by itself.</div></div></body></html>"""
+
+
+def _demo_conf():
+    with tx() as c:
+        return {"on": (_meta(c, "demo_on") or "0") == "1", "host": (os.environ.get("DEMO_HOST") or _meta(c, "demo_host") or "").strip().lower()}
+
+
+def is_demo(request: Request):
+    """Demo if ANY host header names the demo address. A visitor can add X-Forwarded-Host themselves, so a header
+    can only ever make a request a demo – never turn a demo request into a full one."""
+    d = _demo_conf()
+    if not d["host"]:
+        return False, d
+    names = [request.headers.get(h, "") for h in ("host", "x-forwarded-host", "x-original-host")] + [request.url.hostname or ""]
+    hit = any(d["host"] in [x.split(":")[0].strip().lower() for x in n.split(",")] for n in names if n)
+    return hit, d
+
+
+def _scrub(o):
+    if isinstance(o, dict):
+        return {k: _scrub(v) for k, v in o.items() if k not in DEMO_STRIP}
+    if isinstance(o, list):
+        return [_scrub(v) for v in o]
+    return o
+
+
+async def _demo(request: Request, call_next, conf):
+    p = request.url.path
+    if not conf["on"]:
+        return JSONResponse({"detail": "Demoen er slået fra"}, status_code=403) if p.startswith("/api/") else Response(
+            "<!doctype html><meta charset=utf-8><title>KOCH Spool</title><body style='font:16px system-ui;padding:3rem'>Demoen er slået fra.</body>",
+            media_type="text/html", status_code=403)
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    now = time.time()
+    if p.startswith("/static/"):              # the page's own files: cached by the browser, never limited or queued
+        return await call_next(request)
+    # a queue: a fixed number of visitors at a time; the rest see their place in line and are let in by turns
+    sid = request.cookies.get("ksdemo") or uuid.uuid4().hex
+    pos = _demo_queue_pos(sid, now)
+    if pos:
+        if p.startswith("/api/"):
+            return JSONResponse({"detail": f"Du er i kø som nummer {pos}", "queue": pos}, status_code=503)
+        r = Response(DEMO_QUEUE_PAGE.replace("{pos}", str(pos)), media_type="text/html", headers={"Cache-Control": "no-store"})
+        r.set_cookie("ksdemo", sid, max_age=86400, httponly=True, samesite="lax")
+        return r
+    if p.startswith("/api/"):
+        hits = [t for t in _demo_hits.get(ip, []) if now - t < 60]
+        if len(hits) >= 180:                  # 3 a second for a whole minute – far more than a person clicking
+            return JSONResponse({"detail": "For mange forespørgsler – vent et øjeblik"}, status_code=429)
+        _demo_hits[ip] = hits + [now]
+        if len(_demo_hits) > 5000:
+            _demo_hits.clear()
+    if p == "/api/demo/leave":                # the tab was closed: the place goes on in 10 s unless they come back (a reload)
+        if sid in _demo_in:
+            _demo_in[sid] = now - DEMO_IDLE + 10
+        return Response(status_code=204)
+    if p.startswith("/api/"):
+        if request.method == "GET" and p == "/api/brother":
+            return JSONResponse({"configured": False, "demo": True})
+        allowed = (request.method == "GET" and DEMO_GET.match(p)) or (request.method == "POST" and p in DEMO_POST)
+        if not allowed:
+            return JSONResponse({"detail": "Det er en demo – ændringer gemmes ikke" if request.method != "GET" else "Ikke med i demoen"}, status_code=403)
+    elif p.startswith("/label/") or p.startswith("/img/"):
+        if request.method != "GET" or p.startswith("/label/print"):
+            return JSONResponse({"detail": "Det er en demo – der printes ikke"}, status_code=403)
+    elif not (p.startswith("/static/") or p in ("/", "/favicon.ico", "/manifest.webmanifest", "/sw.js")):
+        return JSONResponse({"detail": "Ikke med i demoen"}, status_code=404)       # /mcp, shared links and the rest
+    ck = (p, str(request.url.query)) if request.method == "GET" and p.startswith("/api/") else None
+    if ck and ck in _demo_cache and now - _demo_cache[ck][0] < 20:
+        return Response(_demo_cache[ck][1], media_type="application/json", headers={"X-Demo-Cache": "1"})   # sid already has its cookie
+    resp = await call_next(request)
+    if p.startswith("/api/") and resp.headers.get("content-type", "").startswith("application/json"):
+        body = b"".join([chunk async for chunk in resp.body_iterator])
+        try:
+            data = json.loads(body or b"null")
+            if p == "/api/version" and isinstance(data, dict):
+                data.update(demo=True, update=False, building=False, coming=[], installing=False, can_install=False)
+            body = json.dumps(_scrub(data), ensure_ascii=False).encode()
+        except ValueError:
+            pass
+        if ck and resp.status_code == 200:
+            if len(_demo_cache) > 500:
+                _demo_cache.clear()
+            _demo_cache[ck] = (now, body)
+        resp = Response(body, status_code=resp.status_code, media_type="application/json")
+    if request.cookies.get("ksdemo") != sid:
+        resp.set_cookie("ksdemo", sid, max_age=86400, httponly=True, samesite="lax")
+    return resp
+
+
 @app.middleware("http")
 async def guard(request: Request, call_next):
+    demo, conf = is_demo(request)
+    if demo:
+        return await _demo(request, call_next, conf)
     p = request.url.path
     open_paths = ("/api/version", "/api/login", "/api/health", "/api/shared/stock")    # shared/stock checks its own token
     if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths:
         if not code_ok(request):
             return JSONResponse({"detail": "Adgangskode mangler eller er forkert"}, status_code=401)
     return await call_next(request)
+
+
+@app.get("/api/demo")
+def demo_settings():
+    d = _demo_conf()
+    return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST"))}
+
+
+@app.put("/api/demo")
+def demo_save(body: dict = Body(...)):
+    with tx() as c:
+        if "on" in body:
+            _set_meta(c, "demo_on", "1" if body["on"] else "0")
+        if "host" in body:
+            h = re.sub(r"^https?://", "", str(body.get("host") or "").strip().lower()).split("/")[0]
+            if h and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
+                raise HTTPException(400, "Skriv en adresse som demo.kocheng.dk")
+            _set_meta(c, "demo_host", h)
+    _demo_cache.clear()
+    applog("demo", f"Demo {'slået til' if _demo_conf()['on'] else 'slået fra'} ({_demo_conf()['host'] or 'ingen adresse'})")
+    return demo_settings()
 
 
 @app.post("/api/login")

@@ -60,7 +60,7 @@ const post = (p, b) => api(p, { method: "POST", body: b || {} });
 const put = (p, b) => api(p, { method: "PUT", body: b });
 const del = (p) => api(p, { method: "DELETE" });
 const triedImg = new Set();
-async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(e.message, true); throw e; } }
+async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast(LS(e.message), true); throw e; } }
 
 function login() {
   return new Promise((res) => {
@@ -1234,17 +1234,19 @@ route("locations", async () => {
   const n = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
   const lbl = (list, title) => list.length ? `<a class="ib" data-print target="_blank" href="/label/locations.pdf?tape=${tp()}&ids=${list.map((l) => l.id).join(",")}" title="${esc(title)}">🖨️<small>${list.length}</small></a>` : "";
   // one place = one compact row
-  const row = (l) => `<div class="lrow"><a href="#/location/${l.id}" class="grow"><b>${esc(l.name)}</b>${l.notes ? ` <span class="muted small">· ${esc(l.notes)}</span>` : ""}</a>
+  // mouse over says what each line is: a room, an area that holds places, or a place where spools lie
+  const where = (l) => { const r = rs.find((x) => x.id === l.room_id), a = as.find((x) => x.id === l.area_id); return [r && r.name, a && a.name].filter(Boolean).join(" → "); };
+  const row = (l) => `<div class="lrow" title="${esc(where(l) ? L`Placering i ${where(l)} – her ligger rullerne, og den har sin egen label` : L("Placering – her ligger rullerne, og den har sin egen label"))}"><a href="#/location/${l.id}" class="grow"><b>${esc(l.name)}</b>${l.notes ? ` <span class="muted small">· ${esc(l.notes)}</span>` : ""}</a>
     <span class="muted small nowrap">${l.spools ? `${n(l.spools)} · ${gr(l.grams)}` : L("tom")}</span>
     <a class="ib" data-print target="_blank" href="/label/location/${l.id}/tape.pdf?tape=${tp()}" title="${esc(L`Print label (${tp()} mm tape)`)}">🖨️</a></div>`;
   const roomCard = (r) => {
     const rl = ls.filter((l) => l.room_id === r.id), ra = as.filter((a) => a.room_id === r.id);
     const free = rl.filter((l) => !l.area_id || !ra.some((a) => a.id === l.area_id));
-    return `<div class="card room"><div class="rhead"><div class="grow"><h2>${esc(r.name)}</h2><span class="muted small">${r.spools ? `${n(r.spools)} · ${gr(r.grams)}` : L("tom")}${r.notes ? " · " + esc(r.notes) : ""}</span></div>
+    return `<div class="card room"><div class="rhead" title="${esc(L`Rum – ${rl.length} placering(er) og ${ra.length} område(r)`)}"><div class="grow"><h2>${esc(r.name)}</h2><span class="muted small">${r.spools ? `${n(r.spools)} · ${gr(r.grams)}` : L("tom")}${r.notes ? " · " + esc(r.notes) : ""}</span></div>
       <div class="ibs">${lbl(rl, L`Labels til alle ${rl.length} i ${r.name}`)}<button class="ib" data-addarea="${r.id}" title="${esc(L("Nyt område i rummet, fx Gulv eller Reol 2"))}">${L("+ Område")}</button><button class="ib" data-addloc="${r.id}" title="${esc(L("Ny placering i rummet"))}">${L("+ Placering")}</button><button class="ib" data-er="${r.id}" title="${esc(L("Ret rum"))}">✎</button></div></div>
       ${free.map(row).join("")}
       ${ra.map((a) => { const al = rl.filter((l) => l.area_id === a.id);
-        return `<div class="ahead"><span class="grow"><b>${esc(a.name)}</b> <span class="muted small">${a.spools ? n(a.spools) + " · " + gr(a.grams) : ""}${a.notes ? (a.spools ? " · " : "") + esc(a.notes) : ""}</span></span>
+        return `<div class="ahead" title="${esc(L`Område i ${r.name} – samler ${al.length} placering(er), fx en reol med hylder`)}"><span class="grow"><b>${esc(a.name)}</b> <span class="muted small">${a.spools ? n(a.spools) + " · " + gr(a.grams) : ""}${a.notes ? (a.spools ? " · " : "") + esc(a.notes) : ""}</span></span>
           <span class="ibs">${lbl(al, L`Labels til alle ${al.length} i ${a.name}`)}<button class="ib" data-addloc="${r.id}" data-area="${a.id}" title="${esc(L`Ny placering i ${a.name}`)}">＋</button><button class="ib" data-ea="${a.id}" title="${esc(L("Ret område"))}">✎</button></span></div>
           <div class="aplaces">${al.map(row).join("") || `<div class="muted small lrow">${L("Ingen placeringer endnu.")}</div>`}</div>`; }).join("")}
       ${!rl.length && !ra.length ? `<div class="muted small lrow">${L("Ingen placeringer endnu.")}</div>` : ""}</div>`;
@@ -1874,7 +1876,7 @@ route("stock", async (_, q) => {
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
   const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
-  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
@@ -1912,7 +1914,8 @@ async function brotherSettings() {
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
-route("settings", async () => {
+route("settings", async (...a) => { if (VERSION.demo) { go("#/"); return; } return settingsPage(...a); });
+const settingsPage = async () => {
   const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
   const now = (id) => {
     const l = live.find((x) => x.id === id);
@@ -1959,6 +1962,7 @@ route("settings", async () => {
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
+  <h2>Demo</h2><div class="card" id="demoBox"><div class="small muted">…</div></div>
   <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
@@ -1992,6 +1996,25 @@ route("settings", async () => {
     if ($("#ptNow")) $("#ptNow").onclick = async () => { try { await post("/api/update/install", {}); ptShow(L`<span class="pill ok">Sendt</span> Portainer installerer nu – siden genindlæser selv om et øjeblik.`); } catch (err) { ptShow(`<div class="issue warn">${esc(err.message)}</div>`); } };
   };
   ptShow();
+  // demo: your real app with your filaments, read-only, on its own address – no password
+  const demoShow = async (msg) => {
+    const d = await api("/api/demo").catch(() => null), el = $("#demoBox"); if (!d || !el) return;
+    el.innerHTML = `<p class="small muted" style="margin-top:0">${L("Vis andre, hvad appen kan – med dine egne filamenter, ruller og placeringer, som de er lige nu. Uden adgangskode, kun visning: intet kan ændres, og priser, værdier, noter, udlån, nøgler, indstillinger og printeradresser vises ikke.")}</p>
+      <form id="demoForm" class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host)}" placeholder="demo.kocheng.dk" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
+      <label class="row small" style="align-self:end"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
+      <div class="row full"><button class="pri">${L("Gem")}</button>${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div></form>
+      <div class="small" style="margin-top:.3rem">${msg || ""}</div>
+      <details class="small muted" style="margin-top:.4rem"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
+        <li>${L("Cloudflare → Zero Trust → Networks → Tunnels → din tunnel → Public hostnames → Add a public hostname.")}</li>
+        <li>${L("Subdomain: demo, Domain: kocheng.dk, Service: samme adresse som spool.kocheng.dk bruger (fx http://koch-spool:8000).")}</li>
+        <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → WAF → Rate limiting rules → Create rule: Hostname equals demo.kocheng.dk, 60 requests per 10 seconds pr. IP, Block i 1 minut. Appen har sit eget loft oveni.")}</li>
+        <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details>`;
+    $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
+      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }) }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
+      catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
+    if ($("#demoCopy")) $("#demoCopy").onclick = () => copyText(d.url);
+  };
+  demoShow();
   const showTab = (k) => {
     $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
     $$("[data-stab]").forEach((b) => b.classList.toggle("on", b.dataset.stab === k));
@@ -2170,7 +2193,7 @@ route("settings", async () => {
     };
   };
   brotherSettings();
-});
+};
 
 // ------------------------------------------------------------------ label print queue
 async function labelBadge() {
@@ -2376,6 +2399,14 @@ async function boot() {
   // the language is a server setting (the same on the phone and the PC); the browser keeps a copy so the page starts in it
   if (VERSION.lang && VERSION.lang !== LANG && sessionStorage.getItem("ks-lang-sync") !== VERSION.lang) { sessionStorage.setItem("ks-lang-sync", VERSION.lang); setLang(VERSION.lang); location.reload(); return; }
   document.documentElement.lang = LANG;
+  if (VERSION.demo) {          // demo address: a band at the top, no settings, nothing to install
+    document.body.classList.add("demo");
+    $$('#nav a[href="#/settings"]').forEach((a) => a.remove());
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">${L("Om appen ↗")}</a></div>`);
+    if (/^#\/settings/.test(location.hash)) location.hash = "#/";
+    // closing the tab gives the place to the next in the queue (a reload comes back within 10 s and keeps it)
+    addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
+  }
   $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
   $("#scanIn").placeholder = L($("#scanIn").placeholder);
   try { SYS = await api("/api/system"); } catch { SYS = null; }
