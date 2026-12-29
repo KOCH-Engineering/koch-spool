@@ -17,6 +17,9 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 | `--sp-sec` | 1,1 rem (18 px) | luft over en sektionsoverskrift (h2), fx “Seneste” under et kort |
 | `--sp-4` | 2 rem (32 px) | mellem kolonnegrupper side om side (fx materialer på lagersiden) |
 
+- Et kort, en liste eller en tabel lige under faner, knapper eller en filterrække får altid `--sp-3` over sig – aldrig noget, der rører hinanden (fælles CSS-regel, ikke pr. side).
+- Afstande *mellem* ting (`gap`) og luften inde i kort følger også `--space`.
+
 ## Linjer og justering
 
 - Alt i en række står **i samme højde**: tekst, mærker (pills), farveprikker og bjælker centreres lodret.
