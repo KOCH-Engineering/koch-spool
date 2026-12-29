@@ -1,5 +1,6 @@
 /* KOCH Spool – filamentlager. KOCH Engineering, Henrik J. Koch, Denmark */
 "use strict";
+try { const sp = localStorage.getItem("space"); if (sp) document.documentElement.style.setProperty("--space", sp); } catch {}
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
@@ -65,7 +66,7 @@ async function run(fn, ok) { try { const r = await fn(); if (ok) toast(ok); retu
 function login() {
   return new Promise((res) => {
     dialog(L`<h2>Adgangskode</h2><p class="muted">Skriv adgangskoden til KOCH Spool Tracker.</p>
-      <input name="code" type="password" autofocus style="width:100%"><div class="row" style="margin-top:1rem"><button class="pri">Log ind</button></div>`,
+      <input name="code" type="password" autofocus style="width:100%"><div class="row" style="margin-top:var(--sp-3)"><button class="pri">Log ind</button></div>`,
     async (f) => { try { await api("/api/login", { method: "POST", body: { code: f.code.value } }); res(); return true; } catch (e) { toast(e.message, true); return false; } }, true);
   });
 }
@@ -106,7 +107,7 @@ async function render() {
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
   if (VERSION.demo && ["log", "trusted", "ocr"].includes(name)) {   // private pages: a friendly note instead of an error
-    app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:.6rem"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
+    app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:var(--sp-2)"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
     window.scrollTo(0, 0); return;
   }
   try { await fn(parts.slice(1), q); downTries = 0; } catch (e) {
@@ -209,7 +210,7 @@ function trustedDialog(t, done) {
     <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> … og hvor rullerne ligger (rum og placering)</label>
     <label class="f full">Personens link (valgfrit – så kan du se personens lager)<input name="their_link" value="" placeholder="${t.following ? L("gemt – lad stå tomt for at beholde det") : "https://…|…"}"></label></div>
     <p class="small muted">Priser og K-numre deles aldrig. Slår du delingen fra, holder linket op med at virke med det samme.</p>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
   async (f) => {
     const b = { name: f.name.value, email: f.email.value, share_counts: f.share_counts.checked, share_locations: f.share_locations.checked };
     if (f.their_link.value.trim()) b.their_link = f.their_link.value.trim();
@@ -225,10 +226,10 @@ route("trusted", async () => {
     <p class="small muted">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden (ingen fælles server), og du kan trække det tilbage når som helst. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
     <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div></div>
-    <div class="card" style="margin-top:.8rem"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
-    <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:.8rem" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
+    <div class="card" style="margin-top:var(--sp-3)"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
+    <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:var(--sp-3)" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
       <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")} <button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
-      <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:.8rem">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
+      <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:var(--sp-3)">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
   const reload = () => render();
   $("#tAdd").onclick = () => trustedDialog(null, reload);
   $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
@@ -250,7 +251,7 @@ route("trusted", async () => {
       const rows = st.items.filter((it) => !words.length || words.every((w) => [it.brand, it.name, it.type, ...(it.locations || [])].join(" ").toLowerCase().includes(w)));
       el.classList.toggle("muted", !rows.length);
       el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${mt(it.type, "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
-        <div class="muted" style="margin-top:.3rem">${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : L("Lageret er tomt.");
+        <div class="muted" style="margin-top:var(--sp-1)">${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : L("Lageret er tomt.");
     }
   };
   $("#tQ").oninput = draw;
@@ -266,7 +267,7 @@ async function pairFinder(type) {
   const mats = [...new Set([...ps.flatMap((p) => [fam(p.type_a), fam(p.type_b)]), ...(st.items || []).filter((i) => i.spools).map((i) => fam(i.type))])].filter(Boolean).sort();
   const f = dialog(L`<h2>🧩 Materialekombinationer</h2>
     <label class="f">Det, du printer i<select name="t">${mats.map((m) => `<option ${m === fam(type) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
-    <div id="pfRes" style="margin-top:.6rem"></div>
+    <div id="pfRes" style="margin-top:var(--sp-2)"></div>
     <p class="small muted">Ud fra materialeparrene under Indstillinger – generelle tommelfingerregler, ret dem efter din erfaring.</p>`, null);
   const show = async () => {
     const r = await api(`/api/pairs/for?type=${encodeURIComponent(f.t.value)}`);
@@ -297,8 +298,8 @@ function runCard(r) {
     <div class="grow"><b>${esc(r.file || "Print")}</b> <span class="muted small">${esc(r.printer || "")} · ${dt(r.ts)}${r.state === "stopped" ? L` · stoppet ved ${Math.round(r.progress || 0)} %` : ""}</span>
       <div class="small">${fil || L`<span class="muted">Ingen rulle var sat i printeren</span>`}</div>
       <div class="small muted">${settingsLine(r.settings)}</div>
-      ${(r.issues || []).length ? `<div class="small" style="margin-top:.2rem">${r.issues.map((i) => `<span class="pill warn">${esc(ISSUE_NAMES[i] || i)}</span>`).join(" ")}</div>` : ""}
-      ${r.note ? `<div class="small" style="margin-top:.2rem">${esc(r.note)}</div>` : ""}</div>
+      ${(r.issues || []).length ? `<div class="small" style="margin-top:var(--sp-1)">${r.issues.map((i) => `<span class="pill warn">${esc(ISSUE_NAMES[i] || i)}</span>`).join(" ")}</div>` : ""}
+      ${r.note ? `<div class="small" style="margin-top:var(--sp-1)">${esc(r.note)}</div>` : ""}</div>
     ${r.photo_src ? `<a href="${esc(r.photo_src)}" target="_blank"><img class="thumb" src="${esc(r.photo_src)}" alt=""></a>` : ""}
     <div class="row" style="flex:none">${r.rating ? `<span style="font-size:1.4rem">${r.rating > 0 ? "👍" : "👎"}</span>` : L`<button class="sm" data-rq="${r.id}" data-v="1">👍</button><button class="sm" data-rq="${r.id}" data-v="-1">👎</button>`}
       <button class="sm" data-redit="${r.id}">Ret</button>${r.rating ? (r.shared ? L`<button class="sm" data-share="${r.id}" title="Allerede delt – del igen">✓ Delt</button>` : L`<button class="sm" data-share="${r.id}" title="Del indstillinger og resultat anonymt med andre (åbent data på GitHub)">🌍 Del</button>`) : ""}</div></div></div>`;
@@ -324,7 +325,7 @@ function rateDialog(r, done) {
     <div class="form">${num("nozzle_temp", L("Dyse °C"))}${num("bed_temp", L("Plade °C"))}${num("layer_height", L("Lagtykkelse (mm)"))}${num("nozzle_d", L("Dyse (mm)"))}${num("infill_pct", L("Fyld (%)"))}${num("speed_pct", L("Hastighed (%)"))}${num("fan_pct", L("Køling (%)"))}</div>
     <label class="f full">Note<input name="note" value="${esc(r.note || "")}" placeholder="fx tørret 4 t før print"></label>
     <label class="f full">Foto af printet<input name="photo" type="file" accept="image/*" capture="environment"></label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button><button type="button" class="del" id="rDel">Slet</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button><button type="button" class="del" id="rDel">Slet</button></div>`,
   async (f) => {
     const b = { rating: +([...f.querySelectorAll("[name=rating]")].find((x) => x.checked) || {}).value || 0, issues: $$("[name=iss]", f).filter((x) => x.checked).map((x) => x.value), note: f.note.value,
       settings: Object.fromEntries(["nozzle_temp", "bed_temp", "layer_height", "nozzle_d", "infill_pct", "speed_pct", "fan_pct"].map((k) => [k, f[k].value])) };
@@ -344,7 +345,7 @@ async function shareRun(id, done) {
       <p class="small">Indstillingerne og resultatet deles anonymt som åbent data (CC0) i <a href="https://github.com/KOCH-Engineering/koch-spool-profiles" target="_blank" rel="noopener">koch-spool-profiles</a> på GitHub, så andre med samme filament og printer kan lære af det.</p>
       <div class="card small"><b>${esc(rec.filament.brand)} ${esc(rec.filament.name)}</b> (${mt(rec.filament.type)}) · ${esc(rec.printer.model)} · ${rec.printer.nozzle_d} mm<br>${settingsLine(st)}<br>${rec.result.rating > 0 ? L("👍 Godt") : L("👎 Dårligt")}${rec.result.issues.length ? " · " + rec.result.issues.map((i) => esc(ISSUE_NAMES[i] || i)).join(", ") : ""}</div>
       <p class="small muted">Deles ikke: filnavn, foto, note, dine K-numre og serverens adresse. Det kræver en GitHub-konto: GitHub åbner en udfyldt formular – tryk <b>Submit</b> dér.</p>
-      <div class="row" style="margin-top:1rem"><a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener" id="shGo">Åbn på GitHub</a><button type="button" data-close>Fortryd</button></div>`, null);
+      <div class="row" style="margin-top:var(--sp-3)"><a class="btn pri" href="${esc(s.url)}" target="_blank" rel="noopener" id="shGo">Åbn på GitHub</a><button type="button" data-close>Fortryd</button></div>`, null);
     $("#shGo").onclick = () => setTimeout(() => { $("#dlg").close(); if (done) done(); }, 300);
   } catch (e) { if (w) w.close(); toast(e.message, true); }
 }
@@ -353,7 +354,7 @@ function communityBlock(c) {
   const gs = c.groups || [];
   const sure = gs.filter((g) => g.worked && Object.keys(g.worked).length);
   return L`<div class="card" style="margin-bottom:.5rem;border-style:dashed"><b>🌍 Fællesskabet</b>
-    ${sure.length ? sure.map((g) => L`<div style="margin-top:.3rem"><b>${esc(g.printer_model)} · ${g.nozzle_d} mm</b> <span class="muted small">${g.contributors} personer · ${g.good} gode · ${g.bad} dårlige</span><div>Det virkede: ${settingsLine(g.worked)}${g.range.nozzle_temp && g.range.nozzle_temp[0] !== g.range.nozzle_temp[1] ? L` <span class="muted small">(dyse ${g.range.nozzle_temp[0]}–${g.range.nozzle_temp[1]} °C)</span>` : ""}</div>${Object.keys(g.issues).length ? L`<div class="small">Problemer: ${Object.entries(g.issues).map(([k, n]) => `${esc(ISSUE_NAMES[k] || k)} ×${n}`).join(", ")}</div>` : ""}</div>`).join("")
+    ${sure.length ? sure.map((g) => L`<div style="margin-top:var(--sp-1)"><b>${esc(g.printer_model)} · ${g.nozzle_d} mm</b> <span class="muted small">${g.contributors} personer · ${g.good} gode · ${g.bad} dårlige</span><div>Det virkede: ${settingsLine(g.worked)}${g.range.nozzle_temp && g.range.nozzle_temp[0] !== g.range.nozzle_temp[1] ? L` <span class="muted small">(dyse ${g.range.nozzle_temp[0]}–${g.range.nozzle_temp[1]} °C)</span>` : ""}</div>${Object.keys(g.issues).length ? L`<div class="small">Problemer: ${Object.entries(g.issues).map(([k, n]) => `${esc(ISSUE_NAMES[k] || k)} ×${n}`).join(", ")}</div>` : ""}</div>`).join("")
       : gs.length ? L`<div class="small muted">${gs.reduce((a, g) => a + g.runs, 0)} delte print – et forslag vises, når mindst ${c.min} forskellige personer har haft gode print.</div>`
       : c.error ? L`<div class="small muted">Kunne ikke hente fællesskabets data lige nu.</div>` : L`<div class="small muted">Ingen har delt print med dette filament endnu – del dine med 🌍 Del.</div>`}</div>`;
 }
@@ -403,7 +404,7 @@ function serverCard(x) {
       <dt>RAM</dt><dd>${x.mem_total ? L`${GB(x.mem_used)} af ${GB(x.mem_total)} (${pct(x.mem_used, x.mem_total)} %)` : "–"}</dd>
       <dt>Disk</dt><dd>${x.disk_total ? L`${GB(x.disk_used)} af ${GB(x.disk_total)} (${pct(x.disk_used, x.disk_total)} %)` : "–"}</dd>
       <dt>Oppe</dt><dd>${upTxt(x.uptime_s)} <span class="muted">· appen ${upTxt(x.app_uptime_s)}</span></dd></dl>
-    ${x.warnings.map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(w)}</div>`).join("")}</div>`;
+    ${x.warnings.map((w) => `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(w)}</div>`).join("")}</div>`;
 }
 // which spool sits in the printer (per tool on INDX): used to take filament off automatically when a print ends
 function mountedBlock(p) {
@@ -414,18 +415,18 @@ function mountedBlock(p) {
     const slot = (t) => { const x = m.find((y) => +y.tool === t);
       return x ? `<button type="button" class="slot" data-mnt="${p.id}" data-tool="${t}" title="${esc(x.code + " " + x.name)}"><b>T${t}</b>${sw(x.color)}<span class="kcode">${esc(x.code)}</span><span class="nm">${esc(x.name)}</span><span class="muted">${gr(x.remaining_g)}</span></button>`
         : L`<button type="button" class="slot empty" data-mnt="${p.id}" data-tool="${t}"><b>T${t}</b><span class="muted">+ vælg rulle</span></button>`; };
-    return L`<div style="margin-top:.5rem"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
+    return L`<div style="margin-top:var(--sp-2)"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
   }
-  return `<div style="margin-top:.5rem">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
-    ${!m.length || multi ? L`<button class="sm" style="margin-top:.35rem" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
+  return `<div style="margin-top:var(--sp-2)">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
+    ${!m.length || multi ? L`<button class="sm" style="margin-top:var(--sp-2)" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
 }
 async function mountDialog(pid, tool, tools) {
   const all = (await api("/api/spools")).filter((x) => x.status === "active");
   dialog(L`<h2>Rulle i printeren</h2>
     ${tools > 1 ? L`<label class="f">Værktøj<select name="tool">${Array.from({ length: tools }, (_, i) => `<option ${String(i + 1) === String(tool || 1) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : ""}
     <label class="f">Søg: K-nummer eller navn<input name="q" placeholder="fx K12 eller galaxy" autofocus></label>
-    <div id="mHits" class="list" style="margin-top:.5rem;max-height:50vh;overflow:auto"></div>
-    <div class="row" style="margin-top:.8rem">${tool ? L`<button type="button" class="del" id="mOut">Tag rullen ud</button>` : ""}</div>`, null);
+    <div id="mHits" class="list" style="margin-top:var(--sp-2);max-height:50vh;overflow:auto"></div>
+    <div class="row" style="margin-top:var(--sp-3)">${tool ? L`<button type="button" class="del" id="mOut">Tag rullen ud</button>` : ""}</div>`, null);
   const f = $("#dlgForm");
   const show = () => {
     const q = f.q.value.trim().toLowerCase(), k = q.match(/^k-?\s*0*(\d+)$/);
@@ -442,14 +443,14 @@ function printerCard(p) {
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
   return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
-    ${p.ok && p.state === "PRINTING" ? L`<div class="small" style="margin-top:.4rem">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
-    ${p.ok ? L`<div class="small muted" style="margin-top:.3rem">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
+    ${p.ok && p.state === "PRINTING" ? L`<div class="small" style="margin-top:var(--sp-2)">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
+    ${p.ok ? L`<div class="small muted" style="margin-top:var(--sp-1)">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}
     ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
-      ${p.finished.run_id ? (p.finished.rated ? L`<div style="margin-top:.3rem">Bedømt ${+p.finished.rated > 0 ? "👍" : "👎"} · <a href="#/runs">Se print-resultater</a></div>`
-        : L`<div class="row" style="margin-top:.4rem;align-items:center"><span>Hvordan blev printet?</span><button class="sm" data-rate="${p.finished.run_id}" data-v="1">👍 Godt</button><button class="sm" data-rate="${p.finished.run_id}" data-v="-1">👎 Dårligt</button></div>`) : ""}
-      ${p.finished.job_id ? L`<div style="margin-top:.3rem">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:.4rem"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
-        : L`<div class="row" style="margin-top:.4rem"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div>`}</div>` : ""}
+      ${p.finished.run_id ? (p.finished.rated ? L`<div style="margin-top:var(--sp-1)">Bedømt ${+p.finished.rated > 0 ? "👍" : "👎"} · <a href="#/runs">Se print-resultater</a></div>`
+        : L`<div class="row" style="margin-top:var(--sp-2);align-items:center"><span>Hvordan blev printet?</span><button class="sm" data-rate="${p.finished.run_id}" data-v="1">👍 Godt</button><button class="sm" data-rate="${p.finished.run_id}" data-v="-1">👎 Dårligt</button></div>`) : ""}
+      ${p.finished.job_id ? L`<div style="margin-top:var(--sp-1)">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:var(--sp-2)"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
+        : L`<div class="row" style="margin-top:var(--sp-2)"><a class="btn sm pri" href="#/jobs?new=1&printer=${p.id}&name=${encodeURIComponent(p.finished.name)}${p.finished.grams ? "&grams=" + p.finished.grams.join(",") : ""}">Registrér forbrug</a><button class="sm" data-fclr="${p.id}">Skjul</button></div>`}</div>` : ""}
   </div>`;
 }
 let statusTimer = null;
@@ -465,7 +466,7 @@ route("overview", async () => {
     const max = Math.max(1, ...has.map((t) => t.grams));
     return `<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><span class="big" style="font-size:1.5rem">${gr(o.total.grams)}</span> <span class="muted small">${L`${o.total.spools} aktive ruller · ${o.filaments} filamenter`}</span></div><a class="small" href="#/stock">${L("Lagerstatus og værdi →")}</a></div>
       <div class="srows">${has.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type, L("Ukendt type"))}</span><span class="sbar"><i style="width:${Math.max(3, Math.round(t.grams / max * 100))}%"></i></span><b class="nowrap">${gr(t.grams)}</b><span class="muted small nowrap">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}</span></a>`).join("")}</div>
-      ${none.length ? `<div class="small muted" style="margin-top:.4rem">${L("Ingen ruller:")} ${none.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t.type)}">${esc(t.type || "?")}</a>`).join(", ")}</div>` : ""}</div>`;
+      ${none.length ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ingen ruller:")} ${none.map((t) => `<a href="#/filaments?type=${encodeURIComponent(t.type)}">${esc(t.type || "?")}</a>`).join(", ")}</div>` : ""}</div>`;
   })()}
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
@@ -544,7 +545,7 @@ route("filaments", async (_, q) => {
     <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.5rem 0 0"><span class="small muted">Farve:</span>${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip" data-fcol="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}</div>
     <div class="row" style="flex-wrap:wrap;gap:.3rem;margin:.35rem 0 .7rem"><span class="small muted">Egenskab:</span>${PROPS.map(([k, n]) => `<button type="button" class="chip" data-prop="${k}">${esc(n)}</button>`).join("")}<button type="button" class="clearf" id="pClear" hidden>✕ Nulstil</button></div>
     <div class="list" id="fList"></div>
-    <p class="small muted" style="margin-top:.6rem">Egenskaberne er typiske for materialet (og fra filamentets egne data) – tommelfingerregler. Se <a href="#/glossary">ordlisten</a>.</p>`;
+    <p class="small muted" style="margin-top:var(--sp-2)">Egenskaberne er typiske for materialet (og fra filamentets egne data) – tommelfingerregler. Se <a href="#/glossary">ordlisten</a>.</p>`;
   const draw = () => {
     lsSet("filProps", JSON.stringify(P)); lsSet("filSort", sort); lsSet("filCol", col); lsSet("filStock", inStock ? "1" : "0");
     $$("#fStock [data-st]").forEach((a) => a.classList.toggle("on", (a.dataset.st === "1") === inStock));
@@ -558,7 +559,7 @@ route("filaments", async (_, q) => {
     rows.sort((a, b) => (col ? sc.get(a.id) - sc.get(b.id) : 0) || by(a, b));
     $("#fList").innerHTML = rows.map((f) => { const ps = PROPS.filter((p) => p[2](f)).map((p) => p[1]);
       return L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div>
-      <div class="small muted">${mt(f.type)} · Dyse ${f.nozzle_min || f.nozzle_max ? range(f.nozzle_min, f.nozzle_max) : `<span class="miss">${L("ikke angivet")}</span>`} · Plade ${f.bed_min || f.bed_max ? range(f.bed_min, f.bed_max) : `<span class="miss">${L("ikke angivet")}</span>`}</div>${ps.length ? `<div class="small" style="margin-top:.15rem">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
+      <div class="small muted">${mt(f.type)} · Dyse ${f.nozzle_min || f.nozzle_max ? range(f.nozzle_min, f.nozzle_max) : `<span class="miss">${L("ikke angivet")}</span>`} · Plade ${f.bed_min || f.bed_max ? range(f.bed_min, f.bed_max) : `<span class="miss">${L("ikke angivet")}</span>`}</div>${ps.length ? `<div class="small" style="margin-top:var(--sp-1)">${ps.map((n) => `<span class="pill">${esc(n)}</span>`).join(" ")}</div>` : ""}</div>
       <div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${f.spools_active} ruller</div>${f.low ? `<span class="pill err">lavt</span>` : ""}</div></a>`; }).join("")
       || L`<div class="card muted">Ingen filamenter fundet.</div>`;
     // a search must never look empty just because a colour or property from last time is still chosen
@@ -627,7 +628,7 @@ function editFilament(f, opts = {}) {
     ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : k === "color" ? colourField(f.color, l) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}"></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
     <label class="f full">Noter<textarea name="notes">${esc(f.notes || "")}</textarea></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
     const addLink = async (id) => { for (const l of aiLinks) await post(`/api/filaments/${id}/links`, l).catch(() => {}); };
@@ -644,10 +645,10 @@ function editFilament(f, opts = {}) {
   $("#aiGo").onclick = async () => {
     const q = $("#aiQ").value.trim(); if (!q) return;
     const res = $("#aiRes"), btn = $("#aiGo");
-    btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:.4rem">${L("Søger … (op til et minut)")}</div>`;
+    btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:var(--sp-2)">${L("Søger … (op til et minut)")}</div>`;
     let r;
     try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value } }); }
-    catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:.4rem">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings?tab=kilder" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
+    catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings?tab=kilder" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
     finally { btn.disabled = false; }
     const F = r.fields, lbl = AI_LBL(), rows = [], FS = r.field_sources || {};
     const dom = (u) => u ? `<div class="aisrc">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</div>` : "";
@@ -662,12 +663,12 @@ function editFilament(f, opts = {}) {
     if (F.maker_url && F.maker_url !== F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="maker" checked></td><td class="muted">${L("Producentens side")}</td><td class="muted">–</td><td><a href="${esc(F.maker_url)}" target="_blank" rel="noopener">${esc(F.maker_url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a></td></tr>`);
     if (F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="link" ${F.price != null ? "checked" : ""}></td><td class="muted">${lbl.link}</td><td class="muted">–</td><td><a href="${esc(F.product_url)}" target="_blank" rel="noopener">${esc(F.product_url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40))} ↗</a>${F.price != null ? ` · <b>${F.price.toLocaleString(LOCALE)} ${esc(F.currency || "")}</b>` : ""}</td></tr>`);
     const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
-    const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:.4rem">${esc(LS(w))}</div>`).join("");
+    const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(LS(w))}</div>`).join("");
     res.innerHTML = warn + (rows.length
       ? `<table class="aitab"><tr><th></th><th>${L("Felt")}</th><th>${L("Nu")}</th><th>${L("Forslag")}</th></tr>${rows.join("")}</table>
-        <div class="row" style="margin-top:.4rem"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
-        <div class="muted" style="margin-top:.2rem">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
-      : `<div class="muted" style="margin-top:.4rem">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`);
+        <div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
+        <div class="muted" style="margin-top:var(--sp-1)">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
+      : `<div class="muted" style="margin-top:var(--sp-2)">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`);
     if ((r.warnings || []).some((w) => /anden EAN|different EAN/.test(w))) $$("[data-ai]:checked", res).forEach((c) => (c.checked = false));   // probably another product: nothing ticked
     if ($("#aiUse")) $("#aiUse").onclick = () => {
       let n = 0;
@@ -682,7 +683,7 @@ function editFilament(f, opts = {}) {
         el.classList.add("aifilled");
       });
       if (r.id) post("/api/ai/used", { id: r.id, used: n, offered: $$("[data-ai]", res).length }).catch(() => {});
-      res.innerHTML = `<div class="issue ok" style="margin-top:.4rem">${L`${n} felter udfyldt – tjek dem og tryk Gem.`}</div>`;
+      res.innerHTML = `<div class="issue ok" style="margin-top:var(--sp-2)">${L`${n} felter udfyldt – tjek dem og tryk Gem.`}</div>`;
     };
   };
   if (opts.ai) { $("#aiQ").value = opts.ai; $("#aiGo").click(); }   // started from a scanned unknown barcode
@@ -721,7 +722,7 @@ route("filament", async ([id]) => {
         <dt>Kammer</dt><dd>${f.chamber ? f.chamber + " °C" : f.chamber_min || f.chamber_max ? range(f.chamber_min, f.chamber_max) : `<span class="miss" title="${esc(L("Ingen kammertemperatur angivet – de fleste materialer kræver ikke opvarmet kammer"))}">${L("ikke angivet")}</span>`}</dd><dt>Tørring</dt><dd>${f.dry_temp ? `${f.dry_temp} °C${f.dry_time ? " · " + (f.dry_time >= 60 ? (f.dry_time / 60).toLocaleString(LOCALE) + " t" : f.dry_time + " min") : ""}` : `<span class="miss" title="${esc(L("Ikke angivet for dette filament – tryk Ret for at angive det"))}">${L("ikke angivet")}</span>`}</dd></dl></div>
       <div><dl class="kv"><dt>Diameter</dt><dd>${f.diameter ?? "–"} mm</dd><dt>Densitet</dt><dd>${f.density ?? "–"}</dd><dt>Rulle</dt><dd>${f.nominal_g ? L`${gr(f.nominal_g)} netto` : `<span class="miss">${L("ikke angivet")}</span>`}</dd><dt>Tom spole</dt><dd>${f.empty_g ? gr(f.empty_g) : `<span class="miss" title="${esc(L("Uden den kan restvægten ikke regnes ud, når rullen vejes"))}">${L("ikke angivet")}</span>`}</dd><dt>EAN</dt><dd>${f.gtin ? esc(f.gtin) : `<span class="muted">${L("ingen")}</span>`}</dd></dl></div>
     </div>
-    ${f.notes ? `<div class="card" style="margin-top:.8rem;white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
+    ${f.notes ? `<div class="card" style="margin-top:var(--sp-3);white-space:pre-wrap">${esc(f.notes)}</div>` : ""}
   </div></div>
 
   <div id="fRuns"></div>
@@ -763,8 +764,8 @@ route("filament", async ([id]) => {
   $("#getImg").onclick = () => fetchImg(false);
   if (!f.images.length && !triedImg.has(f.id)) { triedImg.add(f.id); fetchImg(true); }
   $("#addU").onclick = () => dialog(L`<h2>Billede fra adresse</h2><label class="f">Billedets adresse (URL)<input name="url" type="url" required placeholder="https://…"></label>
-    <label class="row small" style="margin-top:.6rem"><input type="checkbox" name="copy" checked> Gem en kopi her, så billedet virker selv hvis siden forsvinder</label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
+    <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" name="copy" checked> Gem en kopi her, så billedet virker selv hvis siden forsvinder</label>
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Tilføj</button></div>`,
   async (form) => { await run(() => post(`/api/filaments/${f.id}/images/url`, { url: form.url.value, copy: form.copy.checked }), L("Billede tilføjet")); render(); });
 });
 
@@ -775,7 +776,7 @@ function editLink(fid, l) {
     <label class="f">Navn (fx butik)<input name="label" value="${esc(l.label || "")}" placeholder="fx 3DJake"></label>
     <label class="f full">Adresse<input name="url" type="url" required value="${esc(l.url || "")}" placeholder="https://…"></label>
     <label class="f">Pris<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(l.price ?? "")}">${curSel("currency", l.currency)}</span></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = { kind: form.kind.value, label: form.label.value, url: form.url.value, price: form.price.value, currency: form.currency.value };
     const r = await run(() => (l.id ? put(`/api/links/${l.id}`, b) : post(`/api/filaments/${fid}/links`, b)), L("Gemt"));
@@ -792,7 +793,7 @@ async function addSpools(f, like = {}) {   // like: a spool to copy place and pr
     <label class="f">Placering<select name="location_id">${locOptions(like.location_id)}</select></label>
     <label class="f">Pris pr. rulle<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(like.price ?? "")}">${curSel("currency", like.currency)}</span></label>
     <label class="f full">NFC-tag (kun ved 1 rulle)<input name="nfc_uid" placeholder="fx E004015012345678"></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Tilføj</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Tilføj</button></div>`,
   async (form) => {
     const r = await run(() => post("/api/spools", { filament_id: f.id, count: form.count.value, remaining_g: form.remaining_g.value, location_id: form.location_id.value || null, price: form.price.value, currency: form.currency.value, nfc_uid: form.nfc_uid.value }));
     toast(L`Oprettet: ${r.codes.join(", ")}`); render();
@@ -878,7 +879,7 @@ function showColour(el) {
   dialog(`<div class="colpop">${colDot(hex, c.see, "bigsw")}<div><div class="colname">${esc(colTitle(c, hex))}</div>
     ${c.see ? `<div>${L("Gennemsigtig")}</div>` : ""}
     ${!hex ? `<div class="muted small">${L("Filamentet har ingen farve gemt – sæt den under Ret filament")}</div>` : c.maker && c.guess ? `<div class="muted small">${L`ligner ${esc(c.guess.toLowerCase())} på skærmen`}</div>` : !c.maker ? `<div class="muted small">${L("gættet ud fra farven på skærmen")}</div>` : ""}
-    ${c.full ? `<div class="muted small" style="margin-top:.3rem">${esc(c.full)}</div>` : ""}</div></div>`, null);
+    ${c.full ? `<div class="muted small" style="margin-top:var(--sp-1)">${esc(c.full)}</div>` : ""}</div></div>`, null);
 }
 // capture phase: a dot inside a row link shows the colour instead of opening the row
 document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("button, label, .chip, #dlg, .aitab")) { e.preventDefault(); e.stopPropagation(); showColour(el); } }, true);
@@ -910,7 +911,7 @@ route("spools", async (_, q) => {
   app.innerHTML = L`<div class="row sp"><h1>Ruller</h1><span class="muted small" id="fCount"></span></div>
     <div class="tabs">${[["active", L("Aktive")], ["empty", L("Tomme")], ["archived", L("Arkiverede")], ["all", L("Alle")]].map(([k, v]) => `<a href="#/spools?status=${k}" class="${st === k ? "on" : ""}">${v}</a>`).join("")}</div>
     <details class="card filters" ${matchMedia("(max-width: 700px)").matches && !(F.q || F.type || F.brand || F.loc || F.cond || F.colour) ? "" : "open"}><summary class="small muted">Filtre og sortering</summary>
-      <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.5rem">
+      <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:var(--sp-2)">
         <input id="fQ" placeholder="Søg: K-nummer, navn, brand…" value="${esc(F.q || "")}" style="flex:1;min-width:12rem">
         <select id="fType"><option value="">Alle materialer</option>${types.map((t) => opt(t, F.type)).join("")}</select>
         <select id="fBrand"><option value="">Alle producenter</option>${brands.map((t) => opt(t, F.brand)).join("")}</select>
@@ -920,7 +921,7 @@ route("spools", async (_, q) => {
         <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <button type="button" class="clearf" id="fClear" hidden>✕ Nulstil filtre</button>
       </div>
-      <div class="row colours" style="gap:.3rem;flex-wrap:wrap;margin-top:.5rem"><span class="small muted">Farve:</span>
+      <div class="row colours" style="gap:.3rem;flex-wrap:wrap;margin-top:var(--sp-2)"><span class="small muted">Farve:</span>
         ${COLOURS.map(([k, n, hex]) => `<button type="button" class="chip ${F.colour === k ? "on" : ""}" data-col="${k}" title="${esc(n)}"><span class="sw" style="background:${hex}"></span>${esc(n)}</button>`).join("")}
 </div>
     </details>
@@ -985,11 +986,11 @@ route("spool", async ([id]) => {
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
-      <div class="row" style="margin-top:.5rem"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
+      <div class="row" style="margin-top:var(--sp-2)"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
-  <div class="row" style="margin-top:1rem"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
+  <div class="row" style="margin-top:var(--sp-3)"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
   $("#tape").value = lsGet("tape") || "24";
@@ -1004,7 +1005,7 @@ route("spool", async ([id]) => {
       <label class="f">Til hvem?<input name="to" list="lendTo" required autofocus placeholder="fx Martin"><datalist id="lendTo">${tr.items.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist></label>
       <p class="small muted" style="margin:.6rem 0 .3rem">Vej rullen, før den går – så kan du se, hvor meget der er brugt, når den kommer tilbage. Lad feltet stå tomt for at bruge den nuværende mængde (${gr(s.remaining_g)}).</p>
       ${loanWeigh(pk)}
-      <div class="row" style="margin-top:1rem"><button class="pri">Lån ud</button></div>`,
+      <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Lån ud</button></div>`,
     async (f) => { await run(() => post(`/api/spools/${s.id}/lend`, { to: f.to.value, gross_g: f.g.value || null, bag: f.bag.checked, box: f.box.checked }), L("Lånt ud")); render(); });
   };
   if ($("#ret")) $("#ret").onclick = async () => {
@@ -1012,7 +1013,7 @@ route("spool", async ([id]) => {
     dialog(L`<h2>${esc(s.code)} er tilbage fra ${esc(s.loan_to)}</h2>
       <p class="small muted">Vej rullen nu – forskellen fra da den gik (${gr(s.loan_out_g)}) er det, ${esc(s.loan_to)} har brugt.</p>
       ${loanWeigh(pk)}
-      <div class="row" style="margin-top:1rem"><button class="pri">Modtag retur</button></div>`,
+      <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Modtag retur</button></div>`,
     async (f) => {
       const r = await run(() => post(`/api/spools/${s.id}/return`, { gross_g: f.g.value || null, bag: f.bag.checked, box: f.box.checked }));
       toast(r.borrower_used_g != null ? L`${s.loan_to} brugte ${gr(r.borrower_used_g)}` : L("Modtaget retur (ikke vejet)")); render();
@@ -1023,12 +1024,12 @@ route("spool", async ([id]) => {
     const last = lsGet("weighPack") || "";
     dialog(L`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
     <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label>
-    <div style="margin-top:.7rem"><div class="small muted" style="margin-bottom:.3rem">Ligger rullen stadig i emballagen?</div>
+    <div style="margin-top:var(--sp-3)"><div class="small muted" style="margin-bottom:.3rem">Ligger rullen stadig i emballagen?</div>
       <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag" ${last.includes("bag") ? "checked" : ""}> I plastikpose – trækkes fra: <input name="bag_g" inputmode="decimal" value="${pk.bag_g}" style="width:4.5rem"> g</label>
-      <label class="row small" style="gap:.4rem;margin-top:.3rem"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> I papæske – trækkes fra: <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g</label>
-      ${!pk.bag_set || !pk.box_set ? L`<div class="small muted" style="margin-top:.3rem">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
-    <div class="small" id="wNet" style="margin-top:.6rem"></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+      <label class="row small" style="gap:.4rem;margin-top:var(--sp-1)"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> I papæske – trækkes fra: <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g</label>
+      ${!pk.bag_set || !pk.box_set ? L`<div class="small muted" style="margin-top:var(--sp-1)">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
+    <div class="small" id="wNet" style="margin-top:var(--sp-2)"></div>
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
     async (form) => {
       if (+form.bag_g.value !== pk.bag_g || +form.box_g.value !== pk.box_g) await put("/api/packaging", { bag_g: form.bag_g.value, box_g: form.box_g.value });
       lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
@@ -1041,13 +1042,13 @@ route("spool", async ([id]) => {
     ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
   };
   $("#use").onclick = () => dialog(L`<h2>Brugt filament</h2><label class="f">Gram<input name="g" inputmode="decimal" autofocus required></label><label class="f">Note<input name="n" placeholder="fx testprint"></label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), L("Trukket fra")); render(); });
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), L("Trukket fra")); render(); });
   $("#adj").onclick = () => dialog(L`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`, async (form) => { await run(() => put(`/api/spools/${s.id}`, { remaining_g: form.g.value }), L("Gemt")); render(); });
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`, async (form) => { await run(() => put(`/api/spools/${s.id}`, { remaining_g: form.g.value }), L("Gemt")); render(); });
   $("#dried").onclick = () => {
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
     dialog(L`<h2>Tørret – ${esc(s.code)}</h2><label class="f">Dato<input name="d" type="date" value="${today}" max="${today}" required></label>
-      <div class="row" style="margin-top:1rem"><button type="button" class="pri" id="dToday">I dag</button><button>Gem dato</button></div>`,
+      <div class="row" style="margin-top:var(--sp-3)"><button type="button" class="pri" id="dToday">I dag</button><button>Gem dato</button></div>`,
     async (form) => { await run(() => put(`/api/spools/${s.id}`, { dried_at: form.d.value }), L("Noteret")); render(); });
     $("#dToday").onclick = async () => { $("dialog[open]") && $("dialog[open]").close(); await run(() => put(`/api/spools/${s.id}`, { dried_at: today }), L("Noteret")); render(); };
   };
@@ -1064,7 +1065,7 @@ route("spool", async ([id]) => {
     <label class="f">Købspris<span class="pricecur"><input name="price" inputmode="decimal" value="${esc(s.price ?? "")}">${curSel("currency", s.currency)}</span></label>
     <label class="f">Batch / lot-nr.<input name="batch" value="${esc(s.batch || "")}" placeholder="fra mærkaten på rullen" autocomplete="off"></label>
     <label class="f full">Noter<textarea name="notes">${esc(s.notes || "")}</textarea></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; ["location_id", "slot", "led", "status", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "currency", "batch", "notes"].forEach((k) => (b[k] = form[k].value));
     b.location_id = b.location_id ? +b.location_id : null;
@@ -1073,7 +1074,7 @@ route("spool", async ([id]) => {
   $("#swapF").onclick = () => {
     dialog(L`<h2>Skift filament på ${esc(s.code)}</h2><p class="small muted">Nu: ${esc(f.brand)} ${esc(f.name)}. Vægt, placering og historik bliver på rullen.</p>
       <div class="row"><input id="swQ" placeholder="fx prusament pc blend light grey" style="flex:1"><button type="button" id="swGo">Søg</button></div>
-      <div id="swHits" class="list" style="margin-top:.5rem"></div>`, null);
+      <div id="swHits" class="list" style="margin-top:var(--sp-2)"></div>`, null);
     const find = async () => {
       const q = await api(`/api/catalog?q=${encodeURIComponent($("#swQ").value)}&limit=8`);
       $("#swHits").innerHTML = q.items.map((m, i) => L`<div class="item">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div><button type="button" class="sm pri" data-w="${i}">Vælg</button></div>`).join("") || L`<div class="muted small">Intet fundet – prøv færre ord.</div>`;
@@ -1092,7 +1093,7 @@ route("spool", async ([id]) => {
   $("#renum").onclick = () => {
     dialog(L`<h2>Skift K-nummer på ${esc(s.code)}</h2><div class="form"><label class="f full">Nyt nummer<input name="to" required placeholder="fx K012" autocomplete="off" style="text-transform:uppercase"></label></div>
       <div class="small muted" id="rnInfo">Historik, printere og printresultater følger med. Labelen skal printes igen.</div>
-      <div class="row" style="margin-top:1rem"><button class="pri">Skift nummer</button></div>`,
+      <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Skift nummer</button></div>`,
     async (fm) => {
       const to = fm.to.value;
       let r;
@@ -1158,7 +1159,7 @@ route("catalog", async (_, q) => {
       $("#cAll").onclick = () => { scope = "all"; fillSel($("#ct").value, $("#cb").value); doSearch(); };
       return;
     }
-    const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:.2rem">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
+    const none = !r.total ? L`<div class="card small" style="margin:.4rem 0">${esc(qq || b)} findes ikke i kataloget (OpenPrintTag og dine butikker under Indstillinger → Butikker – ${VERSION.catalog ? VERSION.catalog.brands || "" : ""} brands). <button class="sm pri" id="cNew">+ Opret ${esc(qq)} selv</button><div class="muted" style="margin-top:var(--sp-1)">Tip: scan stregkoden på rullen – så udfyldes EAN og brand for dig.</div></div>` : "";
     const look = r.looking && r.looking.length ? L`<div class="small muted">🔎 Leder igen hos ${r.looking.map((u) => esc(new URL(u).host)).join(", ")} – søg igen om et øjeblik.</div>` : "";
     $("#cres").innerHTML = ownHtml + none + look + (r.total || !own.length ? "" : "") + L`<p class="muted small">${r.total} fundet i kataloget${r.total > r.items.length ? L` – viser ${r.items.length}` : ""}</p><div class="list">${r.items.map((m) => L`<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">
       ${m.photos[0] ? `<img class="thumb" src="${esc(m.photos[0])}" loading="lazy" alt="">` : `<span class="thumb">${sw(m.color, "lg")}</span>`}
@@ -1183,8 +1184,8 @@ async function catalogItem(slug, pk) {
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
     <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">${x.price ? esc(money(x.price, x.currency)) + " · " : ""}EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">${m.source ? esc(m.source) : L("produktside")} ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
-    <div class="form" style="margin-top:.8rem"><label class="f">Ruller at oprette nu<input name="count" type="number" min="0" max="50" value="1"></label><label class="f">Placering<select name="loc">${locOptions()}</select></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Opret filament${""}</button></div></form></div></div>`;
+    <div class="form" style="margin-top:var(--sp-3)"><label class="f">Ruller at oprette nu<input name="count" type="number" min="0" max="50" value="1"></label><label class="f">Placering<select name="loc">${locOptions()}</select></label></div>
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Opret filament${""}</button></div></form></div></div>`;
   $("#cf").onsubmit = async (e) => {
     e.preventDefault();
     const fm = e.target, pki = fm.pk ? +(fm.querySelector("[name=pk]:checked") || { value: 0 }).value : 0;
@@ -1203,7 +1204,7 @@ route("jobs", async (_, q) => {
   app.innerHTML = L`<div class="row sp"><h1>Print</h1><div class="row"><button data-pfind>🧩 Materialekombinationer</button><a class="btn" href="#/runs">⭐ Print-resultater</a><a class="btn pri" href="#/jobs?new=1">+ Nyt print / tjek kombination</a></div></div>
   <div class="list">${list.map((j) => L`<div class="card"><div class="row sp"><div><b>${esc(j.name)}</b> <span class="muted small">${esc(j.printer || "")} · ${dt(j.ts)}</span> ${j.status === "planned" ? L`<span class="pill warn">planlagt</span>` : ""}</div>
     <div class="row">${j.status === "planned" ? L`<button class="sm pri" data-done="${j.id}">Færdig – træk fra</button>` : ""}<button class="sm del" data-dj="${j.id}">Slet</button></div></div>
-    <div class="row small" style="margin-top:.4rem">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${mt(l.type, "")} ${gr(l.grams)}</span>`).join("")}</div>
+    <div class="row small" style="margin-top:var(--sp-2)">${j.lines.map((l) => `<span class="chip">T${l.tool ?? "?"} ${sw(l.color)} ${l.spool_id ? `<a href="#/spool/${l.spool_id}">${esc(l.code)}</a>` : ""} ${mt(l.type, "")} ${gr(l.grams)}</span>`).join("")}</div>
     <div class="small muted">I alt ${gr(j.grams)}</div></div>`).join("") || L`<div class="card muted">Ingen print registreret endnu.</div>`}</div>`;
   $$("[data-done]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/jobs/${b.dataset.done}/complete`), L("Trukket fra rullerne")); render(); }));
   $$("[data-dj]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Slet printet? Filamentet lægges tilbage på rullerne."))) { await run(() => del(`/api/jobs/${b.dataset.dj}`), L("Slettet")); render(); } }));
@@ -1217,8 +1218,8 @@ async function newJob(q = {}) {
     <label class="f">Printer<select name="printer">${ps.map((p) => `<option value="${p.id}">${esc(p.name)} (${p.tools > 1 ? L`${p.tools} værktøjer` : L`${p.tools} værktøj`})</option>`).join("")}</select></label></div>
     <h3>Værktøjer / filamenter</h3><div class="small muted">Gram pr. værktøj finder du i PrusaSlicer under "Filament forbrug".</div>
     <div id="tools"></div><button type="button" id="addT" class="sm">+ Værktøj</button>
-    <div id="cres" style="margin-top:1rem"></div>
-    <div class="row" style="margin-top:1rem"><button type="button" id="chk">Tjek kombination</button><button class="pri" value="done">Gem og træk fra</button><button value="planned">Gem som planlagt</button></div></form>`;
+    <div id="cres" style="margin-top:var(--sp-3)"></div>
+    <div class="row" style="margin-top:var(--sp-3)"><button type="button" id="chk">Tjek kombination</button><button class="pri" value="done">Gem og træk fra</button><button value="planned">Gem som planlagt</button></div></form>`;
   const tools = $("#tools");
   const addRow = (n) => { const d = document.createElement("div"); d.className = "tool"; d.innerHTML = `<b>T${n}</b><select name="spool">${opt()}</select><input name="grams" inputmode="decimal" placeholder="gram"><button type="button" class="sm del">✕</button>`; $("button", d).onclick = () => { d.remove(); renum(); }; tools.append(d); };
   const renum = () => $$(".tool", tools).forEach((d, i) => ($("b", d).textContent = "T" + (i + 1)));
@@ -1232,7 +1233,7 @@ async function newJob(q = {}) {
   const check = async () => {
     const r = await run(() => post("/api/compat", { printer_id: +$("[name=printer]").value, tools: lines() }));
     $("#cres").innerHTML = L`<div class="card" style="background:#fafbfc"><div class="row sp"><b>Resultat</b>${{ ok: L`<span class="pill ok">Ser fint ud</span>`, warn: L`<span class="pill warn">Bemærk</span>`, error: L`<span class="pill err">Problem</span>` }[r.result]}</div>
-      ${issues(r.issues)}${r.items.map((i) => `<div style="margin-top:.5rem"><b>T${i.tool}</b> ${sw(i.filament.color)} ${mt(i.filament.type)} ${esc(i.filament.brand)} ${esc(i.filament.name)}${issues(i.issues) || `<div class="issue ok">OK</div>`}</div>`).join("")}</div>`;
+      ${issues(r.issues)}${r.items.map((i) => `<div style="margin-top:var(--sp-2)"><b>T${i.tool}</b> ${sw(i.filament.color)} ${mt(i.filament.type)} ${esc(i.filament.brand)} ${esc(i.filament.name)}${issues(i.issues) || `<div class="issue ok">OK</div>`}</div>`).join("")}</div>`;
     return r;
   };
   $("#chk").onclick = check;
@@ -1366,7 +1367,7 @@ function editArea(a) {
     <label class="f full">Navn<input name="name" required value="${esc(a.name || "")}" placeholder="fx Gulv, Reol 1, Skab" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <label class="f full">Noter<input name="notes" value="${esc(a.notes || "")}"></label></div>
     <p class="small muted">Et område samler flere placeringer i et rum – fx Gulv med "Ved vinduet" og "Under skrivebordet", eller Reol 2 med hylderne.</p>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${a.id ? L`<button type="button" class="del" id="delA">Slet område</button>` : ""}</div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${a.id ? L`<button type="button" class="del" id="delA">Slet område</button>` : ""}</div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value, room_id: a.room_id }; await run(() => (a.id ? put(`/api/areas/${a.id}`, b) : post("/api/areas", b)), L("Gemt")); await locs(true); render(); });
   if (a.id) $("#delA").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet området ${esc(a.name)}? Placeringerne bliver i rummet.`)) { await run(() => del(`/api/areas/${a.id}`), L("Slettet")); await locs(true); render(); } };
 }
@@ -1375,7 +1376,7 @@ function editRoom(r) {
   dialog(L`<h2>${r.id ? L("Ret rum") : L("Nyt rum")}</h2><div class="form"><label class="f full">Navn<input name="name" required value="${esc(r.name || "")}" placeholder="fx Kontor, Gang, Lager" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     ${(ROOMS || []).filter((x) => x.id !== r.id).length ? L`<div class="full small muted">Rum du har: ${(ROOMS || []).filter((x) => x.id !== r.id).map((x) => esc(x.name)).join(", ")}</div>` : ""}
     <label class="f full">Noter<input name="notes" value="${esc(r.notes || "")}"></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${r.id ? L`<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${r.id ? L`<button type="button" class="del" id="delR">Slet rum</button>` : ""}</div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value }; await run(() => (r.id ? put(`/api/rooms/${r.id}`, b) : post("/api/rooms", b)), L("Gemt")); await rooms(true); render(); });
   if (r.id) $("#delR").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet rummet ${esc(r.name)}? Placeringerne beholdes, men mister rummet.`)) { await run(() => del(`/api/rooms/${r.id}`), L("Slettet")); await rooms(true); await locs(true); render(); } };
 }
@@ -1392,7 +1393,7 @@ async function editLoc(l) {
     <div class="full small muted" id="locSame"></div>
     <label class="f full">Noter<input name="notes" value="${esc(l.notes || "")}"></label>
     <label class="f full">LED-styring (WLED-adresse, valgfri)<input name="wled_url" value="${esc(l.wled_url || "")}" placeholder="fx http://10.0.0.50"></label></div>
-    <div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (f) => { const b = { name: f.name.value, notes: f.notes.value, wled_url: f.wled_url.value, room_id: f.room_id.value ? +f.room_id.value : null, area_id: f.area_id.value ? +f.area_id.value : null }; await run(() => (l.id ? put(`/api/locations/${l.id}`, b) : post("/api/locations", b)), L("Gemt")); await locs(true); render(); });
   // show what the other places in the chosen room are called, so new names follow the same pattern
   const f = $("#dlgForm"), same = $("#locSame");
@@ -1438,7 +1439,7 @@ route("location", async ([id]) => {
         <a class="btn pri" id="lLbl" data-print target="_blank" href="${u(tape)}">🖨️ Print label</a>
         <a class="btn" target="_blank" href="/label/location/${l.id}.pdf" title="Stor label med indholdsliste til Zebra 4×6&quot;">Zebra 4×6"</a></div></div>
     <h2 style="margin:1rem 0 .4rem">Ruller her</h2><div class="list">${sp.map(spoolItem).join("") || L`<div class="card muted">Ingen aktive ruller her.</div>`}</div>
-    <div class="row" style="margin-top:1.2rem"><button class="del sm" id="delL">Slet placering</button></div>`;
+    <div class="row" style="margin-top:var(--sp-3)"><button class="del sm" id="delL">Slet placering</button></div>`;
   tapeFromPrinter($("#lTape"), () => $("#lTape").onchange({ target: $("#lTape") }));
   $("#lTape").onchange = (e) => { lsSet("tape", e.target.value); $("#lLbl").href = u(e.target.value); $("#lPrev2").src = "/label/preview.png?src=" + encodeURIComponent(u(e.target.value)); };
   $("#edL").onclick = () => editLoc(l);
@@ -1571,17 +1572,17 @@ route("scan", async () => {
   app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
-    <div class="small muted" style="margin-top:.35rem">Næste nye rulle får ID <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
-  <div class="card" style="margin-top:.5rem;padding:.5rem">
+    <div class="small muted" style="margin-top:var(--sp-2)">Næste nye rulle får ID <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
+  <div class="card" style="margin-top:var(--sp-2);padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
     <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs det kameraet ser lige nu: stregkode/QR i fuld opløsning, ellers tallene under stregerne, ellers et håndskrevet K-nummer">Læs nu</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
-  <div id="kStat" class="card small" style="display:none;margin-top:.5rem;padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
-  <div id="sRes" style="margin-top:.5rem"></div><div id="sLog" class="list" style="margin-top:.8rem"></div>
-  <div class="row" style="margin-top:.8rem;align-items:center"><a class="btn" href="#/ocr">✍️ Øveark til håndskrift</a><span class="small muted">print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift</span></div>
-  <p class="small muted" style="margin-top:.4rem">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
+  <div id="kStat" class="card small" style="display:none;margin-top:var(--sp-2);padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
+  <div id="sRes" style="margin-top:var(--sp-2)"></div><div id="sLog" class="list" style="margin-top:var(--sp-3)"></div>
+  <div class="row" style="margin-top:var(--sp-3);align-items:center"><a class="btn" href="#/ocr">✍️ Øveark til håndskrift</a><span class="small muted">print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift</span></div>
+  <p class="small muted" style="margin-top:var(--sp-2)">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
   const showNext = async () => { try { $("#sNext").innerHTML = kcode((await api("/api/next-code")).code); } catch {} };
   showNext();
   const fillLocs = () => {
@@ -1628,7 +1629,7 @@ route("scan", async () => {
       res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || L("ingen placering"))} · ${gr(s.remaining_g)}</div></div>
         <div class="row"><button class="pri" id="mv">Flyt hertil</button><a class="btn" href="#/spool/${s.id}">Åbn</a></div></div></div>`;
       const seen = kSeen && kSeen.code === s.code ? kSeen : null;   // found by the K-scanner: say what it read, and let it be corrected
-      if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", L`<div class="small muted" style="margin-top:.4rem">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
+      if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", L`<div class="small muted" style="margin-top:var(--sp-2)">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
       $("#mv").onclick = async () => {
         await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), L("Flyttet")); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = "";
         if (seen && window.KochOCR) KochOCR.learn({ ...seen.r, tess: seen.raw }, seen.raw);   // moving it confirms the reading
@@ -1649,19 +1650,19 @@ route("scan", async () => {
           res.innerHTML = L`<div class="card">${head}
             <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)} · fundet ud fra QR-koden</div></div></div>
             <div class="row">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>
-            <div style="margin-top:.5rem"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
+            <div style="margin-top:var(--sp-2)"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
           $("#ad").onclick = () => add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`);
           $("#notIt").onclick = () => show([], false, `${m.brand} ${m.name}`);
           return;
         }
         if (cs.length) {
           res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></label>`).join("")}</div>
-            <div class="row" style="margin-top:.6rem">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
+            <div class="row" style="margin-top:var(--sp-2)">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
           $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`); };
           return;
         }
-        res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:.5rem"></div>
-          <div class="row" style="margin-top:.6rem">${grams}</div></div>`;
+        res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:var(--sp-2)"></div>
+          <div class="row" style="margin-top:var(--sp-2)">${grams}</div></div>`;
         const find = async (e) => {
           e && e.preventDefault();
           const q = await api(`/api/catalog?q=${encodeURIComponent($("#sQ").value)}&limit=8`);
@@ -1676,12 +1677,12 @@ route("scan", async () => {
       // a barcode that is neither yours nor in the catalogue (e.g. 3DSUPREME): show what was found and make a new filament with it in one tap
       const g = r.guess || {};
       res.innerHTML = L`<div class="card"><div class="issue warn"><span>Stregkoden <b>${esc(r.code)}</b> er ikke i kataloget endnu.</span></div>
-        ${r.online ? L`<div style="margin-top:.4rem">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
-        ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:.4rem">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
-        ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:.5rem">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>` : ""}
-        <div class="row" style="margin-top:.6rem"><button class="pri" id="eanAi" title="Åbner Nyt filament og lader AI'en finde produktet på nettet ud fra stregkoden – du vælger selv, hvad der bruges (koster typisk et par cent)">🔎 Find med AI</button><button id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
-        <div id="eanTxt" class="small muted" style="margin-top:.4rem"></div>
-        <div class="small muted" style="margin-top:.3rem">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
+        ${r.online ? L`<div style="margin-top:var(--sp-2)">Fundet online: <b>${esc(r.online.title)}</b> <span class="small muted">(${esc(r.online.source)})</span></div>` : ""}
+        ${!r.online && r.brand_guess ? L`<div class="small" style="margin-top:var(--sp-2)">Samme firmanummer som dine ${esc(r.brand_guess)}-filamenter.</div>` : ""}
+        ${(r.suggest || []).length ? L`<div class="small muted" style="margin-top:var(--sp-2)">Måske en af disse fra kataloget:</div><div class="list">${r.suggest.slice(0, 5).map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>` : ""}
+        <div class="row" style="margin-top:var(--sp-2)"><button class="pri" id="eanAi" title="Åbner Nyt filament og lader AI'en finde produktet på nettet ud fra stregkoden – du vælger selv, hvad der bruges (koster typisk et par cent)">🔎 Find med AI</button><button id="eanNew">+ Nyt filament med denne stregkode</button><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent(r.code)}">Søg ${esc(r.code)} ↗</a></div>
+        <div id="eanTxt" class="small muted" style="margin-top:var(--sp-2)"></div>
+        <div class="small muted" style="margin-top:var(--sp-1)">Næste gang du scanner samme stregkode, kender appen den.</div></div>`;
       let fromLabel = {};
       $("#eanNew").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { scan: true });
       $("#eanAi").onclick = () => editFilament({ diameter: 1.75, color: "#888888", nominal_g: 1000, ...g, ...fromLabel, gtin: r.code }, { ai: r.code, scan: true });
@@ -1775,7 +1776,7 @@ route("scan", async () => {
   // wrong number read: type the right one, learn it, and look that spool up instead
   function kFix(seen) {
     const res = $("#sRes");
-    res.innerHTML = L`<div class="card"><div class="small muted">Læst som <b>${esc(seen.raw)}</b>. Hvad står der?</div><form id="kF" class="row" style="margin-top:.4rem"><input id="kV" placeholder="fx K012" style="flex:1;text-transform:uppercase"><button class="pri">Ret</button></form></div>`;
+    res.innerHTML = L`<div class="card"><div class="small muted">Læst som <b>${esc(seen.raw)}</b>. Hvad står der?</div><form id="kF" class="row" style="margin-top:var(--sp-2)"><input id="kV" placeholder="fx K012" style="flex:1;text-transform:uppercase"><button class="pri">Ret</button></form></div>`;
     $("#kV").focus();
     $("#kF").onsubmit = async (e) => {
       e.preventDefault();
@@ -1901,8 +1902,8 @@ route("stock", async (_, q) => {
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
-    ${d.fx && (Object.keys(d.fx.rates).length || d.fx.unknown.length) ? `<div class="small muted" style="margin-top:.45rem">${L("Samlet værdi i DKK")} · ${Object.entries(d.fx.rates).map(([k, v]) => `1 ${esc(k)} = ${v.toLocaleString(LOCALE, { minimumFractionDigits: 4 })} kr`).join(" · ")} (${d.fx.source === "ECB" && d.fx.date ? L`ECB-kurs ${new Date(d.fx.date).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}` : L`kronens faste centralkurs – dagens kurs kunne ikke hentes`})${d.fx.unknown.length ? " · " + L`kender ikke kursen for ${esc(d.fx.unknown.join(", "))} – tæller ikke med` : ""}</div>` : ""}
-    ${d.missing_price ? L`<div class="small muted" style="margin-top:.45rem">${d.missing_price} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.</div>` : ""}</div>
+    ${d.fx && (Object.keys(d.fx.rates).length || d.fx.unknown.length) ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Samlet værdi i DKK")} · ${Object.entries(d.fx.rates).map(([k, v]) => `1 ${esc(k)} = ${v.toLocaleString(LOCALE, { minimumFractionDigits: 4 })} kr`).join(" · ")} (${d.fx.source === "ECB" && d.fx.date ? L`ECB-kurs ${new Date(d.fx.date).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}` : L`kronens faste centralkurs – dagens kurs kunne ikke hentes`})${d.fx.unknown.length ? " · " + L`kender ikke kursen for ${esc(d.fx.unknown.join(", "))} – tæller ikke med` : ""}</div>` : ""}
+    ${d.missing_price ? L`<div class="small muted" style="margin-top:var(--sp-2)">${d.missing_price} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.</div>` : ""}</div>
   <div class="tabbar"><div class="tabs"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>${bar}</div>
   ${body}`;
 });
@@ -1926,11 +1927,11 @@ async function brotherSettings() {
         return `<optgroup label="${esc(L("Almindelige"))}">${c.map(one).join("")}</optgroup>` + (r.length ? `<optgroup label="${esc(L("Særlige"))}">${r.map(one).join("")}</optgroup>` : ""); };
       dialog(L`<h2>Kassettens rigtige farve</h2><p class="small muted">Kassetten melder <b>${esc(LS(st.reported_text || st.text_color))} på ${esc(LS(st.reported_tape || st.tape_color))}</b>. Uoriginale kassetter melder tit forkert. Vælg hvad den faktisk er – det huskes for kassetter, der melder det samme.</p>
         <div class="row"><label class="f">Tekst<select name="text">${opt(st.colors.text, st.text_color)}</select></label><label class="f">Tape<select name="tape">${opt(st.colors.tape, st.tape_color)}</select></label></div>
-        <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${st.color_fixed ? L`<button type="button" id="cfClear">Brug det printeren melder</button>` : ""}</div>`,
+        <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${st.color_fixed ? L`<button type="button" id="cfClear">Brug det printeren melder</button>` : ""}</div>`,
       async (form) => { show(BROTHER = await run(() => post("/api/brother/colorfix", { tape_code: +form.elements.tape.value, text_code: +form.elements.text.value }), L("Gemt"))); });
       if ($("#cfClear")) $("#cfClear").onclick = async () => { $("#dlg").close(); show(BROTHER = await run(() => post("/api/brother/colorfix", { clear: true }), L("Gemt"))); };
     };
-    if (b.probe && b.probe.length) $("#bStat").insertAdjacentHTML("beforeend", `<details class="small muted" style="margin-top:.3rem"><summary>${L("Diagnose: sådan svarede printeren")}</summary><ul style="margin:.2rem 0 0 1rem;padding:0">${b.probe.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`);
+    if (b.probe && b.probe.length) $("#bStat").insertAdjacentHTML("beforeend", `<details class="small muted" style="margin-top:var(--sp-1)"><summary>${L("Diagnose: sådan svarede printeren")}</summary><ul style="margin:.2rem 0 0 1rem;padding:0">${b.probe.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`);
   };
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
@@ -1948,9 +1949,9 @@ async function demoStatus() {
     <p class="small muted" style="margin-top:-.3rem">${L("I demoen kan indstillingerne ikke ses eller ændres – her er det, der kan aflæses.")}</p>
     <div class="grid2" style="gap:.8rem">
       <div class="card"><h3 class="chead">${L("Labelprinter")}</h3><div class="small">${b.configured ? "Brother PT-P900W · " : ""}${tape}</div>
-        <div class="small muted" style="margin-top:.4rem">${L("Labels printes ikke i demoen – du ser, hvordan de ville se ud.")}</div></div>
+        <div class="small muted" style="margin-top:var(--sp-2)">${L("Labels printes ikke i demoen – du ser, hvordan de ville se ud.")}</div></div>
       <div class="card"><h3 class="chead">OpenRouter</h3>${acc ? `<div class="small muted">${L("Kredit tilbage")}</div><div class="orbig">${cash(acc.left)}</div><div class="small muted">${L`af ${cash(acc.credits)} på kontoen`}</div>` : `<div class="small muted">${L("Kreditten kan ikke aflæses lige nu.")}</div>`}
-        <div class="small muted" style="margin-top:.4rem">${L("AI-opslag er slået fra i demoen, fordi hvert opslag koster.")}</div></div>
+        <div class="small muted" style="margin-top:var(--sp-2)">${L("AI-opslag er slået fra i demoen, fordi hvert opslag koster.")}</div></div>
     </div>
     <div id="demoPdb"></div>
     <h2>${L("3D-printere")}</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${p.ok ? `<span class="pill ok">${esc(LS(p.state || L("Klar")))}</span>` : `<span class="pill down">${L("Slukket eller offline")}</span>`}</div><div class="small muted">${esc(p.model || "")}${p.tools > 1 ? ` · ${p.tools} ${L("værktøjer")}` : ""}</div></div>`).join("") || `<div class="card muted">${L("Ingen printere.")}</div>`}</div>`;
@@ -1978,10 +1979,10 @@ const settingsPage = async () => {
   <section class="stab" data-tab="printere">
   <h2>3D-printere</h2><div class="grid wide">${ps.map((p) => L`<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
     <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : L(" (mangler nøgle)")) : "–"}</dd></dl>
-    <div class="small muted" style="margin-top:.3rem">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
-    ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:.4rem">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
-    ${p.link_url ? L`<div class="row" style="margin-top:.5rem"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
-  <div class="row" style="margin-top:.6rem"><button id="addP">+ 3D-printer</button></div>
+    <div class="small muted" style="margin-top:var(--sp-1)">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
+    ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:var(--sp-2)">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
+    ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
+  <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -1989,19 +1990,19 @@ const settingsPage = async () => {
       <label class="row small ctl" style="gap:.35rem" title="Sidste label bliver i printeren og klippes af, når du printer næste gang – sparer tapen, der ellers føres ud"><input type="checkbox" name="chain"> Spar tape (kædeprint)</label>
       <label class="row small ctl" style="gap:.35rem" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
       <label class="row small ctl" style="gap:.35rem"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri ctl">Gem og test</button></form>
-    <div id="bStat" class="small" style="margin-top:.5rem"></div></div>
+    <div id="bStat" class="small" style="margin-top:var(--sp-2)"></div></div>
   </section>
   <section class="stab" data-tab="materialer">
   <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
   <div class="card pairs"><table><tr><th class="sortable" data-psort="mat">Materialer</th><th class="sortable" data-psort="rel">Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr data-mat="${esc(p.type_a + " " + p.type_b)}" data-rel="${esc(p.relation)}"><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
-  <div class="row" style="margin-top:.6rem"><button id="addPr">+ Materialepar</button></div></div>
+  <div class="row" style="margin-top:var(--sp-2)"><button id="addPr">+ Materialepar</button></div></div>
   </section>
   <section class="stab" data-tab="kilder">
   <h2>OpenRouter</h2><div class="card orcard" id="orBox"><div class="small muted">…</div></div>
   <h2>AI-opslag</h2><div class="card" id="aiBox"><div class="small muted">…</div></div>
   <h2>Butikker</h2><div class="card"><div><label class="f">Butikker hvis filamenter kommer med i kataloget – adressen på en filament-side, én pr. linje<textarea id="shopUrls" rows="2" style="font-family:inherit;width:100%;box-sizing:border-box;font-size:.85rem"></textarea></label>
-    <div class="row" style="margin-top:.3rem"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
-    <div id="shopList" class="small" style="margin-top:.3rem"></div>
+    <div class="row" style="margin-top:var(--sp-1)"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
+    <div id="shopList" class="small" style="margin-top:var(--sp-1)"></div>
     <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div>
   <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
@@ -2011,7 +2012,7 @@ const settingsPage = async () => {
   <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
-  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+  <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>${L("Afstand")}</b><div class="row" style="align-items:center;gap:var(--sp-2)"><div class="tabs seg" id="spSeg">${[["0.65", L("Tæt")], ["0.8", L("Normal")], ["1", L("Luftig")]].map(([v, n]) => `<a href="#" data-sp="${v}">${n}</a>`).join("")}</div><span class="small muted">${L("Luften mellem kort, rækker og overskrifter i hele appen")}</span></div></div><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
   <h2>Opdatering</h2><div class="card" id="ptCard"><div class="small muted">…</div></div>
   <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
@@ -2026,8 +2027,8 @@ const settingsPage = async () => {
       <label class="f full">Adgangsnøgle (Access token)<input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore placeholder="${p.token_set ? L("gemt – skriv en ny for at skifte") : "ptr_…"}"></label>
       <label class="row small full"><input type="checkbox" name="auto" ${p.auto ? "checked" : ""}> Installer straks, når en ny version er klar</label>
       <div class="row full"><button class="pri">Gem og test</button>${p.token_set && !p.from_env ? L`<button type="button" class="del" id="ptClr">Fjern nøglen</button>` : ""}${VERSION.update && p.token_set ? L`<button type="button" id="ptNow">⬇️ Installer ${esc(VERSION.latest)} nu</button>` : ""}</div></form>
-      <div id="ptMsg" class="small" style="margin-top:.4rem">${msg || ""}</div>
-      <details class="small muted" style="margin-top:.4rem"><summary>Sådan får du en adgangsnøgle</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
+      <div id="ptMsg" class="small" style="margin-top:var(--sp-2)">${msg || ""}</div>
+      <details class="small muted" style="margin-top:var(--sp-2)"><summary>Sådan får du en adgangsnøgle</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
         <li>Åbn Portainer → klik på dit brugernavn øverst til højre → <b>My account</b>.</li>
         <li>Under <b>Access tokens</b>: <b>Add access token</b>, skriv fx "KOCH Spool", tryk <b>Add access token</b>.</li>
         <li>Kopiér nøglen (ptr_…) – den vises kun én gang – og sæt den ind her.</li></ol></details>`;
@@ -2050,9 +2051,9 @@ const settingsPage = async () => {
       <label class="row small" style="align-self:end"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
       ${d.partdb_ready ? `<label class="f full">${L("Part-DB i demoen")}<select name="pcat"><option value="">${L("Vises ikke")}</option>${d.partdb_cat ? `<option value="${esc(d.partdb_cat)}" selected>${esc(d.partdb_cat)}</option>` : ""}</select><span class="small muted">${L("Højst 5 filamenter fra den valgte kategori – kun navn, mærke, materiale og katalogbillede, og de kan ikke importeres.")}</span></label>` : ""}
       <div class="row full"><button class="pri">${L("Gem")}</button>${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div></form>
-      <div class="small" style="margin-top:.3rem">${msg || ""}</div>
-      ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:.3rem">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}
-      <details class="small muted" style="margin-top:.4rem"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
+      <div class="small" style="margin-top:var(--sp-1)">${msg || ""}</div>
+      ${d.seen && d.seen.length ? `<div class="small muted" style="margin-top:var(--sp-1)">${L("Appen er kaldt på:")} ${d.seen.map((x) => `<b class="${x.host === d.host ? "ok" : ""}">${esc(x.host)}</b> <span>(${x.ago < 60 ? L("lige nu") : L`${Math.round(x.ago / 60)} min siden`})</span>`).join(" · ")}${d.host && !d.seen.some((x) => x.host === d.host) ? ` – <span class="warn">${L`${esc(d.host)} er ikke set endnu: tjek ruten i Cloudflare, og at "HTTP Host Header" er tom`}</span>` : ""}</div>` : ""}
+      <details class="small muted" style="margin-top:var(--sp-2)"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
         <li>${L("Cloudflare → Zero Trust → Networks → Tunnels → din tunnel → Public hostnames → Add a public hostname.")}</li>
         <li>${L("Subdomain: demo, Domain: kocheng.dk, Service: samme adresse som spool.kocheng.dk bruger (fx http://koch-spool:8000).")}</li>
         <li>${L("Beskyt Pi'en: Cloudflare → kocheng.dk → Security → WAF → Rate limiting rules → Create rule: Hostname equals demo.kocheng.dk, 60 requests per 10 seconds pr. IP, Block i 1 minut. Appen har sit eget loft oveni.")}</li>
@@ -2084,6 +2085,10 @@ const settingsPage = async () => {
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Landet kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
   };
   statsShow(); const statsT = setInterval(statsShow, 30000);
+  const spNow = () => { try { return localStorage.getItem("space") || "0.8"; } catch { return "0.8"; } };
+  const spMark = () => $$("#spSeg a").forEach((a) => a.classList.toggle("on", a.dataset.sp === spNow()));
+  $$("#spSeg a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); try { localStorage.setItem("space", a.dataset.sp); } catch {} document.documentElement.style.setProperty("--space", a.dataset.sp); spMark(); }));
+  spMark();
   const showTab = (k) => {
     $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
     $$("[data-stab]").forEach((b) => b.classList.toggle("on", b.dataset.stab === k));
@@ -2109,9 +2114,9 @@ const settingsPage = async () => {
   const mcpDraw = (m) => {
     $("#mcpBox").innerHTML = m.on
       ? L`<div>Spørg din egen AI (fx Claude) om lageret: tilføj denne adresse som <i>connector</i>. Kun læsning – AI'en kan ikke ændre noget.</div>
-        <div class="row" style="margin-top:.3rem"><code id="mcpUrl" class="mcpurl" title="${esc(L("Tryk for at vise hele adressen"))}">${esc(m.url.replace(/\/mcp\/.*/, "/mcp/") + "••••••••")}</code><button class="sm" id="mcpCopy">📋 Kopiér</button><button class="sm" id="mcpNew">Ny adresse</button><button class="sm del" id="mcpOff">Slå fra</button></div>
-        <div style="margin-top:.2rem">Adressen er en nøgle – del den ikke. "Ny adresse" eller "Slå fra" stopper den gamle med det samme.</div>`
-      : L`<div>Lad din egen AI (fx Claude) læse dit lager, dine printere og hvad der virkede – via MCP.</div><button class="sm" id="mcpOn" style="margin-top:.3rem">Slå til</button>`;
+        <div class="row" style="margin-top:var(--sp-1)"><code id="mcpUrl" class="mcpurl" title="${esc(L("Tryk for at vise hele adressen"))}">${esc(m.url.replace(/\/mcp\/.*/, "/mcp/") + "••••••••")}</code><button class="sm" id="mcpCopy">📋 Kopiér</button><button class="sm" id="mcpNew">Ny adresse</button><button class="sm del" id="mcpOff">Slå fra</button></div>
+        <div style="margin-top:var(--sp-1)">Adressen er en nøgle – del den ikke. "Ny adresse" eller "Slå fra" stopper den gamle med det samme.</div>`
+      : L`<div>Lad din egen AI (fx Claude) læse dit lager, dine printere og hvad der virkede – via MCP.</div><button class="sm" id="mcpOn" style="margin-top:var(--sp-1)">Slå til</button>`;
     const set = async (on) => mcpDraw(await run(() => put("/api/mcp", { on })));
     if ($("#mcpOn")) $("#mcpOn").onclick = () => set(true);
     if ($("#mcpCopy")) $("#mcpCopy").onclick = () => copyText(m.url);
@@ -2154,14 +2159,14 @@ const settingsPage = async () => {
     $("#aiBox").innerHTML = `<div class="small muted" style="margin-bottom:.5rem">${L("Udfylder et filament ud fra en produktside, en EAN eller et navn – under Ret filament → 🔎 Hent oplysninger. Du ser kilden til hvert forslag og vælger selv.")}</div>
       <div class="grid2 aimodels"><label class="f">${L("Opslag med link (læser siden)")}${sel("aiModel", a.model, a.default)}</label>
         <label class="f">${L("Websøgning (EAN eller navn)")}${sel("aiModelWeb", a.model_web, a.default_web)}</label></div>
-      <div class="small muted" style="margin-top:.3rem">${a.recommended.length ? L`Websøgning skal skelne mellem lignende produkter og bruger derfor en stærkere model. Pris pr. opslag ved ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind og ${a.est_tokens[1].toLocaleString(LOCALE)} ud; websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")}</div>`;
+      <div class="small muted" style="margin-top:var(--sp-1)">${a.recommended.length ? L`Websøgning skal skelne mellem lignende produkter og bruger derfor en stærkere model. Pris pr. opslag ved ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind og ${a.est_tokens[1].toLocaleString(LOCALE)} ud; websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")}</div>`;
     api("/api/ai/stats").then((st) => {
       if (!st.items.length || !$("#aiBox")) return;
       const pct = (v) => v == null ? "–" : v + " %";
-      $("#aiBox").insertAdjacentHTML("beforeend", `<details class="aistats" style="margin-top:.5rem"><summary>${L`Træfsikkerhed pr. model (${st.items.reduce((a, r) => a + r.n, 0)} opslag)`}</summary>
+      $("#aiBox").insertAdjacentHTML("beforeend", `<details class="aistats" style="margin-top:var(--sp-2)"><summary>${L`Træfsikkerhed pr. model (${st.items.reduce((a, r) => a + r.n, 0)} opslag)`}</summary>
         <table class="aitab"><tr><th>${L("Model")}</th><th>${L("Slags")}</th><th>${L("Opslag")}</th><th>${L("Fejl")}</th><th title="${esc(L("Andel af forslagene, du tog i brug med Brug valgte"))}">${L("Taget i brug")}</th><th>${L("EAN-advarsler")}</th><th>${L("Pris i alt")}</th><th>${L("Tid")}</th></tr>
         ${st.items.map((r) => `<tr><td>${esc(r.model)}</td><td>${r.how === "web" ? L("websøgning") : L("link")}</td><td>${r.n}</td><td>${r.errors || 0}</td><td>${pct(r.taken_pct)}${r.rated ? ` <span class="muted">(${r.used}/${r.offered_rated})</span>` : ""}</td><td>${r.warned || 0}</td><td>${r.cost != null ? usd(r.cost) : "–"}</td><td>${r.secs != null ? Math.round(r.secs) + " s" : "–"}</td></tr>`).join("")}</table>
-        <div class="small muted" style="margin-top:.2rem">${L("Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.")}</div></details>`);
+        <div class="small muted" style="margin-top:var(--sp-1)">${L("Taget i brug = hvor mange af forslagene du valgte med Brug valgte. Bruges til at vælge modeller ud fra erfaring.")}</div></details>`);
     }).catch(() => {});
     $("#aiModel").onchange = async (e) => { await run(() => put("/api/ai", { model: e.target.value }), L("Gemt")); };
     $("#aiModelWeb").onchange = async (e) => { await run(() => put("/api/ai", { model_web: e.target.value }), L("Gemt")); };
@@ -2210,7 +2215,7 @@ const settingsPage = async () => {
       <label class="f">Brugernavn (kun ved adgangskode)<input name="link_user" value="${esc(p.link_user || "maker")}"></label>
       <label class="f full">API-nøgle / adgangskode${p.link_secret_set ? L(" – gemt, lad feltet stå tomt for at beholde den") : ""}<input name="link_secret" type="password" autocomplete="new-password"></label>
       <label class="row small full"><input type="checkbox" name="auto_config" ${p.auto_config !== 0 ? "checked" : ""}> Hent dyse, model og værktøjer fra printeren automatisk</label></div>
-      <div class="row" style="margin-top:1rem"><button class="pri">Gem</button>${p.id && p.link_url ? L`<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? L`<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:.5rem"></div>`,
+      <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${p.id && p.link_url ? L`<button type="button" id="testP">Test forbindelse</button>` : ""}${p.id ? L`<button type="button" class="del" id="delP">Slet</button>` : ""}</div><div id="testRes" class="small" style="margin-top:var(--sp-2)"></div>`,
     async (f) => {
       const b = { name: f.name.value, model: f.model.value, tools: +f.tools.value || 1, nozzle_d: +f.nozzle_d.value || 0.4, max_nozzle: +f.max_nozzle.value, max_bed: +f.max_bed.value, max_chamber: f.max_chamber.value ? +f.max_chamber.value : null, diameter: +f.diameter.value || 1.75, hardened: f.hardened.checked ? 1 : 0, enclosed: f.enclosed.checked ? 1 : 0, filter: f.filter.checked ? 1 : 0, notes: f.notes.value,
         link_url: f.link_url.value, link_auth: f.link_auth.value, link_user: f.link_user.value, link_secret: f.link_secret.value, auto_config: f.auto_config.checked ? 1 : 0 };
@@ -2230,7 +2235,7 @@ const settingsPage = async () => {
     p = p || { relation: "bonds" };
     dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="fx PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="fx PETG"></label>
       <label class="f full">Forhold<select name="rel">${Object.entries(REL).map(([k, v]) => `<option value="${k}" ${p.relation === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:1rem"><button class="pri">Gem</button></div>`,
+      <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
     async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), L("Gemt")); render(); });
   };
   $$("[data-epr]").forEach((b) => (b.onclick = () => editPr(pairs.find((p) => p.id === +b.dataset.epr))));
@@ -2251,9 +2256,9 @@ const settingsPage = async () => {
     $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres. <a href="#/log?area=partdb">📋 Log</a></p>${other ? L`<label class="row small"><input type="checkbox" id="pdbOnly" checked> Vis kun det, der ligner filament (${other} andre skjult)</label>` : ""}<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
       ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" ${it.filament_like ? "" : "hidden"}><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${mt(it.type)}</td>
         <td class="small">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">intet</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
-      <label class="row small" style="margin-top:.5rem"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
+      <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
       <label class="row small"><input type="checkbox" id="pdbSp" checked> Opret ruller ud fra lots</label>
-      <div class="row" style="margin-top:.6rem"><button class="pri" id="pdbImp">Importér valgte</button></div>`;
+      <div class="row" style="margin-top:var(--sp-2)"><button class="pri" id="pdbImp">Importér valgte</button></div>`;
     if ($("#pdbOnly")) $("#pdbOnly").onchange = (e) => $$("#pdbRes tr[data-fl='0']").forEach((tr) => { tr.hidden = e.target.checked; if (e.target.checked) $("input", tr).checked = false; });
     $("#pdbImp").onclick = async () => {
       const items = $$("[data-pi]").filter((c) => c.checked).map((c) => r.items[+c.dataset.pi]);
@@ -2283,7 +2288,7 @@ route("labels", async () => {
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
       <div class="list qgrid">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${mt(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>
         <img class="lprev sm" loading="lazy" alt="" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${x.id}.pdf?tape=${tape}`)}"></div><button type="button" class="sm" data-rm="${x.id}" title="Fjern fra køen">✕</button></label>`).join("")}</div>
-      <div class="row" style="margin-top:.8rem"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
+      <div class="row" style="margin-top:var(--sp-3)"><a class="btn pri ${sel.length ? "" : "disabled"}" id="qPrint" data-print target="_blank" href="/label/queue.pdf?tape=${tape}&ids=${sel.map((x) => x.id).join(",")}">🖨️ Print ${sel.length} valgte</a>
         <button id="qDone" ${sel.length ? "" : "disabled"}>✓ Printet – fjern dem fra køen</button></div>
       <p class="small muted" style="margin:.6rem 0 0">${BROTHER && BROTHER.configured ? L("Kun de valgte printes. Når Brother har taget dem, fjernes de fra køen af sig selv – de andre bliver stående.") : L`Kun de valgte printes. Print åbner én PDF med én label pr. side (tapebredde ${tape} mm) – tryk ✓ Printet bagefter, så fjernes netop de valgte fra køen.`}</p>`
       : L`<span class="muted">Køen er tom. Nye ruller lægges her${q.auto ? L(" automatisk") : L(", når du trykker “Læg i label-køen” på rullen")}.</span>`}</div>`;
@@ -2379,10 +2384,10 @@ route("ocr", async () => {
   app.innerHTML = L`<p class="small"><a href="#/scan">← Scan</a></p><h1>✍️ Øveark til håndskrift</h1>
   <div class="card"><b>1. Print arket</b><p class="small muted">A4 med små felter – skriv hvert tegn i samme størrelse og med samme tusch, som når du skriver K-numre på ruller.</p>
     <div class="row"><button class="pri" id="oPrint">🖨️ Print øveark</button><a class="btn" href="/ocr/sheet.pdf" target="_blank">Åbn som PDF</a></div></div>
-  <div class="card" style="margin-top:.8rem"><b>2. Tag et billede af det udfyldte ark</b><p class="small muted">Lige oppefra, i godt lys, med alle fire sorte hjørner i billedet.</p>
+  <div class="card" style="margin-top:var(--sp-3)"><b>2. Tag et billede af det udfyldte ark</b><p class="small muted">Lige oppefra, i godt lys, med alle fire sorte hjørner i billedet.</p>
     <div class="row"><label class="btn pri">📷 Tag billede / vælg fil<input type="file" id="oFile" accept="image/*" capture="environment" hidden></label></div>
-    <div id="oRes" style="margin-top:.8rem"></div></div>
-  <div class="card" style="margin-top:.8rem"><b>Lært indtil nu</b><div class="row" style="margin-top:.4rem;gap:.35rem">${"K0123456789".split("").map((c) => `<span class="pill ${per[c] ? "ok" : ""}" style="font-size:.9rem">${c}: ${per[c] || 0}</span>`).join("")}</div>
+    <div id="oRes" style="margin-top:var(--sp-3)"></div></div>
+  <div class="card" style="margin-top:var(--sp-3)"><b>Lært indtil nu</b><div class="row" style="margin-top:var(--sp-2);gap:.35rem">${"K0123456789".split("").map((c) => `<span class="pill ${per[c] ? "ok" : ""}" style="font-size:.9rem">${c}: ${per[c] || 0}</span>`).join("")}</div>
     <p class="small muted" style="margin:.5rem 0 0">${st.items.length} eksempler i alt${st.recent ? L` · rigtig læst ${st.recent_ok} af de sidste ${st.recent} gange på Scan-siden` : ""}.</p></div>`;
   $("#oPrint").onclick = () => printPdf("/ocr/sheet.pdf");
   $("#oFile").onchange = async (e) => {
@@ -2396,7 +2401,7 @@ route("ocr", async () => {
       if (!items.length) { res.innerHTML = L`<div class="issue warn">Fandt ingen skrevne tegn i felterne.</div>`; return; }
       res.innerHTML = L`<p class="small">Fandt <b>${items.length}</b> tegn. Klik på et tegn, der er forkert eller grimt, for at springe det over.</p>
         <div style="display:flex;flex-wrap:wrap;gap:4px">${items.map((x, i) => `<button type="button" class="ocrcell" data-oi="${i}" title="${x.ch}"><img src="${x.url}" alt=""><span>${x.ch}</span></button>`).join("")}</div>
-        <div class="row" style="margin-top:.8rem"><button class="pri" id="oSave">✓ Gem ${items.length} eksempler</button></div>`;
+        <div class="row" style="margin-top:var(--sp-3)"><button class="pri" id="oSave">✓ Gem ${items.length} eksempler</button></div>`;
       const skip = new Set();
       $$("[data-oi]").forEach((b) => (b.onclick = () => { const i = +b.dataset.oi; skip.has(i) ? skip.delete(i) : skip.add(i); b.classList.toggle("off", skip.has(i)); $("#oSave").textContent = L`✓ Gem ${items.length - skip.size} eksempler`; }));
       $("#oSave").onclick = async () => { const n = await run(() => KochOCR.saveSamples(items.filter((_, i) => !skip.has(i)))); toast(L`${n} eksempler gemt – læseren kender nu din håndskrift bedre`); render(); };
@@ -2434,7 +2439,7 @@ route("glossary", async (_, q) => {
   const i = want && window.materialInfo ? materialInfo(want) : null;
   const mark = (m) => i && (i.main === m || i.fibre === m);
   app.innerHTML = L`<h1>Ordliste</h1><p class="muted small">Materialer og forkortelser, kort forklaret. Temperaturer er typiske – det, der står på din rulle, gælder.</p>
-    <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:.25rem">${esc(m.t)}</div>${m.x || guideUrl(m) ? `<div class="small muted" style="margin-top:.25rem">${esc(m.x || "")}${guideUrl(m) ? `${m.x ? " · " : ""}<a href="${guideUrl(m)}" target="_blank" rel="noopener">${L("Prusas materialeguide")} ↗</a>` : ""}</div>` : ""}</div>`).join("")}</div>
+    <h2>Materialer</h2><div class="list">${MATERIALS.map((m) => `<div class="card${mark(m) ? " hl" : ""}" id="m-${esc(m.k.replace(/\W+/g, ""))}" style="padding:.7rem .9rem"><b>${esc(m.k)}</b> <span class="muted">– ${esc(m.n)}</span><div style="margin-top:var(--sp-1)">${esc(m.t)}</div>${m.x || guideUrl(m) ? `<div class="small muted" style="margin-top:var(--sp-1)">${esc(m.x || "")}${guideUrl(m) ? `${m.x ? " · " : ""}<a href="${guideUrl(m)}" target="_blank" rel="noopener">${L("Prusas materialeguide")} ↗</a>` : ""}</div>` : ""}</div>`).join("")}</div>
     <h2>Forkortelser og ord</h2><div class="card"><dl class="kv">${ABBREVIATIONS.map((a) => `<dt><b>${esc(a.k)}</b></dt><dd>${esc(a.t)}</dd>`).join("")}</dl></div>`;
   const h = $(".card.hl"); if (h) h.scrollIntoView({ block: "center" });
 });

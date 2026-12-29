@@ -4,7 +4,9 @@ Faste regler for alle sider, så layoutet er ens og roligt. Gælder også nye si
 
 ## Afstande – én skala
 
-Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal:
+Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal – heller ikke i `style="…"` inde i siderne.
+
+**Én global parameter, `--space`,** skalerer hele skalaen (standard 0,8; 1 = luftigere). Den kan ændres i appen under **Indstillinger → System → Generelt → Afstand** (Tæt 0,65 · Normal 0,8 · Luftig 1) og huskes i browseren. Størrelserne nedenfor er grundværdier, der ganges med `--space`:
 
 | Variabel | Størrelse | Bruges til |
 |---|---|---|
@@ -12,6 +14,7 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal:
 | `--sp-row` | 0,35 rem (≈ 6 px) | mellem rækker i en liste (ruller, filamenter) – rækkerne må ikke røre hinanden, men heller ikke svæve |
 | `--sp-2` | 0,5 rem (8 px) | mellem felt og hjælpetekst, mellem knapper i en gruppe |
 | `--sp-3` | 0,8 rem (13 px) | mellem kort – også kort, der står over hinanden (CSS-reglen `.card + .card` sørger for det) – og mellem et filterkort og listen under det |
+| `--sp-sec` | 1,1 rem (18 px) | luft over en sektionsoverskrift (h2), fx “Seneste” under et kort |
 | `--sp-4` | 2 rem (32 px) | mellem kolonnegrupper side om side (fx materialer på lagersiden) |
 
 ## Linjer og justering

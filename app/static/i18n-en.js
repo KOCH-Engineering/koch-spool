@@ -1517,4 +1517,8 @@ window.I18N_EN = {
   "Intet på dit lager passer til søgningen.": "Nothing in your stock matches the search.",
   "Leder du efter noget, du ikke har?": "Looking for something you don't have?",
   "🌍 Søg i hele kataloget": "🌍 Search the whole catalogue",
+  "Afstand": "Spacing",
+  "Tæt": "Tight",
+  "Luftig": "Airy",
+  "Luften mellem kort, rækker og overskrifter i hele appen": "The space between cards, rows and headings in the whole app",
 };

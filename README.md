@@ -71,7 +71,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 
 
 
-**Designregler** (afstande, justering, felter): se [docs/DESIGN.md](docs/DESIGN.md).
+**Designregler** (afstande, justering, felter): se [docs/DESIGN.md](docs/DESIGN.md). Alle afstande styres af én parameter, `--space`, som også kan vælges i appen under Indstillinger → System → Generelt → **Afstand** (Tæt / Normal / Luftig).
 
 ## På vej
 

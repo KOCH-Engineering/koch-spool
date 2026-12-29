@@ -5,9 +5,9 @@ html{scrollbar-gutter:stable}   /* room for the scrollbar always: pages and tabs
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 a{color:var(--acc2);text-decoration:none}
 a:hover{text-decoration:underline}
-h1{font-size:1.45rem;margin:.2rem 0 1rem}
-h2{font-size:1.1rem;margin:1.4rem 0 .6rem}
-h3{font-size:1rem;margin:.8rem 0 .4rem}
+h1{font-size:1.45rem;margin:.2rem 0 var(--sp-3)}
+h2{font-size:1.1rem;margin:var(--sp-sec) 0 var(--sp-2)}
+h3{font-size:1rem;margin:var(--sp-3) 0 var(--sp-1)}
 .top{position:sticky;top:0;z-index:10;background:#fff;color:var(--ink);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.55rem max(1rem,env(safe-area-inset-left))}
 .brand{display:flex;align-items:center}
 .brand:hover{text-decoration:none}
@@ -22,7 +22,7 @@ nav a.on,nav a:hover{background:#fff0e6;color:var(--acc2);text-decoration:none}
 main{max-width:1180px;margin:0 auto;padding:1rem max(1rem,env(safe-area-inset-left)) 3rem}
 footer{max-width:1180px;margin:0 auto;padding:0 1rem 2rem;color:var(--muted);font-size:.82rem}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:1rem}
-.grid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.grid{display:grid;gap:var(--sp-3);grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
 .grid.wide{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
 .row.sp{justify-content:space-between}
@@ -52,7 +52,7 @@ label.f{display:flex;flex-direction:column;gap:.2rem;font-size:.82rem;color:var(
 label.f input,label.f select,label.f textarea{font-size:.95rem;color:var(--ink)}
 .form{display:grid;gap:.7rem;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 .form .full{grid-column:1/-1}
-.list{display:flex;flex-direction:column;gap:.45rem}
+.list{display:flex;flex-direction:column;gap:var(--sp-2)}
 .item{display:flex;gap:.75rem;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;color:inherit}
 .item:hover{border-color:#c4cad1;text-decoration:none}
 .item .grow{flex:1;min-width:0}
@@ -447,7 +447,10 @@ html.demo a[href^="#/log"], html.demo a[href^="#/trusted"], html.demo a[href^="#
 html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 
 /* ================= DESIGN RULES (see docs/DESIGN.md) – one spacing scale for the whole app ================= */
-:root { --sp-1: .25rem; --sp-row: .35rem; --sp-2: .5rem; --sp-3: .8rem; --sp-4: 2rem; }
+/* ONE global parameter: --space scales every gap in the app (1 = the original airy look, .8 = the default, a bit tighter).
+   It can be changed under Settings → General → Spacing; the choice is kept in the browser. */
+:root { --space: .8; --sp-1: calc(.25rem * var(--space)); --sp-row: calc(.35rem * var(--space)); --sp-2: calc(.5rem * var(--space));
+        --sp-3: calc(.8rem * var(--space)); --sp-sec: calc(1.1rem * var(--space)); --sp-4: calc(2rem * var(--space)); }
 /* table cells: everything on one text size so the lines sit level (small text looked higher than the names) */
 .stocktab td.small { font-size: inherit; }
 
