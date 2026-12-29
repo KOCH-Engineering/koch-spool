@@ -82,9 +82,15 @@ jobs:
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4 5; do
             git fetch --quiet --shallow-since="7 days ago" origin main || git fetch --quiet --unshallow origin main || true
-            # a newer code change is already on main: its own build deploys – never put an older image back
-            if git log --format=%s "${GITHUB_SHA}..origin/main" | grep -qv '^Deploy image'; then
-              echo "Newer code on main – this older build does not deploy"; exit 0; fi
+            # a newer change that gets its own build is already on main: that build deploys – never put an older
+            # image back. Commits that only touch paths-ignore files (docs/, *.md, docker-compose.yml) start no
+            # build, so they never count here – else nothing would deploy at all.
+            newer=""
+            for c in $(git rev-list "${GITHUB_SHA}..origin/main"); do
+              git log -1 --format=%s "$c" | grep -q '^Deploy image' && continue
+              if git diff-tree --no-commit-id --name-only -r "$c" | grep -qvE '^docs/|\.md$|^docker-compose\.yml$'; then newer="$c"; break; fi
+            done
+            if [ -n "$newer" ]; then echo "Newer code ($newer) on main – its own build deploys"; exit 0; fi
             git reset --quiet --hard origin/main      # start from what is there now (another build may have deployed)
             sed -i -E "s#(image: ghcr.io/[^:]+):.*#\1:${{ steps.info.outputs.tag }}#" docker-compose.yml
             git commit -am "Deploy image ${{ steps.info.outputs.tag }} [skip ci]" || exit 0
