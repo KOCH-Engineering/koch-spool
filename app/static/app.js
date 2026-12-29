@@ -1658,37 +1658,62 @@ route("scan", async () => {
 const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
 route("stock", async (_, q) => {
   const d = await api("/api/stock");
-  const view = q.view || "spools", sort = q.sort || "room";
-  const rooms = [...new Set(d.spools.map((x) => x.room || ""))];
-  const link = (o) => "#/stock?" + new URLSearchParams({ view, sort, ...(q.room != null ? { room: q.room } : {}), ...o }).toString();
+  const view = q.view || "spools";
+  // sorting: click a column heading (again = the other way); remembered per view
+  let mem = {}; try { mem = JSON.parse(localStorage.getItem("stockSort") || "{}"); } catch (e) { /* private mode */ }
+  const sort = q.sort || mem[view]?.sort || (view === "spools" ? "room" : "type"), dir = q.dir || (q.sort ? "" : mem[view]?.dir) || "";
+  try { mem[view] = { sort, dir }; localStorage.setItem("stockSort", JSON.stringify(mem)); } catch (e) { /* private mode */ }
+  const rooms = [...new Set(d.spools.map((x) => x.room || ""))].sort((a, b) => (!a) - (!b) || a.localeCompare(b, LOCALE));
+  const link = (o) => "#/stock?" + new URLSearchParams({ view, sort, ...(dir ? { dir } : {}), ...(q.room != null ? { room: q.room } : {}), ...o }).toString();
+  const kn = (c) => parseInt(String(c || "").replace(/\D/g, ""), 10) || 1e9;                 // K027 → 27
+  const txt = (a, b) => String(a || "").localeCompare(String(b || ""), LOCALE, { numeric: true, sensitivity: "base" });
+  const last = (a, b) => (!a) - (!b);                                                         // empty values at the end, both ways
+  const ordered = (rows, cmp) => { const k = rows.slice().sort(cmp); return dir === "rev" ? k.reverse() : k; };
+  const DESCK = new Set(["grams", "value", "spools", "list_price", "per_kg"].filter((k) => view !== "spools" || k !== "grams"));
+  const th = (key, label, right) => { const on = sort === key, down = DESCK.has(key) !== (dir === "rev");
+    return `<th class="sortable"${on ? ` data-dir="${down ? "desc" : "asc"}"` : ""}${right ? ' style="text-align:right"' : ""}><a href="${link({ sort: key, dir: on && dir !== "rev" ? "rev" : "" })}">${label}</a></th>`; };
   let body, bar;
   if (view === "spools") {
-    let sp = d.spools.filter((x) => q.room == null || q.room === "*" || (x.room || "") === q.room);
-    if (sort === "value") sp.sort((a, b) => (b.value || 0) - (a.value || 0));
-    else if (sort === "grams") sp.sort((a, b) => a.grams - b.grams);
-    else if (sort === "type") sp.sort((a, b) => (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
+    const sp0 = d.spools.filter((x) => q.room == null || q.room === "*" || (x.room || "") === q.room);
+    const C = {
+      code: (a, b) => kn(a.code) - kn(b.code),
+      name: (a, b) => txt(a.brand + " " + a.name, b.brand + " " + b.name) || kn(a.code) - kn(b.code),
+      type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name) || kn(a.code) - kn(b.code),
+      room: (a, b) => last(a.room, b.room) || txt(a.room, b.room) || last(a.location, b.location) || txt(a.location, b.location) || kn(a.code) - kn(b.code),
+      grams: (a, b) => a.grams - b.grams || kn(a.code) - kn(b.code),
+      value: (a, b) => last(a.value != null, b.value != null) * -1 || (b.value || 0) - (a.value || 0) || kn(a.code) - kn(b.code),
+    };
+    const sp = ordered(sp0, C[sort] || C.room);
     const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value || 0), 0);
-    bar = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>
-    <div class="tabs">${[["room", L("Rum/placering")], ["type", L("Materiale")], ["grams", L("Mindst tilbage")], ["value", L("Værdi")]].filter(([k]) => k !== "value" || sumV).map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}</div>`;
-    body = L`<div class="card" style="overflow-x:auto"><table><tr><th></th><th>Rulle</th><th>Filament</th><th>Rum · placering</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Værdi</th></tr>
-    ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}">${esc(x.code)}</a></td>
-      <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a> <span class="pill">${mt(x.type)}</span></td>
-      <td class="small">${x.room ? `<b>${esc(x.room)}</b> · ` : ""}${esc(x.location || "–")}</td>
+    bar = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
+    body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("room", L("Rum · placering"))}${th("grams", L("Tilbage"), 1)}${th("value", L("Værdi"), 1)}</tr>
+    ${sp.map((x) => `<tr><td style="width:2.2rem">${sw(x.color, "lg")}</td><td><a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a></td>
+      <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a></td><td><span class="pill">${mt(x.type)}</span></td>
+      <td class="small">${x.room ? `<b>${esc(x.room)}</b>${x.location ? " · " : ""}` : ""}${esc(x.location || (x.room ? "" : "–"))}</td>
       <td style="text-align:right;white-space:nowrap">${gr(x.grams)}${x.pct != null ? `<div class="bar ${x.pct < 15 ? "low" : ""}" style="min-width:4rem"><i style="width:${Math.min(100, x.pct)}%"></i></div>` : ""}</td>
-      <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
-    <tr><th></th><th>${sp.length} ruller</th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${sumV ? kr(sumV) : "–"}</th></tr></table></div>`;
+      <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="7" class="muted">Ingen ruller her.</td></tr>`}
+    <tr><th></th><th>${L`${sp.length} ruller`}</th><th></th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${sumV ? kr(sumV) : "–"}</th></tr></table></div>`;
   } else {
-    const items = [...d.items].filter((i) => q.all || i.spools).sort((a, b) => sort === "value" ? b.value - a.value : sort === "grams" ? b.grams - a.grams : (a.type + a.brand + a.name).localeCompare(b.type + b.brand + b.name, "da"));
-    bar = L`<div class="tabs">${[["type", L("Materiale")], ["value", L("Værdi")], ["grams", L("Mængde")]].map(([k, v]) => `<a href="${link({ sort: k })}" class="${sort === k ? "on" : ""}">${v}</a>`).join("")}<a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>`;
-    body = L`<div class="card" style="overflow-x:auto"><table><tr><th></th><th>Filament</th><th style="text-align:right">Ruller</th><th style="text-align:right">Tilbage</th><th style="text-align:right">Listepris</th><th style="text-align:right">Pr. kg</th><th style="text-align:right">Værdi</th></tr>
-    ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a> <span class="pill">${mt(i.type)}</span>${i.low ? ` <span class="pill err">lavt</span>` : ""}</td>
+    const C = {
+      type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name),
+      name: (a, b) => txt(a.brand + " " + a.name, b.brand + " " + b.name),
+      spools: (a, b) => b.spools - a.spools || txt(a.brand + a.name, b.brand + b.name),
+      grams: (a, b) => b.grams - a.grams || txt(a.brand + a.name, b.brand + b.name),
+      list_price: (a, b) => last(a.list_price != null, b.list_price != null) * -1 || (b.list_price || 0) - (a.list_price || 0),
+      per_kg: (a, b) => (b.per_kg || 0) - (a.per_kg || 0),
+      value: (a, b) => (b.value || 0) - (a.value || 0) || txt(a.brand + a.name, b.brand + b.name),
+    };
+    const items = ordered(d.items.filter((i) => q.all || i.spools), C[sort] || C.type);
+    bar = L`<div class="tabs"><a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>`;
+    body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("spools", L("Ruller"), 1)}${th("grams", L("Tilbage"), 1)}${th("list_price", L("Listepris"), 1)}${th("per_kg", L("Pr. kg"), 1)}${th("value", L("Værdi"), 1)}</tr>
+    ${items.map((i) => `<tr><td style="width:2.2rem">${sw(i.color, "lg")}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a>${i.low ? L` <span class="pill err">lavt</span>` : ""}</td><td><span class="pill">${mt(i.type)}</span></td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
       <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value) : "–"}</b></td></tr>`).join("")}
-    <tr><th></th><th>I alt</th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
+    <tr><th></th><th>I alt</th><th></th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
-  const types = d.types.filter((t) => t.spools), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
+  const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
   app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
