@@ -1531,4 +1531,5 @@ window.I18N_EN = {
   "Resten står i kø. Sæt fx 1 og åbn demoen i to vinduer for at se køen.": "The rest wait in a queue. Set e.g. 1 and open the demo in two windows to see the queue.",
   "Se køsiden ↗": "See the queue page ↗",
   "Skriv et tal mellem 1 og 100": "Type a number between 1 and 100",
+  "Det, der kan aflæses lige nu. Indstillingerne kan ses (men ikke ændres) under Indstillinger.": "What can be read right now. The settings can be seen (but not changed) under Settings.",
 };

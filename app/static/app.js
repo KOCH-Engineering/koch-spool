@@ -1940,7 +1940,8 @@ async function brotherSettings() {
   show(await brotherInfo(true));
   f.onsubmit = async (e) => { e.preventDefault(); $("#bStat").textContent = L("Tester…"); BROTHER = await run(() => put("/api/brother", { host: f.host.value, flip: f.flip.checked, shift: f.shift.value, margin: f.margin.value, chain: f.chain.checked, half_cut: f.half_cut.checked })); show(BROTHER); };
 }
-route("settings", async (...a) => (VERSION.demo ? (a[1] && a[1].view ? demoSettings(...a) : demoStatus()) : settingsPage(...a)));
+route("settings", async (...a) => (VERSION.demo ? demoSettings(...a) : settingsPage(...a)));
+route("status", async () => (VERSION.demo ? demoStatus() : go("#/settings?tab=system")));
 // the demo can look at the settings page: the same page, every field and button switched off, nothing private filled in
 async function demoSettings(...a) {
   await settingsPage(...a).catch(() => {});
@@ -1952,7 +1953,7 @@ async function demoSettings(...a) {
     $$("#app .card, #app .srow > div, #app dd").forEach((c) => { if (c.textContent.trim() === "…") c.innerHTML = `<div class="small muted">${L("Vises ikke i demoen")}</div>`; });
   };
   const h1 = $("#app h1");
-  if (h1) h1.insertAdjacentHTML("afterend", `<div class="issue" style="margin-bottom:var(--sp-3)">${L("Kun visning: sådan ser indstillingerne ud. I demoen er alle felter slået fra, og nøgler, adresser og andre private oplysninger vises ikke.")} <a href="#/settings">${L("← Status")}</a></div>`);
+  if (h1) h1.insertAdjacentHTML("afterend", `<div class="issue" style="margin-bottom:var(--sp-3)">${L("Kun visning: sådan ser indstillingerne ud. I demoen er alle felter slået fra, og nøgler, adresser og andre private oplysninger vises ikke.")}</div>`);
   lock();
   const mo = new MutationObserver(lock); mo.observe(app, { childList: true, subtree: true });
   window.addEventListener("hashchange", () => mo.disconnect(), { once: true });
@@ -1965,8 +1966,8 @@ async function demoStatus() {
   const tape = !b.configured ? L("Ingen labelprinter sat op") : b.error ? `<span class="pill down">${L("Slukket eller offline")}</span>`
     : st.width_mm ? `<span class="pill ${st.errors && st.errors.length ? "err" : "ok"}">${st.errors && st.errors.length ? esc(st.errors.map((e) => LS(e)).join(", ")) : L("Klar")}</span> ${L("Tape i printeren nu:")} <b>${st.tape_mm || st.width_mm} mm</b> ${esc(LS(st.media_name || ""))}${tapeCol(st, false)}` : esc(LS(b.note || ""));
   const acc = cr.account;
-  app.innerHTML = `<div class="row sp"><h1>${L("Status")}</h1><a class="btn" href="#/settings?view=1">${L("⚙️ Se indstillingerne")}</a></div>
-    <p class="small muted" style="margin-top:-.3rem">${L("I demoen kan indstillingerne ikke ses eller ændres – her er det, der kan aflæses.")}</p>
+  app.innerHTML = `<div class="row sp"><h1>${L("Status")}</h1></div>
+    <p class="small muted" style="margin-top:-.3rem">${L("Det, der kan aflæses lige nu. Indstillingerne kan ses (men ikke ændres) under Indstillinger.")}</p>
     <div class="grid2" style="gap:.8rem">
       <div class="card"><h3 class="chead">${L("Labelprinter")}</h3><div class="small">${b.configured ? "Brother PT-P900W · " : ""}${tape}</div>
         <div class="small muted" style="margin-top:var(--sp-2)">${L("Labels printes ikke i demoen – du ser, hvordan de ville se ud.")}</div></div>
@@ -2503,7 +2504,8 @@ async function boot() {
   document.documentElement.lang = LANG;
   if (VERSION.demo) {          // demo address: a band at the top, no settings, nothing to install
     document.documentElement.classList.add("demo");   // on <html>: the router sets <body> class per page
-    $$('#nav a[href="#/settings"]').forEach((a) => (a.textContent = L("Status")));   // settings become a read-only status page
+    // the demo menu: Status (what can be read live) and Settings (the real page, view only)
+    $$('#nav a[href="#/settings"]').forEach((a) => { if (!$('#nav a[href="#/status"]')) a.insertAdjacentHTML("beforebegin", `<a href="#/status">${L("Status")}</a>`); });
     document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/" target="_blank" rel="noopener">${L("Om appen (brochure) ↗")}</a> · <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">GitHub ↗</a></div>`);
     // closing the tab gives the place to the next in the queue (a reload comes back within 10 s and keeps it)
     addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
