@@ -11,7 +11,7 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal:
 | `--sp-1` | 0,25 rem (4 px) | inde i et element: mellem ikon og tekst, chips i en række |
 | `--sp-row` | 0,35 rem (≈ 6 px) | mellem rækker i en liste (ruller, filamenter) – rækkerne må ikke røre hinanden, men heller ikke svæve |
 | `--sp-2` | 0,5 rem (8 px) | mellem felt og hjælpetekst, mellem knapper i en gruppe |
-| `--sp-3` | 0,8 rem (13 px) | mellem kort, og mellem et filterkort og listen under det |
+| `--sp-3` | 0,8 rem (13 px) | mellem kort – også kort, der står over hinanden (CSS-reglen `.card + .card` sørger for det) – og mellem et filterkort og listen under det |
 | `--sp-4` | 2 rem (32 px) | mellem kolonnegrupper side om side (fx materialer på lagersiden) |
 
 ## Linjer og justering

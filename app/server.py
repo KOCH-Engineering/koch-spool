@@ -454,6 +454,59 @@ DEMO_BROTHER = {"configured": True, "demo": True, "host": "", "note": "Demo",
                            "text_color": "sort", "tape_hex": "#ffffff", "text_hex": "#111111"}}
 
 
+# ---- who looks at the demo: one row per visitor per day, the country from Cloudflare (CF-IPCountry) – no IP address is kept
+_demo_vseen = {}
+
+
+def _demo_vdb(c):
+    c.execute("""CREATE TABLE IF NOT EXISTS demo_visits(day TEXT, sid TEXT, country TEXT, first REAL, last REAL,
+                 hits INTEGER DEFAULT 0, pages INTEGER DEFAULT 0, PRIMARY KEY(day, sid))""")
+
+
+def _demo_visit(sid, request, now, path):
+    page = not path.startswith("/api/")
+    last = _demo_vseen.get(sid, 0)
+    if not page and now - last < 20:          # API calls are counted in batches, so the database is not written on every click
+        _demo_vseen[sid + ":n"] = _demo_vseen.get(sid + ":n", 0) + 1
+        return
+    n = _demo_vseen.pop(sid + ":n", 0) + 1
+    _demo_vseen[sid] = now
+    if len(_demo_vseen) > 20000:
+        _demo_vseen.clear()
+    cc = re.sub(r"[^A-Z]", "", (request.headers.get("cf-ipcountry") or "").upper())[:2] or "??"
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    try:
+        with tx() as c:
+            _demo_vdb(c)
+            c.execute("""INSERT INTO demo_visits(day,sid,country,first,last,hits,pages) VALUES(?,?,?,?,?,?,?)
+                         ON CONFLICT(day,sid) DO UPDATE SET last=excluded.last, hits=hits+excluded.hits, pages=pages+excluded.pages""",
+                      (day, sid[:32], cc, now, now, 0 if page else n, 1 if page else 0))
+            if int(now) % 97 == 0:
+                c.execute("DELETE FROM demo_visits WHERE day < ?", (time.strftime("%Y-%m-%d", time.localtime(now - 365 * 86400)),))
+    except Exception:  # noqa: BLE001 – counting visitors must never break the demo
+        pass
+
+
+@app.get("/api/demo/stats")
+def demo_stats():
+    """For the owner only (the demo cannot reach it): who is looking now, visits per period, countries and a visit log."""
+    now = time.time()
+    inside = sum(1 for t in _demo_in.values() if now - t <= DEMO_IDLE)
+    waiting = sum(1 for j, t in _demo_wait.values() if now - t <= 30)
+    d = lambda days: time.strftime("%Y-%m-%d", time.localtime(now - days * 86400))
+    with tx() as c:
+        _demo_vdb(c)
+        cnt = lambda since: one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ?", since)["n"]
+        per = {"today": cnt(d(0)), "week": cnt(d(6)), "month": cnt(d(29)), "all": one(c, "SELECT COUNT(DISTINCT sid) n FROM demo_visits")["n"]}
+        countries = rows(c.execute("SELECT country, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? GROUP BY country ORDER BY n DESC", (d(29),)))
+        days = rows(c.execute("SELECT day, COUNT(DISTINCT sid) n FROM demo_visits WHERE day >= ? GROUP BY day ORDER BY day", (d(29),)))
+        log = rows(c.execute("SELECT day, country, first, last, hits, pages FROM demo_visits ORDER BY last DESC LIMIT 100"))
+    for v in log:
+        v["minutes"] = max(1, round((v["last"] - v["first"]) / 60))
+        v["live"] = now - v["last"] < DEMO_IDLE
+    return {"now": {"inside": inside, "waiting": waiting, "max": DEMO_MAX}, "visitors": per, "countries": countries, "days": days, "log": log}
+
+
 async def _demo(request: Request, call_next, conf):
     p = request.url.path
     if not conf["on"]:
@@ -473,6 +526,7 @@ async def _demo(request: Request, call_next, conf):
         r = Response(DEMO_QUEUE_PAGE.replace("{pos}", str(pos)), media_type="text/html", headers={"Cache-Control": "no-store"})
         r.set_cookie("ksdemo", sid, max_age=86400, httponly=True, samesite="lax")
         return r
+    _demo_visit(sid, request, now, p)
     if p.startswith("/api/"):
         hits = [t for t in _demo_hits.get(ip, []) if now - t < 60]
         if len(hits) >= 180:                  # 3 a second for a whole minute – far more than a person clicking

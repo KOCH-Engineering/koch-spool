@@ -1989,7 +1989,7 @@ const settingsPage = async () => {
     <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
-  <h2>Demo</h2><div class="card" id="demoBox"><div class="small muted">…</div></div>
+  <h2>Demo</h2><div class="card" id="demoBox"><div class="small muted">…</div></div><div class="card" id="demoStats" style="margin-top:var(--sp-3)"><div class="small muted">…</div></div>
   <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
@@ -2049,6 +2049,23 @@ const settingsPage = async () => {
     }).catch(() => {});
   };
   demoShow();
+  // who looks at the demo: now, per period, countries (from Cloudflare) and a log – no IP addresses are kept
+  const flag = (cc) => /^[A-Z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc].map((c) => 0x1f1a5 + c.charCodeAt(0))) : "🌐";
+  let cname = (cc) => cc; try { const dn = new Intl.DisplayNames([LOCALE], { type: "region" }); cname = (cc) => (/^[A-Z]{2}$/.test(cc) ? dn.of(cc) : L("Ukendt land")); } catch {}
+  const statsShow = async () => {
+    const el = $("#demoStats"); if (!el || !document.body.contains(el)) return clearInterval(statsT);
+    const st = await api("/api/demo/stats").catch(() => null); if (!st) return;
+    const tile = (n, t) => `<div class="dstile"><b>${n}</b><span class="small muted">${t}</span></div>`;
+    const maxd = Math.max(1, ...st.days.map((d) => d.n));
+    el.innerHTML = `<div class="row sp"><h3 class="chead" style="margin:0">${L("Besøg på demoen")}</h3><span class="small"><span class="pill ${st.now.inside ? "ok" : ""}">${L`${st.now.inside} kigger nu`}</span>${st.now.waiting ? ` <span class="pill warn">${L`${st.now.waiting} i kø`}</span>` : ""} <span class="muted">${L`plads til ${st.now.max} ad gangen`}</span></span></div>
+      <div class="dstiles">${tile(st.visitors.today, L("i dag"))}${tile(st.visitors.week, L("7 dage"))}${tile(st.visitors.month, L("30 dage"))}${tile(st.visitors.all, L("i alt"))}</div>
+      ${st.days.length ? `<div class="dsdays" title="${esc(L("Besøgende pr. dag, de sidste 30 dage"))}">${Array.from({ length: 30 }, (_, i) => { const t = new Date(Date.now() - (29 - i) * 864e5), k = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`, n = (st.days.find((d) => d.day === k) || {}).n || 0; return `<i class="${n ? "" : "z"}" style="height:${n ? Math.max(10, Math.round(100 * n / maxd)) : 4}%" title="${esc(k)}: ${n}"></i>`; }).join("")}</div>` : ""}
+      ${st.countries.length ? `<div class="row small" style="gap:var(--sp-1);margin-top:var(--sp-2)"><span class="muted">${L("Lande (30 dage):")}</span>${st.countries.map((c) => `<span class="chip" title="${esc(cname(c.country))}">${flag(c.country)} ${esc(cname(c.country))} <b>${c.n}</b></span>`).join("")}</div>` : `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ingen besøg endnu.")}</div>`}
+      ${st.log.length ? `<details class="small" style="margin-top:var(--sp-2)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Land")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
+        ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${flag(v.country)} ${esc(cname(v.country))}</td><td>${v.live ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
+      <div class="small muted" style="margin-top:var(--sp-2)">${L("Landet kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
+  };
+  statsShow(); const statsT = setInterval(statsShow, 30000);
   const showTab = (k) => {
     $$(".stab").forEach((x) => (x.hidden = x.dataset.tab !== k));
     $$("[data-stab]").forEach((b) => b.classList.toggle("on", b.dataset.stab === k));

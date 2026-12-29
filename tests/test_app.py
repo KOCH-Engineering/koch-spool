@@ -584,3 +584,19 @@ def test_demo_part_db_sample_is_small_and_cannot_import(srv):
     assert c.get("/api/import/partdb/categories", headers=D).status_code == 403
     assert c.post("/api/import/partdb", json={"items": fake}, headers=D).status_code == 403
     assert c.put("/api/demo", json={"partdb_cat": ""}, headers=D).status_code == 403
+
+
+def test_demo_visitors_are_counted_by_country_without_ip(srv):
+    s, c = srv
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk"})
+    for cc, ip in (("DK", "1.2.3.4"), ("US", "5.6.7.8")):
+        v = __import__("fastapi.testclient", fromlist=["TestClient"]).TestClient(s.app)
+        H = {"host": "demo.example.dk", "cf-ipcountry": cc, "cf-connecting-ip": ip}
+        v.get("/", headers=H); v.get("/api/stock", headers=H)
+    st = c.get("/api/demo/stats").json()
+    assert st["visitors"]["today"] == 2 and st["now"]["inside"] == 2
+    assert {x["country"] for x in st["countries"]} == {"DK", "US"}
+    assert "1.2.3.4" not in json.dumps(st) and "5.6.7.8" not in json.dumps(st)
+    with s.tx() as db:
+        assert "1.2.3.4" not in json.dumps(s.rows(db.execute("SELECT * FROM demo_visits")))
+    assert c.get("/api/demo/stats", headers={"host": "demo.example.dk"}).status_code == 403   # visitors cannot see it

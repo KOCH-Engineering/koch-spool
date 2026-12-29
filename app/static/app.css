@@ -450,3 +450,19 @@ html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 :root { --sp-1: .25rem; --sp-row: .35rem; --sp-2: .5rem; --sp-3: .8rem; --sp-4: 2rem; }
 /* table cells: everything on one text size so the lines sit level (small text looked higher than the names) */
 .stocktab td.small { font-size: inherit; }
+
+/* cards: a two-column grid that stacks on narrow screens, and cards stacked on top of each other always get --sp-3 between them */
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--sp-3)}
+.card + .card{margin-top:var(--sp-3)}
+.grid > .card, .grid2 > .card, .list > .card, .srows > .card{margin-top:0}
+/* demo visitors */
+.dstiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-2)}
+.dstile{border:1px solid var(--line);border-radius:8px;padding:var(--sp-2);display:flex;flex-direction:column;align-items:center}
+.dstile b{font-size:1.4rem;line-height:1.1}
+.dsdays{display:flex;align-items:flex-end;gap:2px;height:36px;margin-top:var(--sp-2)}
+.dsdays i{flex:1;background:var(--acc);opacity:.75;border-radius:2px 2px 0 0;min-width:3px}
+.dslog{width:100%;border-collapse:collapse;margin-top:var(--sp-1)}
+.dslog th,.dslog td{text-align:left;padding:.25rem .4rem;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+.dslog th{color:var(--muted);font-weight:600}
+.dsdays i.z{background:var(--line);opacity:1}
+.dstile b{font-size:1.2rem}
