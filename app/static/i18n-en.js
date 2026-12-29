@@ -1551,4 +1551,5 @@ window.I18N_EN = {
   "fuldt, ingen kø": "full, no queue",
   "Står folk tit i kø, kan du hæve Plads til ad gangen herunder – hold øje med Pi'ens CPU nederst på siden, når du gør det.": "If people often queue, raise Places at a time below – keep an eye on the Pi's CPU at the bottom of the page when you do.",
   "Loftet er ikke blevet ramt – der har altid været plads.": "The cap has not been reached – there has always been room.",
+  "Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.": "Protect the Pi (optional – the app has its own limit): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, same IP, 100 requests per 10 seconds, Block (shortest duration). On the Free plan the rule cannot pick Hostname, so it applies to every address under the domain.",
 };
