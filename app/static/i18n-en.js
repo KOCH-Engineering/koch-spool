@@ -1368,7 +1368,8 @@ window.I18N_EN = {
   "Ingen farve angivet": "No colour given",
   "Filamentet har ingen farve gemt – sæt den under Ret filament": "The filament has no colour saved – set it under Edit filament",
   "ingen farve gemt": "no colour saved",
-  "tom = find selv": "empty = find it by itself",
+  "tom = appen finder selv Portainer på din Pi (anbefalet)": "empty = the app finds Portainer on your Pi by itself (recommended)",
   "Adgangsnøglen mangler – lav en i Portainer (My account → Access tokens) og sæt den ind": "The access token is missing – make one in Portainer (My account → Access tokens) and paste it in",
   "Portainers adresse mangler – appen kunne ikke finde Portainer selv. Skriv den adresse, du åbner Portainer på, fx https://192.168.1.10:9443": "Portainer's address is missing – the app could not find Portainer by itself. Type the address you open Portainer on, e.g. https://192.168.1.10:9443",
+  "Adressen skal være fx https://192.168.1.10:9443 eller portainer.kocheng.dk": "The address should be e.g. https://192.168.1.10:9443 or portainer.kocheng.dk",
 };

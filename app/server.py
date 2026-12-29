@@ -702,8 +702,11 @@ def portainer_save(body: dict = Body(...)):
     with tx() as c:
         if "url" in body:
             u = str(body.get("url") or "").strip().rstrip("/")
-            if u and not re.match(r"^https?://[^\s/]+(:\d+)?$", u):
-                raise HTTPException(400, "Adressen skal være fx https://10.0.0.20:9443 (uden sti)")
+            if u and not re.match(r"^https?://", u, re.I):
+                u = "https://" + u                       # "portainer.kocheng.dk" → https://portainer.kocheng.dk
+            u = re.sub(r"(https?://[^/\s]+).*$", r"\1", u)  # only the address: no path such as /#!/home
+            if u and not re.match(r"^https?://[^\s/:]+(:\d+)?$", u):
+                raise HTTPException(400, "Adressen skal være fx https://192.168.1.10:9443 eller portainer.kocheng.dk")
             _set_meta(c, "portainer_url", u)
         if body.get("token"):
             t = str(body["token"]).strip()

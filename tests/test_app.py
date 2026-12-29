@@ -432,6 +432,7 @@ def test_portainer_install_keeps_stack_env_and_hides_token(srv, monkeypatch):
         return [stack, {"Id": 8, "Name": "partdb"}] if path == "/api/stacks" else {"Id": 7}
     monkeypatch.setattr(s, "_pt_call", fake)
     assert c.put("/api/portainer", json={"url": "https://10.0.0.20:9443/", "token": "short"}).status_code == 400
+    assert c.put("/api/portainer", json={"url": "portainer.kocheng.dk/#!/home"}).json()["url"] == "https://portainer.kocheng.dk"
     r = c.put("/api/portainer", json={"url": "https://10.0.0.20:9443", "token": "ptr_" + "a" * 40, "test": True}).json()
     assert r["token_set"] and r["test"]["stack"] == "koch-spool" and "aaaa" not in str(r) and "aaaa" not in c.get("/api/portainer").text
     assert "aaaa" not in c.get("/api/export").text
