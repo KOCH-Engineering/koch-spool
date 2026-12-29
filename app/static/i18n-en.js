@@ -1476,4 +1476,7 @@ window.I18N_EN = {
   "AI-opslag er slået fra i demoen, fordi hvert opslag koster.": "AI look-ups are off in the demo, as each look-up costs money.",
   "værktøjer": "tools",
   "Ingen printere.": "No printers.",
+  "skriv adressen, fx demo.kocheng.dk": "type the address, e.g. demo.kocheng.dk",
+  "Demoen er slået til, men har ingen adresse – skriv demo-adressen og tryk Gem.": "The demo is on but has no address – type the demo address and press Save.",
+  "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til": "Type the demo address (e.g. demo.kocheng.dk) before turning the demo on",
 };

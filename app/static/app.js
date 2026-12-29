@@ -2017,8 +2017,9 @@ const settingsPage = async () => {
   // demo: your real app with your filaments, read-only, on its own address – no password
   const demoShow = async (msg) => {
     const d = await api("/api/demo").catch(() => null), el = $("#demoBox"); if (!d || !el) return;
+    if (d.on && !d.host) msg = msg || `<div class="issue warn">${L("Demoen er slået til, men har ingen adresse – skriv demo-adressen og tryk Gem.")}</div>`;
     el.innerHTML = `<p class="small muted" style="margin-top:0">${L("Vis andre, hvad appen kan – med dine egne filamenter, ruller og placeringer, som de er lige nu. Uden adgangskode, kun visning: intet kan ændres, og priser, værdier, noter, udlån, nøgler, indstillinger og printeradresser vises ikke.")}</p>
-      <form id="demoForm" class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host)}" placeholder="demo.kocheng.dk" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
+      <form id="demoForm" class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.kocheng.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
       <label class="row small" style="align-self:end"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
       <div class="row full"><button class="pri">${L("Gem")}</button>${d.on && d.url ? `<a class="btn" href="${esc(d.url)}" target="_blank" rel="noopener">${L("Åbn demoen ↗")}</a><button type="button" id="demoCopy">${L("📋 Kopiér link")}</button>` : ""}</div></form>
       <div class="small" style="margin-top:.3rem">${msg || ""}</div>

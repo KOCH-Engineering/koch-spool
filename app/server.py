@@ -574,6 +574,8 @@ def demo_save(body: dict = Body(...)):
             if h and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
                 raise HTTPException(400, "Skriv en adresse som demo.kocheng.dk")
             _set_meta(c, "demo_host", h)
+        if body.get("on") and not (os.environ.get("DEMO_HOST") or _meta(c, "demo_host")):
+            raise HTTPException(400, "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til")
     _demo_cache.clear()
     applog("demo", f"Demo {'slået til' if _demo_conf()['on'] else 'slået fra'} ({_demo_conf()['host'] or 'ingen adresse'})")
     return demo_settings()
