@@ -45,6 +45,10 @@
   .hlsteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; font-size: 12.6px; color: var(--muted); line-height: 1.4; }
   .hlsteps b { display: block; color: var(--ink); font-size: 14px; margin-bottom: .6mm; }
   .hlsteps i { font-style: normal; display: inline-flex; width: 6mm; height: 6mm; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 700; font-size: 12px; align-items: center; justify-content: center; margin-bottom: 1.2mm; }
+  .story { display: grid; gap: 3mm; }
+  .story > div { display: grid; grid-template-columns: 8mm 1fr; column-gap: 3mm; align-items: start; }
+  .story > div > i { font-style: normal; grid-row: span 2; width: 7mm; height: 7mm; border-radius: 50%; background: var(--acc); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .story h3 { margin: 0 0 .5mm; font-size: 15px; } .story p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; } .story p b, .story p i { color: var(--ink); }
   .callout { background: var(--soft); border-left: 4px solid var(--acc); padding: 3.5mm 4.5mm; border-radius: 6px; font-size: 13.5px; }
   .foot { position: absolute; left: 16mm; right: 16mm; bottom: 9mm; display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 3mm; }
   .hero { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4mm; }
@@ -257,6 +261,24 @@
     <div class="tile"><h3>Part-DB &amp; WLED</h3><p>Part-DB is an open-source parts inventory – filament kept there can be imported. WLED is open firmware for LED strips – the app can light the shelf where a spool is.</p></div>
   </div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>6</span></div>
+</section>
+
+<!-- 7 · what happens, step by step -->
+<section class="page">
+  <div class="kicker">What happens behind the button</div>
+  <h2>A box nobody knows – filled in by itself.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">A real example: a box of Creality filament. Its barcode is not in the catalogue, not in any shop list, and the app has never seen it. This is what happens – in plain words.</p>
+  <div class="story">
+    <div><i>1</i><h3>The phone reads the barcode</h3><p>You hold the phone to the box. The camera looks at the picture three times a second, finds the black and white bars and turns them into a number: <b>6971636402138</b>. No photo, no typing. The reading happens in the phone itself – nothing is sent anywhere yet.</p></div>
+    <div><i>2</i><h3>The app looks in its own books first</h3><p>Is the number one of your own filaments? In the catalogue of 16,000+ filaments? In the shops you added? Here: no. So the app offers <b>🔎 Find with AI</b>.</p></div>
+    <div><i>3</i><h3>You press the button – the question goes to an AI</h3><p>Your own server sends one short question: <i>"Find the filament product with barcode 6971636402138 and give me its name, material, temperatures, weight, picture and price – only from pages that show exactly this barcode."</i> It goes through <b>OpenRouter</b>, a service that works like a switchboard: one account, one key, and access to many AI models (Claude, Gemini, GPT …). You pay per question – typically a few cents – from credit you topped up yourself.</p></div>
+    <div><i>4</i><h3>The AI searches the web, like you would</h3><p>The AI searches the internet for that number, opens the shop and maker pages that mention it, and reads what they say. It answers in a fixed form – name, material, nozzle and bed temperature, weights, picture link, price – and for every value it notes which page it came from.</p></div>
+    <div><i>5</i><h3>The app checks the answer</h3><p>Does the barcode in the answer match the one on the box? If not, the app warns you and ticks nothing – so a look-alike product never sneaks in. Odd values (a diameter of 1.8 mm, a temperature in the wrong place) are cleaned up.</p></div>
+    <div><i>6</i><h3>You decide</h3><p>The suggestions appear next to the empty fields, each with its source. You keep what is right, untick what is not, and press Save. Nothing is stored before that. A minute later the box has a label and a place on the shelf.</p></div>
+  </div>
+  <div class="callout" style="margin-top:4mm"><b>What goes out of the house?</b> Only the barcode or the link you looked up – never your stock, your printers or your key. The key to OpenRouter stays on your own server and is never shown in the browser or put in a backup. Every look-up is logged with model and price, so you can see what it costs and which AI model hits best.</div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>7</span></div>
 </section>
 
 </body>
