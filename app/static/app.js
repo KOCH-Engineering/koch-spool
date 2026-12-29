@@ -5,7 +5,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gr = (g) => g == null ? "–" : Math.abs(g) >= 1000 ? (g / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " kg" : Math.round(g).toLocaleString(LOCALE) + " g";
-const sw = (c, cls = "") => `<span class="sw ${cls}${c ? "" : " nocol"}" style="background:${esc(c || "#ccc")}" data-hex="${esc(c || "")}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"></span>`;
+const sw = (c, cls = "") => `<span class="sw ${cls}${c ? "" : " nocol"}"${c ? ` style="background:${esc(c)}"` : ""} data-hex="${esc(c || "")}" role="button" tabindex="0" aria-label="${esc(L("Vis farven"))}"></span>`;
 const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString(LOCALE, { dateStyle: "short", timeStyle: "short" }) : "";
 const range = (a, b, u = " °C") => a || b ? (a && b && a !== b ? `${a}–${b}${u}` : `${a || b}${u}`) : "–";
 const TAGS = { abrasive: L("slibende"), contains_carbon_fiber: L("kulfiber"), contains_glass_fiber: L("glasfiber"), silk: L("silke"), matte: L("mat"),
@@ -826,7 +826,7 @@ function colourInfo(el) {
   const maker = makerColour(full, brand), guess = el.dataset.hex ? colourName(el.dataset.hex) : "";
   return { maker, guess, see: SEE_THROUGH.test(maker || full), full };
 }
-const colDot = (hex, see, cls) => `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex || (see ? "#ffffff" : "#cccccc"))}"></i></span>`;
+const colDot = (hex, see, cls) => hex ? `<span class="${cls}${see ? " see" : ""}"><i style="background:${esc(hex)}"></i></span>` : `<span class="${cls} nocol"></span>`;
 const colTitle = (c, hex) => c.maker || c.guess || (hex ? L("Ukendt farve") : L("Ingen farve angivet"));
 function showColour(el) {
   const c = colourInfo(el), hex = el.dataset.hex;

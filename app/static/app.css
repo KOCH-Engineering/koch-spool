@@ -375,3 +375,6 @@ th.sortable::after{content:" ↕";opacity:.35;font-size:.85em}th.sortable[data-d
   .item.srow1{grid-template-columns:auto auto minmax(0,1fr) 2.2rem 3.6rem;gap:.5rem}
   .item.srow1 .smat,.item.srow1 .sloc,.item.srow1 .spct{display:none}
 }
+/* no colour saved: an empty circle struck through at 45° */
+.sw.nocol,.bigsw.nocol,.midsw.nocol{background:#fff linear-gradient(135deg,transparent calc(50% - .75px),#8a929b calc(50% - .75px),#8a929b calc(50% + .75px),transparent calc(50% + .75px));border:1.5px solid #8a929b}
+.bigsw.nocol{background-image:linear-gradient(135deg,transparent calc(50% - 1.5px),#8a929b calc(50% - 1.5px),#8a929b calc(50% + 1.5px),transparent calc(50% + 1.5px));border-width:3px}
