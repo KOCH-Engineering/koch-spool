@@ -528,3 +528,23 @@ def test_demo_queue_lets_visitors_in_by_turns(srv):
         assert s._demo_queue_pos("d", t + s.DEMO_IDLE + 6) == 1
     finally:
         s.DEMO_MAX = old; s._demo_in.clear(); s._demo_wait.clear()
+
+
+def test_demo_hides_place_names_and_fakes_printing(srv):
+    s, c = srv
+    g = c.post("/api/rooms", json={"name": "Gang"}).json()["id"]
+    a = c.post("/api/areas", json={"name": "Kasser", "room_id": g}).json()["id"]
+    l = c.post("/api/locations", json={"name": "Box 1", "room_id": g, "area_id": a}).json()["id"]
+    f = c.post("/api/filaments", json={"brand": "Prusament", "name": "PLA Galaxy", "type": "PLA"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": f, "count": 1, "remaining_g": 500, "location_id": l}).json()["ids"][0]
+    c.put("/api/demo", json={"on": True, "host": "demo.example.dk"})
+    s._demo_alias.update(t=0)
+    D = {"host": "demo.example.dk"}
+    for u in ("/api/locations", "/api/rooms", "/api/areas", "/api/stock", "/api/spools", f"/api/spools/{sid}"):
+        t = c.get(u, headers=D).text
+        assert "Gang" not in t and "Kasser" not in t and "Box 1" not in t, u
+    assert c.get("/api/brother", headers=D).json()["configured"]
+    r = c.post("/api/brother/print", json={"src": f"/label/spool/{sid}.pdf?tape=24"}, headers=D).json()
+    assert r["demo"] and r["labels"] == 1
+    assert c.get(f"/label/location/{l}/tape.pdf", headers=D).status_code == 403
+    assert "Gang" in c.get("/api/rooms").text                                 # the owner still sees the real names

@@ -1465,4 +1465,7 @@ window.I18N_EN = {
   "lige nu": "just now",
   "{} min siden": "{} min ago",
   "{} er ikke set endnu: tjek ruten i Cloudflare, og at \"HTTP Host Header\" er tom": "{} not seen yet: check the route in Cloudflare and that \"HTTP Host Header\" is empty",
+  "✓ Demo: labelen ville nu blive printet på Brother-printeren ({} mm tape) – der printes ikke i demoen": "✓ Demo: the label would now print on the Brother printer ({} mm tape) – nothing is printed in the demo",
+  "✓ Demo: {} labels ville nu blive printet på Brother-printeren ({} mm tape) – der printes ikke i demoen": "✓ Demo: {} labels would now print on the Brother printer ({} mm tape) – nothing is printed in the demo",
+  "Labels til placeringer er ikke med i demoen": "Location labels are not part of the demo",
 };

@@ -2256,6 +2256,7 @@ document.addEventListener("click", async (e) => {
     a.classList.remove("offline"); a.innerHTML = L("🖨️ Printer…");
     try {
       const r = await post("/api/brother/print", { src });
+      if (r.demo) { toast(r.labels === 1 ? L`✓ Demo: labelen ville nu blive printet på Brother-printeren (${r.tape_mm} mm tape) – der printes ikke i demoen` : L`✓ Demo: ${r.labels} labels ville nu blive printet på Brother-printeren (${r.tape_mm} mm tape) – der printes ikke i demoen`); a.innerHTML = old; return; }
       toast(r.labels === 1 ? L`1 label sendt til Brother (${r.tape_mm} mm)` : L`${r.labels} labels sendt til Brother (${r.tape_mm} mm)`);
       // the queue: the labels the printer took are done – only those leave the queue
       const qm = src.match(/^\/label\/queue\.pdf\?.*\bids=([\d,]+)/);
@@ -2401,7 +2402,7 @@ async function boot() {
   if (VERSION.lang && VERSION.lang !== LANG && sessionStorage.getItem("ks-lang-sync") !== VERSION.lang) { sessionStorage.setItem("ks-lang-sync", VERSION.lang); setLang(VERSION.lang); location.reload(); return; }
   document.documentElement.lang = LANG;
   if (VERSION.demo) {          // demo address: a band at the top, no settings, nothing to install
-    document.body.classList.add("demo");
+    document.documentElement.classList.add("demo");   // on <html>: the router sets <body> class per page
     $$('#nav a[href="#/settings"]').forEach((a) => a.remove());
     document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">${L("Om appen ↗")}</a></div>`);
     if (/^#\/settings/.test(location.hash)) location.hash = "#/";

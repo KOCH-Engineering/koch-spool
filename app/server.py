@@ -392,12 +392,62 @@ def is_demo(request: Request):
     return hit, d
 
 
-def _scrub(o):
+_demo_alias = {"t": 0, "map": {}}
+
+
+def _demo_names():
+    """Your room, area and place names never leave in the demo: each gets a plain stand-in that keeps the
+    structure (Workshop → Rack A → Shelf 1). Same real name → same stand-in on every page. Cached 20 s."""
+    if time.time() - _demo_alias["t"] < 20:
+        return _demo_alias["map"]
+    da = ui_lang() == "da"
+    rooms = ["Værksted", "Lager", "Kontor", "Kælder", "Garage", "Loft", "Skur", "Værelse"] if da else ["Workshop", "Store room", "Office", "Basement", "Garage", "Attic", "Shed", "Room"]
+    rack, shelf, spot, room_n = ("Reol", "Hylde", "Plads", "Rum") if da else ("Rack", "Shelf", "Spot", "Room")
+    m = {}
+    with tx() as c:
+        rs = rows(c.execute("SELECT id, name FROM rooms ORDER BY id"))
+        ar = rows(c.execute("SELECT id, room_id, name FROM areas ORDER BY id"))
+        ls = rows(c.execute("SELECT id, room_id, area_id, name FROM locations ORDER BY id"))
+    for i, r in enumerate(rs):
+        m.setdefault(r["name"], rooms[i] if i < len(rooms) else f"{room_n} {i + 1}")
+    for rid in {a["room_id"] for a in ar}:
+        for j, a in enumerate([a for a in ar if a["room_id"] == rid]):
+            m.setdefault(a["name"], f"{rack} {chr(65 + j % 26)}")
+    groups = {}
+    for l in ls:
+        groups.setdefault((l["room_id"], l["area_id"]), []).append(l)
+    for (rid, aid), g in groups.items():
+        for j, l in enumerate(g):
+            m.setdefault(l["name"], f"{shelf if aid else spot} {j + 1}")
+    _demo_alias.update(t=time.time(), map=m)
+    return m
+
+
+def _alias(v, names):
+    if v in names:
+        return names[v]
+    for sep in (" · ", " → ", " / ", " > "):         # "Kontor · ved printere" → "Kontor"'s and the place's stand-ins
+        if sep in v:
+            parts = v.split(sep)
+            if any(p.strip() in names for p in parts):
+                return sep.join(names.get(p.strip(), p) for p in parts)
+    return v
+
+
+def _scrub(o, names=None):
+    names = _demo_names() if names is None else names
     if isinstance(o, dict):
-        return {k: _scrub(v) for k, v in o.items() if k not in DEMO_STRIP}
+        return {k: _scrub(v, names) for k, v in o.items() if k not in DEMO_STRIP}
     if isinstance(o, list):
-        return [_scrub(v) for v in o]
+        return [_scrub(v, names) for v in o]
+    if isinstance(o, str) and names:
+        return _alias(o, names)
     return o
+
+
+DEMO_BROTHER = {"configured": True, "demo": True, "host": "", "note": "Demo",
+                "status": {"width_mm": 24, "tape_mm": 24, "media_name": "Laminated tape", "errors": [], "tape_color": "hvid",
+                           "text_color": "sort", "tape_hex": "#ffffff", "text_hex": "#111111"}}
 
 
 async def _demo(request: Request, call_next, conf):
@@ -431,14 +481,26 @@ async def _demo(request: Request, call_next, conf):
             _demo_in[sid] = now - DEMO_IDLE + 10
         return Response(status_code=204)
     if p.startswith("/api/"):
+        # a label printer that is "there" in the demo: printing is shown, nothing is sent to a real printer
         if request.method == "GET" and p == "/api/brother":
-            return JSONResponse({"configured": False, "demo": True})
+            return JSONResponse(DEMO_BROTHER)
+        if request.method == "POST" and p == "/api/brother/print":
+            try:
+                src = str((await request.json()).get("src") or "")
+            except Exception:  # noqa: BLE001
+                src = ""
+            if "/label/location" in src:
+                return JSONResponse({"detail": "Labels til placeringer er ikke med i demoen"}, status_code=403)
+            m = re.search(r"ids=([\d,]+)", src)
+            return JSONResponse({"demo": True, "labels": len([x for x in m.group(1).split(",") if x]) if m else 1, "tape_mm": 24})
         allowed = (request.method == "GET" and DEMO_GET.match(p)) or (request.method == "POST" and p in DEMO_POST)
         if not allowed:
             return JSONResponse({"detail": "Det er en demo – ændringer gemmes ikke" if request.method != "GET" else "Ikke med i demoen"}, status_code=403)
     elif p.startswith("/label/") or p.startswith("/img/"):
         if request.method != "GET" or p.startswith("/label/print"):
             return JSONResponse({"detail": "Det er en demo – der printes ikke"}, status_code=403)
+        if p.startswith("/label/location"):           # these would show your own room and place names
+            return JSONResponse({"detail": "Labels til placeringer er ikke med i demoen"}, status_code=403)
     elif not (p.startswith("/static/") or p in ("/", "/favicon.ico", "/manifest.webmanifest", "/sw.js")):
         return JSONResponse({"detail": "Ikke med i demoen"}, status_code=404)       # /mcp, shared links and the rest
     ck = (p, str(request.url.query)) if request.method == "GET" and p.startswith("/api/") else None
