@@ -1,5 +1,10 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Tilføj et billede af filamentet": "Add a picture of the filament",
+  "Billede": "Picture",
+  "Billede af filamentet": "Picture of the filament",
+  "Billedet hører til filamentet og vises på alle dets ruller.": "The picture belongs to the filament and shows on all its spools.",
+  "📷 Tag eller vælg et billede": "📷 Take or choose a picture",
   "Intet billede i kataloget": "No picture in the catalogue",
   "Fjern token": "Remove token",
   "Appens adresse udefra": "The app's address from outside",

@@ -980,7 +980,8 @@ route("spool", async ([id]) => {
   const ff = await api(`/api/filaments/${f.id}`).catch(() => null);
   const TT = typTemps(f.type, ff ? ff.name : f.name);
   const fi = (k, v) => `<span class="fi"><span class="muted">${k}</span> ${v}</span>`;
-  const fband = ff ? `<div class="card fband${ff.image ? " hasimg" : ""}">${ff.image ? `<a href="#/filament/${ff.id}" class="fbimg"><img src="${esc(ff.image)}" alt="" loading="lazy"></a>` : ""}<div class="fbbody"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
+  const fband = ff ? `<div class="card fband hasimg">${ff.image ? `<a href="#/filament/${ff.id}" class="fbimg"><img src="${esc(ff.image)}" alt="" loading="lazy"></a>`
+    : `<button type="button" class="fbimg fbnoimg" id="fbAddImg" title="${esc(L("Tilføj et billede af filamentet"))}"><span>📷</span><span class="small">${L("Billede")}</span></button>`}<div class="fbbody"><div class="row sp chead"><b>${L("Filament")}</b><a class="small" href="#/filament/${ff.id}">${L("Alt om filamentet →")}</a></div><div class="fbname">${sw(ff.color)} <a href="#/filament/${ff.id}">${esc(ff.brand)} ${esc(ff.name)}</a></div>
       <div class="fis">${fi(L("Materiale"), `<a href="#/glossary?m=${encodeURIComponent(ff.type || "")}" title="${esc(L("Hvad er"))} ${esc(ff.type || "")}?">${esc(ff.type || "–")}</a> · ${(ff.diameter ?? 1.75).toLocaleString(LOCALE)} mm`)}${fi(L("Dyse"), rangeOr(ff.nozzle_min, ff.nozzle_max, TT.nozzle, TT.k))}${fi(L("Plade"), rangeOr(ff.bed_min, ff.bed_max, TT.bed, TT.k))}${fi(L("Rulle"), (ff.nominal_g ? gr(ff.nominal_g) : "–") + (ff.empty_g ? L` · tom spole ${gr(ff.empty_g)}` : ""))}${fi("EAN", esc(ff.gtin || "–"))}
       </div>${(() => { const sib = ff.spools.filter((x) => x.status === "active" || x.id === s.id); const show = sib.slice(0, 14);
         return `<div class="ksibs"><span class="muted">${L("Ruller")}</span>${show.map((x) => `<a class="ksib ${x.id === s.id ? "on" : ""}" href="#/spool/${x.id}" title="${esc(x.location || "")}"><span class="kbox sm">${esc(x.code)}</span> ${gr(x.remaining_g)}</a>`).join("")}${sib.length > show.length ? `<a class="small" href="#/filament/${ff.id}">${L`+${sib.length - show.length} flere →`}</a>` : ""}<button type="button" class="ksib addk" id="moreS" title="${esc(L("En rulle mere af samme filament – samme placering og pris som denne"))}">${L("+ Rulle mere")}</button><span class="small muted">${L`${ff.spools_active} aktive · ${gr(ff.remaining_g)} i alt`}</span>`; })()}
@@ -1003,6 +1004,15 @@ route("spool", async ([id]) => {
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:var(--sp-3)"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
+  // no picture yet: fetch one from the maker by itself once, or let the user add their own right here
+  if (ff && !ff.image && !triedImg.has(ff.id)) { triedImg.add(ff.id); post(`/api/filaments/${ff.id}/images/online`, {}).then(() => render()).catch(() => {}); }
+  if ($("#fbAddImg")) $("#fbAddImg").onclick = () => {
+    dialog(L`<h2>Billede af filamentet</h2><p class="small muted" style="margin-top:0">Billedet hører til filamentet og vises på alle dets ruller.</p>
+      <div class="row"><label class="btn pri" style="cursor:pointer">📷 Tag eller vælg et billede<input type="file" id="fbFile" accept="image/*" hidden></label><button type="button" id="fbOnline">🌐 Hent fra producenten</button></div>`, null);
+    $("#fbFile").onchange = async (e) => { const file = e.target.files[0]; if (!file) return; const fd = new FormData(); fd.append("file", file);
+      await run(() => api(`/api/filaments/${ff.id}/images`, { method: "POST", body: fd }), L("Billede gemt")); $("#dlg").close(); render(); };
+    $("#fbOnline").onclick = async () => { const r = await run(() => post(`/api/filaments/${ff.id}/images/online`, {})); if (r) { toast(r.maker ? L`Billede hentet fra producenten (${r.host})` : L`Producentens side blev ikke fundet – billedet er fra ${r.host}`); $("#dlg").close(); render(); } };
+  };
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
   $("#tape").value = lsGet("tape") || "24";
