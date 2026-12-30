@@ -1,5 +1,6 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Kun hvis Part-DB svarer \"400 Bad Request\" – så svarer den kun på sit navn.": "Only if Part-DB answers \"400 Bad Request\" – it then only answers to its name.",
   "Navn Part-DB svarer på (valgfrit)": "Name Part-DB answers to (optional)",
   "fx partdb.example.com": "e.g. partdb.example.com",
   "Kun hvis Part-DB svarer \"400 Bad Request\" – så svarer den kun på sit navn.": "Only if Part-DB answers \"400 Bad Request\" – it then only answers to its name.",
