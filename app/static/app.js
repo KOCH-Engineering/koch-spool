@@ -118,7 +118,11 @@ async function render() {
   }
   window.scrollTo(0, 0);
 }
-window.addEventListener("hashchange", () => {
+// where "← Back" on the log page goes: the last page that was not the log itself
+let BACK_TO = "";
+window.addEventListener("hashchange", (ev) => {
+  const was = (ev.oldURL || "").split("#")[1] || "";
+  if (was && !was.startsWith("/log")) BACK_TO = "#" + was;
   // moving to another page (also with the phone's back button) closes an open dialog, so it does not stay on top of the new page
   const dl = document.getElementById("dlg"); if (dl && dl.open && !dl.dataset.keep) dl.close();
   render();
@@ -1358,7 +1362,7 @@ route("log", async (_, q) => {
   const r = await api(`/api/log?area=${encodeURIComponent(area)}&level=${lvl}&q=${encodeURIComponent(qq)}`);
   const ic = { debug: "·", info: "ℹ️", warn: "⚠️", error: "❌" };
   const go2 = (o) => go(`#/log?${new URLSearchParams({ area, level: lvl, q: qq, ...o })}`);
-  app.innerHTML = L`<div class="row sp"><h1>Log</h1><div class="row"><a class="btn sm" href="/api/log.txt">⬇️ Hent som tekst</a><button class="sm del" id="logClr">Ryd</button></div></div>
+  app.innerHTML = L`<p class="small"><a href="${esc(BACK_TO || "#/settings?tab=system")}">← ${BACK_TO.startsWith("#/settings") || !BACK_TO ? L("Indstillinger") : L("Tilbage")}</a></p><div class="row sp"><h1>Log</h1><div class="row"><a class="btn sm" href="/api/log.txt">⬇️ Hent som tekst</a><button class="sm del" id="logClr">Ryd</button></div></div>
     <div class="row" style="margin-bottom:.5rem;gap:.35rem"><a class="chip ${!area ? "on" : ""}" href="#" data-la="">Alle</a>${r.areas.map((a) => `<a class="chip ${a === area ? "on" : ""}" href="#" data-la="${esc(a)}">${esc(LOG_AREA[a] || a)}</a>`).join("")}
       <select id="logLv" style="width:auto"><option value="debug" ${lvl === "debug" ? "selected" : ""}>${L("Alt (også detaljer)")}</option><option value="info" ${lvl === "info" ? "selected" : ""}>${L("Normal")}</option><option value="warn" ${lvl === "warn" ? "selected" : ""}>${L("Kun advarsler og fejl")}</option></select>
       <input id="logQ" placeholder="${L("Søg i loggen")}" value="${esc(qq)}" style="flex:1;min-width:10rem"></div>
