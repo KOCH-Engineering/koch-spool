@@ -29,7 +29,7 @@ jobs:
           python-version: "3.12"
       - name: Tests (a failing test stops the build, so nothing broken reaches the Pi)
         run: |
-          pip install "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart Pillow reportlab "qrcode>=7.4" pypdfium2 httpx pytest
+          pip install "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart Pillow reportlab "qrcode>=7.4" pypdfium2 "cbor2~=5.7.1" "ndeflib~=0.3.3" "pyyaml>=6" httpx pytest
           python -m pytest -q tests
 
   build:

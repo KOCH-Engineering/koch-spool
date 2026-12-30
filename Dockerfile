@@ -13,7 +13,7 @@ RUN python /build_catalog.py /src/data /catalog.json.gz
 # 2) Selve appen
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
-RUN pip install "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart Pillow reportlab "qrcode>=7.4" pypdfium2
+RUN pip install "fastapi>=0.110" "uvicorn[standard]>=0.29" python-multipart Pillow reportlab "qrcode>=7.4" pypdfium2 "cbor2~=5.7.1" "ndeflib~=0.3.3" "pyyaml>=6"
 WORKDIR /app
 COPY app/ /app/
 COPY docs/ /app/docs/

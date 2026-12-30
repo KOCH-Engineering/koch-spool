@@ -729,3 +729,19 @@ def test_public_url_and_partdb_token(srv):
     for path in ("/api/partdb/url", "/api/export", "/api/version"):
         assert "tok-secret-123" not in c.get(path).text
     assert c.put("/api/partdb/url", json={"url": "", "clear_token": True}).json()["token_from"] == "stack"
+
+
+# ---------------- OpenPrintTag: a spool's tag image is valid by Prusa's own reader
+def test_openprinttag_image(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "3DSUPREME", "name": "PETG Solid White", "type": "PETG", "color": "#ffffff",
+                                         "nominal_g": 1000, "nozzle_min": 230, "nozzle_max": 255, "gtin": "7426934811520"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid, "count": 1}).json()["ids"][0]
+    r = c.get(f"/api/spools/{sid}/openprinttag").json()
+    assert r["bytes"] == 320 and not r["errors"]
+    assert r["main"]["brand_name"] == "3DSUPREME" and r["main"]["material_type"] == "PETG" and r["main"]["gtin"] == 7426934811520
+    b = c.get(f"/api/spools/{sid}/openprinttag.bin").content
+    assert len(b) == 320 and b[0] == 0xE1                         # NFC-V capability container
+    import opt_tag
+    assert opt_tag.read(b)["main"]["instance_uuid"] == r["main"]["instance_uuid"]
+    assert opt_tag.material_type("PA11 CF") == "PA11" and opt_tag.material_type("PC Blend") == "PC" and opt_tag.material_type("Wood") is None

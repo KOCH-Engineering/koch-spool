@@ -128,6 +128,9 @@ KOCH Engineering, Henrik J. Koch, Denmark – [LinkedIn](https://www.linkedin.co
 
 - **Stregkoder læses med zxing-cpp (WebAssembly)** – live i kameraet uden at tage billede, eller fra et foto i fuld opløsning; også Code 128 med et EAN-nummer i (fx Creality-æsker), skæve og slørede billeder.
 
+### Tredjepart
+- `app/openprinttag/` er Prusa Researchs referenceimplementering af OpenPrintTag-formatet (MIT-licens, se `app/openprinttag/LICENSE`) – bruges til at lave indholdet til NFC-tags, så printeren læser præcis det, den forventer.
+
 ## Licens
 
 KOCH Spool Tracker er udgivet under **[PolyForm Noncommercial License 1.0.0](LICENSE.md)**.

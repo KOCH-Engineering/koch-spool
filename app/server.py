@@ -2285,6 +2285,43 @@ def spools(status: str = "active", location_id: int | None = None, type: str = "
         return [spool_out(c, s) for s in c.execute(sql, a).fetchall()]
 
 
+# ------------------------------------------------------------------ OpenPrintTag: the bytes for a blank NFC tag (ICODE SLIX2) for one spool
+def _opt_salt(c):
+    v = _meta(c, "opt_salt")
+    if not v:
+        v = _secrets.token_hex(8)
+        _set_meta(c, "opt_salt", v)
+    return v
+
+
+def _opt_image(sid):
+    import opt_tag
+    with tx() as c:
+        s = one(c, "SELECT * FROM spools WHERE id=?", sid)
+        if not s:
+            raise HTTPException(404, "Rullen findes ikke")
+        f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
+        salt = _opt_salt(c)
+    return s, f, opt_tag.build(f, s, salt)
+
+
+@app.get("/api/spools/{sid}/openprinttag")
+def spool_opt(sid: int):
+    """What would go on the tag, read back with Prusa's own reader – so it can be checked before writing."""
+    import opt_tag
+    s, f, img = _opt_image(sid)
+    r = opt_tag.read(img)
+    return {"code": spool_code(s["id"]), "bytes": len(img), "main": r["main"], "aux": r["aux"], "errors": r["errors"],
+            "warnings": r["warnings"], "material_type_known": bool(opt_tag.material_type(f.get("type")))}
+
+
+@app.get("/api/spools/{sid}/openprinttag.bin")
+def spool_opt_bin(sid: int):
+    s, _, img = _opt_image(sid)
+    return Response(img, media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="openprinttag-{spool_code(s["id"])}.bin"'})
+
+
 @app.get("/api/spools/{sid}")
 def spool(sid: int):
     with tx() as c:
