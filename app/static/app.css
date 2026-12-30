@@ -566,3 +566,6 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 h2 .pill,h2 button{font-weight:400}
 .sttiles .stscale{flex:0 0 13.2rem;max-width:13.2rem}.stscale>.small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:600px){.sttiles .stscale{flex:1 1 100%;max-width:none}}
+.tagwrap{display:flex;gap:var(--sp-3);align-items:flex-start;margin-top:var(--sp-1)}.tagwrap .tagcells{flex:1;margin-top:0}
+.tagk{display:flex;flex-direction:column;gap:.15rem;flex:0 0 auto}.tagk .tl{font-size:.72rem;color:var(--muted)}
+@media (max-width:600px){.tagwrap{flex-direction:column}}

@@ -2473,7 +2473,6 @@ const tagTable = (r) => {
   const rng = (lo, hi, u) => has(lo) || has(hi) ? `${esc(has(lo) ? a[lo] : "?")}${has(hi) && a[hi] !== a[lo] ? "–" + esc(a[hi]) : ""} ${u}` : "";
   const code = r.tag_code || r.code;
   const cells = [
-    [L("K-nummer"), code ? `<b class="kcode">${esc(code)}</b>` : `<span class="muted">${L("intet")}</span>`],
     [L("Filament"), has("brand_name") || has("material_name") ? `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" "))}` : "", 2],
     [L("Materiale"), esc([a.material_type, a.material_class].filter(Boolean).join(" · ") || "")],
     [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
@@ -2486,7 +2485,9 @@ const tagTable = (r) => {
     [L("Rullens id"), has("instance_uuid") ? `<span title="${esc(a.instance_uuid)}">${esc(String(a.instance_uuid).slice(0, 8))}…</span>` : ""],
   ].filter(([, v]) => v);
   const errs = (r.errors || []).length ? `<div class="warn small tagerr">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
-  return `<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span class="tl">${k}</span><b>${v}</b></div>`).join("")}</div>${errs}`;
+  // the K-number is what ties the tag to the spool: big, in the same box as on the spool and the label
+  const kb = `<div class="tagk"><span class="tl">${L("K-nummer")}</span>${code ? `<span class="kbox lg">${esc(code)}</span>` : `<span class="muted small">${L("intet")}</span>`}</div>`;
+  return `<div class="tagwrap">${kb}<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span class="tl">${k}</span><b>${v}</b></div>`).join("")}</div></div>${errs}`;
 };
 // spools matching what is typed: the K-number first, then names – at most a handful
 const spoolHits = (list, q) => {
