@@ -2156,6 +2156,7 @@ const settingsPage = async () => {
       return { k, t, n: (st.days.find((d) => d.day === k) || {}).n || 0 }; });
     const maxd = Math.max(1, ...days.map((d) => d.n)), dfmt = (t) => t.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
     const mini = (title, list, label) => `<div><div class="small muted dsh">${title}</div>${list.length ? `<table class="dsmini">${list.map((x) => `<tr><td>${label(x)}</td><td class="num">${x.n}</td></tr>`).join("")}</table>` : `<div class="small muted">–</div>`}</div>`;
+    const wasOpen = !!$("details", el)?.open, showBots = !!$("#dlBots", el)?.checked;   // keep the log open (and robots shown) over the 30 s refresh
     el.innerHTML = `<div class="row sp"><h3 class="chead" style="margin:0">${L("Besøg på demoen")}</h3><span class="row small" style="gap:var(--sp-1)"><span class="pill ${st.now.inside ? "ok" : ""}">${L`${st.now.inside} kigger nu`}</span><span class="pill ${st.now.waiting ? "warn" : ""}">${L`${st.now.waiting} i kø`}</span><span class="muted">${L`plads til ${st.now.max} ad gangen`}</span></span></div>
       <div class="dsgrid">
         <div>
@@ -2168,11 +2169,26 @@ const settingsPage = async () => {
         ${mini(L("Byer – 30 dage"), st.cities || [], (c) => `${cc(c.country)} ${esc(c.city)}<span class="muted">, ${esc(cname(c.country))}</span>`)}
       </div>
       ${st.visitors.robots ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`🤖 Link-robotter de sidste 30 dage: ${st.visitors.robots} – fx Facebook, der henter preview-billedet. De tælles ikke med som besøgende og frigiver deres plads efter få sekunder.`}</div>` : ""}
-      ${st.log.length ? `<details class="small" style="margin-top:var(--sp-3)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Sted")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
-        ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${cc(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}${esc(cname(v.country))}</td><td>${v.bot ? `<span class="pill">🤖 ${L("robot")}</span> ` : ""}${v.live && !v.bot ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
+      ${st.log.length ? (() => {
+        // newest first by arrival time, one heading per day (local time), robots hidden unless asked for
+        const lg = st.log.slice().sort((x, y) => y.first - x.first), nb = lg.filter((v) => v.bot).length;
+        const dk = (t) => { const d = new Date(t * 1000), t0 = new Date(); t0.setHours(0, 0, 0, 0); const n = Math.round((t0 - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+          return n === 0 ? L("I dag") : n === 1 ? L("I går") : d.toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" }); };
+        let last = "";
+        const rowsH = lg.map((v) => { const h = dk(v.first), head = h !== last ? `<tr class="dlday"><th colspan="4">${esc(h)}</th></tr>` : ""; last = h;
+          return head + `<tr${v.bot ? ' class="dlbot"' : ""}><td class="num">${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td>
+            <td class="dlplace">${cc(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}<span class="muted">${esc(cname(v.country))}</span>${v.bot ? ` <span class="pill" title="${esc(L("Link-robot"))}">🤖</span>` : ""}${v.live && !v.bot ? ` <span class="pill ok">${L("nu")}</span>` : ""}</td>
+            <td class="num">${v.minutes} min</td><td class="num muted">${v.pages} · ${v.hits}</td></tr>`; }).join("");
+        return `<details class="small" style="margin-top:var(--sp-3)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary>
+          ${nb ? `<label class="row small" style="margin-top:var(--sp-1)"><input type="checkbox" id="dlBots"> ${L`Vis link-robotter (${nb})`}</label>` : ""}
+          <table class="dslog hidebots"><tr><th>${L("Tid")}</th><th>${L("Sted")}</th><th class="num">${L("Tid inde")}</th><th class="num" title="${esc(L("Sider · klik"))}">${L("Sider")}<br>${L("klik")}</th></tr>${rowsH}</table></details>`;
+      })() : ""}
       ${st.log.length && st.log.every((v) => v.country === "??") ? `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → dit domæne → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.")}</div>` : ""}
       ${st.log.some((v) => v.country !== "??") && !st.log.some((v) => v.city) ? `<div class="issue small" style="margin-top:var(--sp-2)">${L("Vil du også se byen? Slå det til: Cloudflare → dit domæne → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.")}</div>` : ""}
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
+    const dt0 = $("details", el), cb = $("#dlBots", el), tb = $(".dslog", el);
+    if (dt0) dt0.open = wasOpen;
+    if (cb && tb) { cb.checked = showBots; tb.classList.toggle("hidebots", !showBots); cb.onchange = () => tb.classList.toggle("hidebots", !cb.checked); }
   };
   statsShow(); const statsT = setInterval(statsShow, 30000);
   // one day hour by hour: how many were inside at once, the cap, and when people had to wait
