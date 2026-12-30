@@ -2543,9 +2543,9 @@ async function weighSpool(s, after) {
     const tick = async () => { if (!$("#dlg").open || !$("#wW")) return;
       try { const r = await api("/api/station/scale");
         if (!r.ok || r.stable) { $("#wW").textContent = lcdG(r); $("#wU").textContent = lcdU(r); }
-        $("#wS").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || "");
+        lcdMsg($("#wS"), r);
         if (r.ok && r.stable && !typed && r.grams > 0 && String(f.g.value) !== String(r.grams)) { f.g.value = r.grams; net(); } }
-      catch (e) { $("#wS").textContent = LS(e.message); }
+      catch (e) { lcdMsg($("#wS"), { ok: false, error: e.message }); }
       setTimeout(tick, 1200); };
     tick();
   }
@@ -2559,6 +2559,14 @@ const lcdG = (r) => {
   return u === "g" ? String(Math.round(v)) : u === "kg" ? Number(v).toFixed(3) : Number(v).toFixed(u === "lb" ? 2 : 1);
 };
 const lcdU = (r) => (r && r.unit) || "g";
+// the line under the display: one or two words; the station's full message is in the tooltip
+const lcdMsg = (el, r) => {
+  const e = r.ok ? "" : String(r.error || "");
+  el.textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …"))
+    : /DYMO|fundet|found/i.test(e) ? L("vægten er slukket") : /sender ikke|sends nothing/i.test(e) ? L("tryk på vægtens tænd-knap")
+    : /capacity|kapacitet/i.test(e) ? L("for tungt") : L("ingen vægt");
+  el.title = r.ok ? "" : LS(e);
+};
 async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
@@ -2598,7 +2606,7 @@ async function stationSettings() {
       try {   // a moving scale sends numbers on the way: show only settled weights, keep the last one meanwhile
         const r = await api("/api/station/scale");
         if (!r.ok || r.stable) { $("#stW").textContent = lcdG(r); $("#stU").textContent = lcdU(r); }
-        $("#stWs").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || "");
+        lcdMsg($("#stWs"), r);
       } catch {}
       setTimeout(tick, 1500);
     };

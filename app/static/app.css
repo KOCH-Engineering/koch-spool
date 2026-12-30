@@ -564,3 +564,5 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .wchange{margin-top:var(--sp-2);font-size:.95rem}
 .verbadge{font-family:"B612 Mono",ui-monospace,monospace;font-weight:700;font-size:.85rem;padding:.1rem .5rem;border-radius:6px;background:var(--ink);color:#fff;letter-spacing:.03em}.verbadge.old{background:var(--warn)}
 h2 .pill,h2 button{font-weight:400}
+.sttiles .stscale{flex:0 0 13.2rem;max-width:13.2rem}.stscale>.small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:600px){.sttiles .stscale{flex:1 1 100%;max-width:none}}
