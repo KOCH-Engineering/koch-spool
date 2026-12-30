@@ -558,3 +558,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .sttiles .stscale{justify-content:space-between}
 .sttiles .stnfc{display:flex;flex-direction:column}
 .sttiles .stnfc .stwrow{margin-top:auto}
+.ico{vertical-align:-.16em}
+/* the weigh dialog: the same digital display as the station card */
+.wlcd{border-radius:var(--r);padding:.55rem .8rem;margin:var(--sp-2) 0}
+.wchange{margin-top:var(--sp-2);font-size:.95rem}

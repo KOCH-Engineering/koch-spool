@@ -1000,7 +1000,7 @@ route("spool", async ([id]) => {
   ${fband}
   ${s.loan_to ? L`<div class="card upd row sp" style="margin:-.3rem 0 .8rem;align-items:center"><div>Lånt ud til <b>${esc(s.loan_to)}</b> siden ${dt(s.loan_since)}${s.loan_out_g != null ? L` · ${gr(s.loan_out_g)} da den gik` : ""}</div><button class="pri sm" id="ret">Modtag retur og vej</button></div>` : ""}
   <div class="sgrid2">
-    <div class="card facts"><div class="row chead"><b>Rulle</b><span class="kbox lg">${esc(s.code)}</span></div><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">⚖️ Vej</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
+    <div class="card facts"><div class="row chead"><b>Rulle</b><span class="kbox lg">${esc(s.code)}</span></div><div><div class="muted small">Tilbage</div><div class="big">${gr(s.remaining_g)}</div>${bar(s.pct, s.pct != null && s.pct < 15)}<div class="small muted">${s.pct != null ? s.pct + L(" % af ") + gr(f.nominal_g) : ""}${s.gross_g ? L` · sidst vejet ${gr(s.gross_g)} brutto` : ""}</div><div class="row actions sm"><button class="pri" id="weigh">${I_SCALE} ${L("Vej")}</button><button id="use">− Brugt</button><button id="adj">Ret restmængde</button></div></div>
     <div><dl class="kv"><dt>Placering</dt><dd>${esc(s.location || "–")}${s.slot ? " · " + esc(s.slot) : ""}</dd><dt>Status</dt><dd>${{ active: L("Aktiv"), empty: L("Tom"), archived: L("Arkiveret") }[s.status] || s.status}</dd>
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? kr(s.price, s.currency) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
@@ -1057,39 +1057,7 @@ route("spool", async ([id]) => {
       toast(r.borrower_used_g != null ? L`${s.loan_to} brugte ${gr(r.borrower_used_g)}` : L("Modtaget retur (ikke vejet)")); render();
     });
   };
-  $("#weigh").onclick = async () => {
-    const pk = await api("/api/packaging");
-    const last = lsGet("weighPack") || "";
-    dialog(L`<h2>Vej rullen</h2><p class="muted small">Læg rullen på vægten og skriv bruttovægten (med spole). Tom spole: ${gr(s.empty_eff)}.</p>
-    <label class="f">Bruttovægt (g)<input name="g" inputmode="decimal" autofocus required></label>
-    <div style="margin-top:var(--sp-3)"><div class="small muted" style="margin-bottom:.3rem">Ligger rullen stadig i emballagen?</div>
-      <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag" ${last.includes("bag") ? "checked" : ""}> I plastikpose – trækkes fra: <input name="bag_g" inputmode="decimal" value="${pk.bag_g}" style="width:4.5rem"> g</label>
-      <label class="row small" style="gap:.4rem;margin-top:var(--sp-1)"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> I papæske – trækkes fra: <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g</label>
-      ${!pk.bag_set || !pk.box_set ? L`<div class="small muted" style="margin-top:var(--sp-1)">Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.</div>` : ""}</div>
-    <div class="small" id="wNet" style="margin-top:var(--sp-2)"></div>
-    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
-    async (form) => {
-      if (+form.bag_g.value !== pk.bag_g || +form.box_g.value !== pk.box_g) await put("/api/packaging", { bag_g: form.bag_g.value, box_g: form.box_g.value });
-      lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
-      await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), L("Vejet")); render();
-    });
-    // the station's scale: fill in the weight by itself while the spool lies on it (until the field is typed in)
-    if (await stationOn()) {
-      const wf = $("#dlgForm"); let typed = false; wf.g.addEventListener("input", () => (typed = true));
-      wf.g.insertAdjacentHTML("afterend", `<span class="small muted" id="wLive">${L("Læser stationens vægt …")}</span>`);
-      const tick = async () => { if (!$("#dlg").open || !$("#wLive")) return;
-        try { const r = await api("/api/station/scale"); $("#wLive").innerHTML = r.ok ? L`📡 Stationens vægt: <b>${gr(r.grams)}</b>${r.stable ? "" : " …"}` : esc(LS(r.error || ""));
-          if (r.ok && r.stable && !typed && r.grams > 0) { wf.g.value = r.grams; wf.g.dispatchEvent(new Event("input")); typed = false; } }
-        catch (e) { $("#wLive").textContent = e.message; }
-        setTimeout(tick, 1200); };
-      tick();
-    }
-    const f = $("#dlgForm");
-    const net = () => { const g = parseFloat(String(f.g.value).replace(",", ".")); if (!g || s.empty_eff == null) { $("#wNet").textContent = ""; return; }
-      const n = g - s.empty_eff - (f.bag.checked ? +String(f.bag_g.value).replace(",", ".") || 0 : 0) - (f.box.checked ? +String(f.box_g.value).replace(",", ".") || 0 : 0);
-      $("#wNet").innerHTML = L`Filament tilbage: <b>${gr(Math.max(0, n))}</b>`; };
-    ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
-  };
+  $("#weigh").onclick = () => weighSpool(s, render);
   $("#use").onclick = () => dialog(L`<h2>Brugt filament</h2><label class="f">Gram<input name="g" inputmode="decimal" autofocus required></label><label class="f">Note<input name="n" placeholder="fx testprint"></label>
     <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Træk fra</button></div>`, async (form) => { await run(() => post(`/api/spools/${s.id}/use`, { grams: form.g.value, note: form.n.value }), L("Trukket fra")); render(); });
   $("#adj").onclick = () => dialog(L`<h2>Ret restmængde</h2><label class="f">Tilbage (g)<input name="g" inputmode="decimal" value="${esc(s.remaining_g ?? "")}" autofocus></label>
@@ -2528,6 +2496,61 @@ const spoolHits = (list, q) => {
   const hits = list.filter((x) => (n && String(x.id).startsWith(n[1])) || name(x).includes(q) || x.code.toLowerCase().includes(q));
   return hits.sort((x, y) => (n ? (x.id === +n[1] ? -1 : y.id === +n[1] ? 1 : 0) : 0)).slice(0, 7);
 };
+// a small line icon of a digital scale (platform + display) – used on the weigh buttons
+const I_SCALE = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M12 6v3"/><rect x="3.5" y="9" width="17" height="10" rx="2.2"/><rect x="8.5" y="12" width="7" height="3.6" rx=".7"/></svg>`;
+
+// weigh a spool: the station's scale live on the same digital display as in Settings, what changes (before → after),
+// and a second "are you sure" when the new amount is far from what the spool had
+async function weighSpool(s, after) {
+  const pk = await api("/api/packaging");
+  const last = lsGet("weighPack") || "";
+  const live = await stationOn();
+  let sure = false;
+  dialog(L`<h2>Vej ${esc(s.code)}</h2><p class="muted small">Læg rullen på vægten${live ? "" : L(" og skriv bruttovægten (med spole)")}. Tom spole: ${gr(s.empty_eff)}.</p>
+    ${live ? `<div class="stscale wlcd"><div class="small">${L("Stationens vægt")}</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="wW">----</span></span><span class="u" id="wU">g</span></div><div class="small" id="wS">${L("Læser stationens vægt …")}</div></div>` : ""}
+    <label class="f">${live ? L("Bruttovægt (g) – fyldes ud af vægten") : L("Bruttovægt (g)")}<input name="g" inputmode="decimal" ${live ? "" : "autofocus"} required></label>
+    <div style="margin-top:var(--sp-3)"><div class="small muted" style="margin-bottom:.3rem">${L("Ligger rullen stadig i emballagen?")}</div>
+      <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag" ${last.includes("bag") ? "checked" : ""}> ${L("I plastikpose – trækkes fra:")} <input name="bag_g" inputmode="decimal" value="${pk.bag_g}" style="width:4.5rem"> g</label>
+      <label class="row small" style="gap:.4rem;margin-top:var(--sp-1)"><input type="checkbox" name="box" ${last.includes("box") ? "checked" : ""}> ${L("I papæske – trækkes fra:")} <input name="box_g" inputmode="decimal" value="${pk.box_g}" style="width:4.5rem"> g
+      ${!pk.bag_set || !pk.box_set ? `<div class="small muted" style="margin-top:var(--sp-1)">${L("Vægtene er anslået – vej en tom pose og en tom æske én gang og ret tallene. De huskes til næste gang.")}</div>` : ""}</div>
+    <div class="wchange" id="wNet"></div>
+    <div class="row" style="margin-top:var(--sp-3)"><button class="pri" id="wSave">${I_SCALE} ${L`Gem på ${esc(s.code)}`}</button></div>`,
+    async (form) => {
+      const n = netOf();
+      if (!sure && n != null && bigJump(n)) {
+        sure = true;
+        $("#wNet").insertAdjacentHTML("beforeend", `<div class="issue warn small" style="margin-top:var(--sp-1)">${L`Det er langt fra de ${gr(s.remaining_g)}, rullen havde. Er det den rigtige rulle, og ligger den alene på vægten? Tryk Gem igen for at gemme alligevel.`}</div>`);
+        $("#wSave").innerHTML = `${I_SCALE} ${L("Gem alligevel")}`;
+        return false;
+      }
+      if (+form.bag_g.value !== pk.bag_g || +form.box_g.value !== pk.box_g) await put("/api/packaging", { bag_g: form.bag_g.value, box_g: form.box_g.value });
+      lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
+      await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), L`Vejet – ${esc(s.code)} har nu ${gr(n)}`);
+      if (after) after();
+    });
+  const f = $("#dlgForm");
+  const num = (v) => +String(v).replace(",", ".") || 0;
+  const netOf = () => { const g = parseFloat(String(f.g.value).replace(",", ".")); if (!g || s.empty_eff == null) return null;
+    return Math.max(0, g - s.empty_eff - (f.bag.checked ? num(f.bag_g.value) : 0) - (f.box.checked ? num(f.box_g.value) : 0)); };
+  const bigJump = (n) => s.remaining_g != null && Math.abs(n - s.remaining_g) > Math.max(50, 0.3 * Math.max(s.remaining_g, n));
+  const net = () => { sure = false; $("#wSave").innerHTML = `${I_SCALE} ${L`Gem på ${esc(s.code)}`}`;
+    const n = netOf();
+    $("#wNet").innerHTML = n == null ? (s.empty_eff == null && f.g.value ? `<span class="small warn">${L("Den tomme spoles vægt mangler – sæt den på filamentet, så kan filamentet regnes ud.")}</span>` : "")
+      : L`<b class="kcode">${esc(s.code)}</b>: ${s.remaining_g != null ? `${gr(s.remaining_g)} → ` : ""}<b>${gr(n)}</b> filament tilbage`; };
+  ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
+  if (live) {   // the station's scale: fill in the weight by itself while the spool lies on it (until the field is typed in)
+    let typed = false; f.g.addEventListener("input", (e) => { if (e.isTrusted) typed = true; });
+    const tick = async () => { if (!$("#dlg").open || !$("#wW")) return;
+      try { const r = await api("/api/station/scale");
+        if (!r.ok || r.stable) { $("#wW").textContent = lcdG(r); $("#wU").textContent = lcdU(r); }
+        $("#wS").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || "");
+        if (r.ok && r.stable && !typed && r.grams > 0 && String(f.g.value) !== String(r.grams)) { f.g.value = r.grams; net(); } }
+      catch (e) { $("#wS").textContent = LS(e.message); }
+      setTimeout(tick, 1200); };
+    tick();
+  }
+}
+
 // the station's weight as a seven-segment display: whole grams, right-aligned over faint "8888" segments
 // shown in the unit the scale itself is set to (g, kg, oz or lb) – the app still stores grams
 const lcdG = (r) => {
@@ -2562,11 +2585,11 @@ async function stationSettings() {
     if (!d.configured || d.error || !d.status) { box.innerHTML = ""; return; }
     box.innerHTML = L`<div class="sttiles">
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
-      <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
-        <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
+      <div class="card sttile stnfc"><div class="small muted">Rullen på stationen</div>
+        <div class="row" style="margin-top:var(--sp-1);flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stRead" title="Læs tagget, der ligger på læseren – så vælges rullen selv">📶 Læs tag</button></div>
         <div class="small" id="stNfc" style="margin:var(--sp-1) 0"></div>
-        <div class="row stwrow" style="flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div></div>
-      <div class="card sttile sttag" id="stTag"><div class="small muted">Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.</div></div></div>`;
+        <div class="row stwrow"><button type="button" id="stWeigh" disabled>${I_SCALE} Gem vægten</button><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div></div>
+      <div class="card sttile sttag" id="stTag"><div class="small muted">Vælg en rulle – eller læs dens tag – så ses her, hvad der står på tagget.</div></div></div>`;
     const tick = async () => {
       if (!document.body.contains($("#stW"))) return;
       try {   // a moving scale sends numbers on the way: show only settled weights, keep the last one meanwhile
@@ -2596,8 +2619,8 @@ async function stationSettings() {
         list.querySelectorAll("[data-k]").forEach((b) => { b.onmousedown = (ev) => { ev.preventDefault(); choose(SP.find((x) => x.id === +b.dataset.k)); }; });
       }
       const v = $("#stK").value, sp = findK(v), my = ++seq;
-      pick = sp || null; $("#stWrite").disabled = !sp;
-      if (!v.trim()) { $("#stTag").innerHTML = `<div class="small muted">${L("Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.")}</div>`; return; }
+      pick = sp || null; $("#stWrite").disabled = $("#stWeigh").disabled = !sp;
+      if (!v.trim()) { $("#stTag").innerHTML = `<div class="small muted">${L("Vælg en rulle – eller læs dens tag – så ses her, hvad der står på tagget.")}</div>`; return; }
       if (!sp) { $("#stTag").innerHTML = `<div class="small muted">${L("Vælg en rulle i listen – eller skriv dens K-nummer")}</div>`; return; }
       try { const r = await api(`/api/spools/${sp.id}/openprinttag`); if (my === seq) showTag(L("Følgende bliver skrevet på tagget"), r); }
       catch (e) { if (my === seq) $("#stTag").innerHTML = `<div class="warn small">${esc(LS(e.message))}</div>`; }
@@ -2607,11 +2630,13 @@ async function stationSettings() {
       try {
         const r = await post("/api/station/tag/read", {});
         const m = r.main || {};
+        if (r.spool_id && SP.some((x) => x.id === r.spool_id)) { $("#stK").value = r.code; pick = SP.find((x) => x.id === r.spool_id); $("#stWrite").disabled = $("#stWeigh").disabled = false; }
         showTag(L("På tagget nu"), { ...r, code: null, tag_code: (r.aux || {})["65400"] || (r.aux || {}).general_purpose_range_user === "KOCHSPL" && r.code || "" });
         msg(r.code ? L`Tagget hører til <a href="#/spool/${r.spool_id}"><b class="kcode">${esc(r.code)}</b></a> ${esc([m.brand_name, m.material_name].filter(Boolean).join(" "))}`
           : L`Tagget kender appen ikke${m.brand_name ? ": " + esc([m.brand_name, m.material_name].filter(Boolean).join(" ")) : ""} <span class="muted">(UID ${esc(r.uid || "?")})</span>`);
       } catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
     };
+    $("#stWeigh").onclick = () => { const sp = findK($("#stK").value); if (sp) weighSpool(sp, () => api("/api/spools").then((l) => { SP = l; }).catch(() => {})); };
     $("#stWrite").onclick = async () => {
       const sp = findK($("#stK").value), n = sp ? [0, sp.id] : null;
       if (!n) { msg(`<span class="warn">${L("Skriv rullens K-nummer, fx K029")}</span>`); $("#stK").focus(); return; }
