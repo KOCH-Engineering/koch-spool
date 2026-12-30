@@ -35,6 +35,8 @@ footer{max-width:1180px;margin:0 auto;padding:0 1rem 2rem;color:var(--muted);fon
 .pill.acc{background:#fff0e6;color:var(--acc2)}
 .pill.err{background:#fde8ef;color:var(--err)}
 .pill.ok{background:#e6f6ea;color:var(--ok)}
+.pill.who{background:#e7effc;color:#1f4f9c;font-weight:600}   /* name tag on a trusted friend's filament */
+.whotabs{margin:var(--sp-2) 0 0}
 .pill.warn{background:#fff3e0;color:var(--warn)}
 .bar{height:7px;background:#eceff2;border-radius:9px;overflow:hidden;margin:.35rem 0}
 .bar>i{display:block;height:100%;background:var(--acc)}

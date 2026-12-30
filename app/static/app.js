@@ -207,7 +207,7 @@ function trustedDialog(t, done) {
     <div class="form"><label class="f full">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><label class="f full">E-mail (til invitationen)<input name="email" type="email" value="${esc(t.email || "")}" placeholder="navn@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
     <label class="row small full"><input type="checkbox" name="sharing" ${t.sharing ? "checked" : ""}> Personen må se mit lager (filament og mængde)</label>
     <label class="row small full"><input type="checkbox" name="share_counts" ${t.share_counts ? "checked" : ""}> … og antal ruller</label>
-    <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> … og hvor rullerne ligger (rum og placering)</label>
+    <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> Del også hvor rullerne ligger (rum og placering)</label><div class="small muted">Fra som standard – uden den kan personen ikke se, hvor dine ruller er.</div>
     <label class="f full">Personens link (valgfrit – så kan du se personens lager)<input name="their_link" value="" placeholder="${t.following ? L("gemt – lad stå tomt for at beholde det") : "https://…|…"}"></label></div>
     <p class="small muted">Priser og K-numre deles aldrig. Slår du delingen fra, holder linket op med at virke med det samme.</p>
     <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
@@ -1845,7 +1845,10 @@ const CURS = ["DKK", "EUR", "SEK", "NOK", "USD", "GBP", "CHF", "PLN", "CZK"];
 const curSel = (name, v) => { v = (v || "DKK").toUpperCase(); return `<select name="${name}" class="cursel">${(CURS.includes(v) ? CURS : [v, ...CURS]).map((c) => `<option ${c === v ? "selected" : ""}>${c}</option>`).join("")}</select>`; };
 const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
 route("stock", async (_, q) => {
-  const d = await api("/api/stock");
+  // whose stock: mine (default), one trusted friend's (their id) or everybody's ("all") – friends only share totals per filament
+  const [d, tr] = await Promise.all([api("/api/stock"), VERSION.demo ? null : api("/api/trusted").catch(() => null)]);
+  const friends = (tr?.items || []).filter((t) => t.following), who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
+  if (who) return stockOthers(d, friends, who, q);
   const view = q.view || "spools";
   // sorting: click a column heading (again = the other way); remembered per view
   let mem = {}; try { mem = JSON.parse(localStorage.getItem("stockSort") || "{}"); } catch (e) { /* private mode */ }
@@ -1903,7 +1906,7 @@ route("stock", async (_, q) => {
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
   const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
   app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
-  <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
+  ${whoTabs(friends, "")}<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
     ${d.fx && (Object.keys(d.fx.rates).length || d.fx.unknown.length) ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Samlet værdi i DKK")} · ${Object.entries(d.fx.rates).map(([k, v]) => `1 ${esc(k)} = ${v.toLocaleString(LOCALE, { minimumFractionDigits: 4 })} kr`).join(" · ")} (${d.fx.source === "ECB" && d.fx.date ? L`ECB-kurs ${new Date(d.fx.date).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}` : L`kronens faste centralkurs – dagens kurs kunne ikke hentes`})${d.fx.unknown.length ? " · " + L`kender ikke kursen for ${esc(d.fx.unknown.join(", "))} – tæller ikke med` : ""}</div>` : ""}
@@ -1911,6 +1914,51 @@ route("stock", async (_, q) => {
   <div class="tabbar"><div class="tabs"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>${bar}</div>
   ${body}`;
 });
+
+// "Mit lager · Kim · Alle" – only when you follow at least one trusted person's stock
+function whoTabs(friends, who) {
+  if (!friends.length) return "";
+  const t = [["", L("📦 Mit lager")], ...friends.map((f) => [String(f.id), "👤 " + f.name]), ["all", L("Alle")]];
+  return `<div class="tabs whotabs">${t.map(([k, v]) => `<a href="#/stock${k ? "?who=" + encodeURIComponent(k) : ""}" class="${who === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
+}
+const whoTag = (n) => (n ? `<span class="pill who">👤 ${esc(n)}</span>` : "");
+// a friend's stock, or everybody's together – one row per filament, the owner's name on the rows that are not yours
+async function stockOthers(d, friends, who, q) {
+  const pick = who === "all" ? friends : friends.filter((f) => String(f.id) === who);
+  const got = await Promise.all(pick.map(async (f) => { try { return { f, s: await api(`/api/trusted/${f.id}/stock`) }; } catch (e) { return { f, err: e.message }; } }));
+  let rowsA = [];
+  if (who === "all") rowsA = d.items.filter((i) => i.spools).map((i) => ({ id: i.id, brand: i.brand, name: i.name, type: i.type, color: i.color, grams: i.grams, spools: i.spools, owner: "" }));
+  for (const g of got) if (g.s) rowsA.push(...g.s.items.map((i) => ({ ...i, owner: g.f.name })));
+  const txt = (a, b) => String(a || "").localeCompare(String(b || ""), LOCALE, { numeric: true, sensitivity: "base" });
+  const sort = q.sort || "type", rev = q.dir === "rev";
+  const C = {
+    name: (a, b) => txt(a.brand + " " + a.name, b.brand + " " + b.name) || txt(a.owner, b.owner),
+    type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name) || txt(a.owner, b.owner),
+    owner: (a, b) => (!b.owner) - (!a.owner) || txt(a.owner, b.owner) || txt(a.type, b.type) || txt(a.brand + a.name, b.brand + b.name),
+    spools: (a, b) => (b.spools || 0) - (a.spools || 0),
+    grams: (a, b) => b.grams - a.grams,
+  };
+  const list = rowsA.slice().sort(C[sort] || C.type); if (rev) list.reverse();
+  const link = (o) => "#/stock?" + new URLSearchParams({ who, sort, ...o }).toString();
+  const th = (key, label, right) => `<th class="sortable"${sort === key ? ` data-dir="${(key === "grams" || key === "spools") !== rev ? "desc" : "asc"}"` : ""}${right ? ' style="text-align:right"' : ""}><a href="${link({ sort: key, dir: sort === key && !rev ? "rev" : "" })}">${label}</a></th>`;
+  const hasN = list.some((x) => x.spools != null), hasLoc = list.some((x) => x.locations?.length), ownerCol = who === "all";
+  const sumG = list.reduce((t, x) => t + (x.grams || 0), 0);
+  const types = Object.values(list.reduce((m, x) => { const t = (m[x.type] ||= { type: x.type, grams: 0, n: 0 }); t.grams += x.grams || 0; t.n++; return m; }, {})).sort((a, b) => b.grams - a.grams);
+  const maxG = Math.max(1, ...types.map((t) => t.grams));
+  const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
+  const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
+  const when = got.find((g) => g.s?.fetched)?.s.fetched;
+  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a></div></div>
+  ${whoTabs(friends, who)}${errs}
+  <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${L`${list.length} filamenter`}</span></div>
+    <div class="small muted">${who === "all" ? L("Dit lager og dem du følger") : L("Delt med dig – kun visning")}</div></div>
+    <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.n === 1 ? L("1 filament") : L`${t.n} filamenter`}</span></div>`).join("")}</div>
+    ${when ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`Hentet ${new Date(when * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`}</div>` : ""}</div>
+  <div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
+  ${list.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.owner ? `${esc(x.brand)} ${esc(x.name)}` : `<a href="#/filament/${x.id}">${esc(x.brand)} ${esc(x.name)}</a>`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
+    ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}${hasN ? `<td style="text-align:right">${x.spools ?? "–"}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td>${hasLoc ? `<td class="small">${esc((x.locations || []).join(", ")) || "–"}</td>` : ""}</tr>`).join("") || L`<tr><td colspan="7" class="muted">Intet delt endnu.</td></tr>`}
+  <tr><th></th><th>I alt</th><th></th>${ownerCol ? "<th></th>" : ""}${hasN ? `<th style="text-align:right">${list.reduce((t, x) => t + (x.spools || 0), 0)}</th>` : ""}<th style="text-align:right">${gr(sumG)}</th>${hasLoc ? "<th></th>" : ""}</tr></table></div>`;
+}
 
 // ------------------------------------------------------------------ settings
 async function brotherSettings() {

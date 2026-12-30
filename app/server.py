@@ -3430,7 +3430,7 @@ def shared_stock(t: str = ""):
             it = {"brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"], "grams": round(sum(x["remaining_g"] or 0 for x in sp))}
             if who["share_counts"]:
                 it["spools"] = len(sp)
-            if who["share_locations"]:
+            if who["share_locations"]:      # only when the owner has switched it on for this person (off by default)
                 it["locations"] = sorted({" · ".join(v for v in (x["room"], x["loc"]) if v) for x in sp if x["loc"]})
             items.append(it)
         return {"owner": _meta(c, "share_name") or APP_NAME, "for": who["name"], "generated": now(), "items": items}

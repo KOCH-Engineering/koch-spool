@@ -1,5 +1,16 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Del også hvor rullerne ligger (rum og placering)": "Also share where the spools are (room and place)",
+  "Fra som standard – uden den kan personen ikke se, hvor dine ruller er.": "Off by default – without it the person cannot see where your spools are.",
+  "📦 Mit lager": "📦 My stock",
+  "Alles lager": "Everyone's stock",
+  "{}s lager": "{}'s stock",
+  "Dit lager og dem du følger": "Your stock and the people you follow",
+  "Delt med dig – kun visning": "Shared with you – view only",
+  "Hentet {}": "Fetched {}",
+  "Ejer": "Owner",
+  "Mit": "Mine",
+  "Intet delt endnu.": "Nothing shared yet.",
   "filter anbefales": "filter recommended",
   "højtemperatur": "high temperature",
   "uden pigment": "no pigment",

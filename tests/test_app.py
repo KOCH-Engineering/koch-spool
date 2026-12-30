@@ -685,3 +685,24 @@ def test_demo_link_robots_are_counted_apart_and_free_their_place(srv):
     assert any(v["bot"] for v in st["log"])
     import time as _t
     assert sum(1 for t in s._demo_in.values() if _t.time() - t <= s.DEMO_IDLE - 60) == 1   # the robot's place runs out in ~10 s
+
+
+# ---------------- trusted people only learn where the spools lie when the owner switches it on
+def test_shared_stock_hides_locations(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Test", "name": "PETG Black", "type": "PETG"}).json()["id"]
+    c.post("/api/spools", json={"filament_id": fid, "count": 2})
+    with s.tx() as db:
+        rid = db.execute("INSERT INTO rooms(name) VALUES('Værksted')").lastrowid
+        lid = db.execute("INSERT INTO locations(name, room_id) VALUES('Hylde 3', ?)", (rid,)).lastrowid
+        db.execute("UPDATE spools SET location_id=?", (lid,))
+    t = c.post("/api/trusted", json={"name": "Kim", "share": True}).json()   # default: place not shared
+    with s.tx() as db:
+        tok = s.one(db, "SELECT token FROM trusted WHERE id=?", t["id"])["token"]
+    out = c.get(f"/api/shared/stock?t={tok}").json()
+    assert out["items"][0]["grams"] > 0 and out["items"][0]["spools"] == 2
+    blob = json.dumps(out)
+    assert "Værksted" not in blob and "Hylde" not in blob and "locations" not in blob
+    assert t["share_locations"] is False
+    c.put(f"/api/trusted/{t['id']}", json={"share_locations": True})
+    assert "Hylde 3" in json.dumps(c.get(f"/api/shared/stock?t={tok}").json())
