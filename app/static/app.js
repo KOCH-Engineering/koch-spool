@@ -118,7 +118,11 @@ async function render() {
   }
   window.scrollTo(0, 0);
 }
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  // moving to another page (also with the phone's back button) closes an open dialog, so it does not stay on top of the new page
+  const dl = document.getElementById("dlg"); if (dl && dl.open && !dl.dataset.keep) dl.close();
+  render();
+});
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
 // ------------------------------------------------------------------ scan / lookup
@@ -1877,13 +1881,16 @@ route("stock", async (_, q) => {
     const sp = ordered(sp0, C[sort] || C.room);
     const sumG = sp.reduce((t, x) => t + x.grams, 0), sumV = sp.reduce((t, x) => t + (x.value_dkk || 0), 0);   // totals always in kroner
     bar = L`<div class="tabs">${[["*", L("Alle rum")], ...rooms.map((r) => [r, r || L("Uden rum")])].map(([k, v]) => `<a href="${link({ room: k })}" class="${(q.room ?? "*") === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
-    body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("room", L("Rum · placering"))}${th("grams", L("Tilbage"), 1)}${th("value", L("Værdi"), 1)}</tr>
+    body = L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("room", L("Rum · placering"))}${th("grams", L("Tilbage"), 1)}${th("value", L("Værdi"), 1)}</tr>
     ${sp.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td><a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a></td>
       <td><a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a></td><td><span class="pill">${mt(x.type)}</span></td>
       <td class="small">${x.room ? `<b>${esc(x.room)}</b>${x.location ? " · " : ""}` : ""}${esc(x.location || (x.room ? "" : "–"))}</td>
       <td class="gcell"><span class="gwrap">${x.pct != null ? `<span class="bar ${x.pct < 15 ? "low" : ""}"><i style="width:${Math.min(100, x.pct)}%"></i></span>` : ""}<span>${gr(x.grams)}</span></span></td>
       <td style="text-align:right;white-space:nowrap">${x.value != null ? kr(x.value, x.currency) : "–"}</td></tr>`).join("") || L`<tr><td colspan="7" class="muted">Ingen ruller her.</td></tr>`}
     <tr><th></th><th>${L`${sp.length} ruller`}</th><th></th><th></th><th></th><th style="text-align:right">${gr(sumG)}</th><th style="text-align:right">${sumV ? kr(sumV) : "–"}</th></tr></table></div>`;
+    body += mlist(sp.map((x) => mrow({ href: `#/spool/${x.id}`, color: x.color, code: x.code, name: `${x.brand} ${x.name}`, grams: x.grams,
+      sub: [mt(x.type), [x.room, x.location].filter(Boolean).map(esc).join(" · ")].filter(Boolean).join(" · "), right: x.value != null ? kr(x.value, x.currency) : "" })),
+      [L`${sp.length} ruller`, gr(sumG), sumV ? kr(sumV) : ""]);
   } else {
     const C = {
       type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name),
@@ -1896,16 +1903,19 @@ route("stock", async (_, q) => {
     };
     const items = ordered(d.items.filter((i) => q.all || i.spools), C[sort] || C.type);
     bar = L`<div class="tabs"><a href="${link({ all: q.all ? "" : "1" })}" class="${q.all ? "on" : ""}">Også uden ruller</a></div>`;
-    body = L`<div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("spools", L("Ruller"), 1)}${th("grams", L("Tilbage"), 1)}${th("list_price", L("Listepris"), 1)}${th("per_kg", L("Pr. kg"), 1)}${th("value", L("Værdi"), 1)}</tr>
+    body = L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${th("spools", L("Ruller"), 1)}${th("grams", L("Tilbage"), 1)}${th("list_price", L("Listepris"), 1)}${th("per_kg", L("Pr. kg"), 1)}${th("value", L("Værdi"), 1)}</tr>
     ${items.map((i) => `<tr><td class="swc">${sw(i.color)}</td><td><a href="#/filament/${i.id}">${esc(i.brand)} ${esc(i.name)}</a>${i.low ? L` <span class="pill err">lavt</span>` : ""}</td><td><span class="pill">${mt(i.type)}</span></td>
       <td style="text-align:right">${i.spools}</td><td style="text-align:right">${gr(i.grams)}</td>
       <td style="text-align:right">${i.list_price != null ? kr(i.list_price, i.currency) : L`<a class="small" href="#/filament/${i.id}">+ pris</a>`}</td>
       <td style="text-align:right">${kr(i.per_kg, i.currency)}</td><td style="text-align:right"><b>${i.priced ? kr(i.value, i.value_currency) : "–"}</b></td></tr>`).join("")}
     <tr><th></th><th>I alt</th><th></th><th style="text-align:right">${d.total.spools}</th><th style="text-align:right">${gr(d.total.grams)}</th><th></th><th></th><th style="text-align:right">${kr(d.total.value)}</th></tr></table></div>`;
+    body += mlist(items.map((i) => mrow({ href: `#/filament/${i.id}`, color: i.color, name: `${i.brand} ${i.name}`, grams: i.grams,
+      sub: [mt(i.type), i.spools === 1 ? L("1 rulle") : L`${i.spools} ruller`, i.low ? L`<span class="pill err">lavt</span>` : ""].filter(Boolean).join(" · "), right: i.priced ? kr(i.value, i.value_currency) : "" })),
+      [L("I alt"), gr(d.total.grams), d.total.value ? kr(d.total.value) : ""]);
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
   const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
-  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo hbtns"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   ${whoTabs(friends, "")}<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
@@ -1915,6 +1925,9 @@ route("stock", async (_, q) => {
   ${body}`;
 });
 
+// phone: the stock tables become one compact row per item – colour, name on one line, details below, grams on the right
+const mrow = (x) => `<a class="mrow"${x.href ? ` href="${x.href}"` : ""}><span class="swc">${sw(x.color)}</span><span class="mmain"><span class="mname">${x.code ? `<span class="kbox sm">${esc(x.code)}</span> ` : ""}${esc(x.name)}</span><span class="small muted msub">${x.sub}</span></span><span class="mright"><b>${gr(x.grams)}</b>${x.right ? `<span class="small muted">${x.right}</span>` : ""}</span></a>`;
+const mlist = (rows, total) => `<div class="card mlist">${rows.join("") || `<div class="muted small">${L("Ingen ruller her.")}</div>`}${total ? `<div class="mrow mtot"><span></span><span class="mmain small muted">${total[0]}</span><span class="mright"><b>${total[1]}</b>${total[2] ? `<span class="small muted">${total[2]}</span>` : ""}</span></div>` : ""}</div>`;
 // "Mit lager · Kim · Alle" – only when you follow at least one trusted person's stock
 function whoTabs(friends, who) {
   if (!friends.length) return "";
@@ -1948,16 +1961,19 @@ async function stockOthers(d, friends, who, q) {
   const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
   const when = got.find((g) => g.s?.fetched)?.s.fetched;
-  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row"><a class="btn" href="#/trusted">👥 Betroede</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/trusted">👥 Betroede</a></div></div>
   ${whoTabs(friends, who)}${errs}
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${L`${list.length} filamenter`}</span></div>
     <div class="small muted">${who === "all" ? L("Dit lager og dem du følger") : L("Delt med dig – kun visning")}</div></div>
     <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.n === 1 ? L("1 filament") : L`${t.n} filamenter`}</span></div>`).join("")}</div>
     ${when ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`Hentet ${new Date(when * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`}</div>` : ""}</div>
-  <div class="card" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
+  <div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
   ${list.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.owner ? `${esc(x.brand)} ${esc(x.name)}` : `<a href="#/filament/${x.id}">${esc(x.brand)} ${esc(x.name)}</a>`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
     ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}${hasN ? `<td style="text-align:right">${x.spools ?? "–"}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td>${hasLoc ? `<td class="small">${esc((x.locations || []).join(", ")) || "–"}</td>` : ""}</tr>`).join("") || L`<tr><td colspan="7" class="muted">Intet delt endnu.</td></tr>`}
-  <tr><th></th><th>I alt</th><th></th>${ownerCol ? "<th></th>" : ""}${hasN ? `<th style="text-align:right">${list.reduce((t, x) => t + (x.spools || 0), 0)}</th>` : ""}<th style="text-align:right">${gr(sumG)}</th>${hasLoc ? "<th></th>" : ""}</tr></table></div>`;
+  <tr><th></th><th>I alt</th><th></th>${ownerCol ? "<th></th>" : ""}${hasN ? `<th style="text-align:right">${list.reduce((t, x) => t + (x.spools || 0), 0)}</th>` : ""}<th style="text-align:right">${gr(sumG)}</th>${hasLoc ? "<th></th>" : ""}</tr></table></div>
+  ${mlist(list.map((x) => mrow({ href: x.owner ? "" : `#/filament/${x.id}`, color: x.color, name: `${x.brand} ${x.name}`, grams: x.grams,
+    sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), x.spools != null ? (x.spools === 1 ? L("1 rulle") : L`${x.spools} ruller`) : "", (x.locations || []).map(esc).join(", ")].filter(Boolean).join(" · ") })),
+    [L("I alt"), gr(sumG)])}`;
 }
 
 // ------------------------------------------------------------------ settings
