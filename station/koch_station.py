@@ -92,6 +92,7 @@ def find_dymo():
 
 
 _SCALE_PREV: dict = {}
+_LAST_APP: dict = {}
 
 
 def read_scale(timeout=1.5):
@@ -230,7 +231,7 @@ INFO_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta 
 <title>KOCH Spool station</title><style>body{font-family:system-ui,sans-serif;color:#1f2933;background:#f4f5f7;margin:0;display:grid;place-items:center;min-height:100vh}
 .c{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.6rem 1.8rem;max-width:30rem}.logo{height:3.4rem;display:block;margin-bottom:1rem}
 h1{font-size:1.35rem;margin:0}.sw{color:#6b7682;font-size:.95rem;margin:.2rem 0 1rem}.sw b{color:#1f2933;font-family:monospace}
-.dev{display:grid;gap:.35rem;margin:0 0 1rem}.dev div{display:flex;align-items:center;gap:.5rem}.d{width:9px;height:9px;border-radius:50%;background:#2f9e44;flex:0 0 auto}.d.off{background:#d6336c}
+.dev{display:grid;gap:.35rem;margin:0 0 1rem}.dev div{display:flex;align-items:baseline;gap:.5rem}.dev b{white-space:nowrap}.dev span.t{flex:1;min-width:0}.d{width:9px;height:9px;border-radius:50%;background:#2f9e44;flex:0 0 auto;align-self:flex-start;margin-top:.42em}.d.off{background:#d6336c}
 p{margin:.5rem 0;line-height:1.45}.m{color:#6b7682;font-size:.9rem}a{color:#b8470a}</style></head><body><div class="c">
 <img class="logo" alt="KOCH Spool" src="data:image/svg+xml;base64,{logo}">
 <h1>KOCH Spool station</h1>
@@ -263,6 +264,7 @@ class H(BaseHTTPRequestHandler):
             time.sleep(0.5)
             self._send(401, {"ok": False, "error": "Forkert stationsnøgle"})
             return False
+        _LAST_APP.update(t=time.time(), ip=self.client_address[0])   # the app (the server) reached us with the right key
         return True
 
     def do_GET(self):
@@ -270,9 +272,14 @@ class H(BaseHTTPRequestHandler):
             # what is plugged in – nothing secret: no weights, no tag contents, no key
             sc = read_scale(0.8)
             rd = READER.info()
-            row = lambda ok, name, txt: f'<div><span class="d{"" if ok else " off"}"></span><b>{name}</b> {html.escape(txt)}</div>'
+            row = lambda ok, name, txt: f'<div><span class="d{"" if ok else " off"}"></span><b>{name}</b><span class="t">{html.escape(txt)}</span></div>'
             dev = row(sc.get("ok"), "DYMO scale", "connected" if sc.get("ok") else "not found – plugged in and switched on?") \
                 + row(rd.get("ok"), "NFC reader", (rd.get("readers") or ["connected"])[0] if rd.get("ok") else "not found")
+            ago = time.time() - _LAST_APP.get("t", 0)
+            dev += row(ago < 300, "App server",
+                       (f"connected – {_LAST_APP['ip']}, last contact {int(ago)} s ago" if ago < 120 else
+                        f"last contact {int(ago // 60)} min ago from {_LAST_APP['ip']}") if _LAST_APP else
+                       "not connected yet – put this station's address and key into the app")
             b = INFO_PAGE.replace("{v}", VERSION).replace("{devices}", dev).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
