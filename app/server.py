@@ -3544,10 +3544,32 @@ def runs_summary(filament_id: int):
     return sorted(out, key=lambda g: -g["runs"])
 
 
+_raw: dict = {}      # printer id -> the last full replies from PrusaLink (status, job, info) – to see what a firmware reports
+
+
+def _flat_keys(o, pre=""):
+    out = set()
+    if isinstance(o, dict):
+        for k, v in o.items():
+            kp = f"{pre}.{k}" if pre else str(k)
+            out.add(kp)
+            out |= _flat_keys(v, kp)
+    elif isinstance(o, list) and o:
+        out |= _flat_keys(o[0], pre + "[]")
+    return out
+
+
 def poll_printer(p):
     st = {"id": p["id"], "name": p["name"], "ts": now(), "ok": False}
     try:
         s = _link_get(p, "/api/v1/status")
+        _raw.setdefault(p["id"], {})["status"] = s
+        _raw[p["id"]]["ts"] = now()
+        keys = sorted(_flat_keys(s))
+        if keys != _raw[p["id"]].get("keys"):            # the printer reports something new (e.g. a firmware with filament per tool): note which fields
+            if _raw[p["id"]].get("keys") is not None or len(keys) > 25:
+                applog("printer", f"{p['name']}: printerens status har felterne " + ", ".join(keys)[:500], "debug")
+            _raw[p["id"]]["keys"] = keys
         pr, jb = s.get("printer") or {}, s.get("job") or {}
         state = (pr.get("state") or "").upper()
         st.update(ok=True, state=state, state_da=STATE_DA.get(state, state.title()),
@@ -3562,6 +3584,7 @@ def poll_printer(p):
         if jb.get("id"):
             try:
                 j = _link_get(p, "/api/v1/job")
+                _raw.setdefault(p["id"], {})["job"] = {k: v for k, v in j.items() if k != "file"} | {"file": {k: v for k, v in (j.get("file") or {}).items() if k != "meta"}}
                 f = j.get("file") or {}
                 st["file"] = f.get("display_name") or f.get("name") or ""
                 st["grams"] = _grams_from_meta(f.get("meta"))
@@ -3641,6 +3664,15 @@ def printers_status():
     return out
 
 
+@app.get("/api/printers/{pid}/raw")
+def printer_raw(pid: int):
+    """Exactly what the printer last answered over PrusaLink (status, job, info) – to see what its firmware reports."""
+    r = _raw.get(pid)
+    if not r:
+        raise HTTPException(404, "Ingen svar fra printeren endnu – er den tændt og sat op med PrusaLink?")
+    return {k: v for k, v in r.items() if k != "keys"}
+
+
 @app.post("/api/printers/{pid}/test")
 def printer_test(pid: int):
     with tx() as c:
@@ -3695,6 +3727,7 @@ def sync_printer_config(p):
     if not info and not ver:
         raise HTTPException(502, "Printeren svarede ikke på /api/v1/info")
     raw = {"info": info, "version": ver}
+    _raw.setdefault(p["id"], {})["info"] = info
     upd = {}
     nd = _find(info, "nozzle_diameter")
     if isinstance(nd, (int, float)) and nd > 0:

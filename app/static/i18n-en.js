@@ -1,5 +1,7 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Printerens rå svar ↗": "The printer's raw answer ↗",
+  "~Ingen svar fra printeren endnu – er den tændt og sat op med PrusaLink?": "No answer from the printer yet – is it on and set up with PrusaLink?",
   "ingen rulle valgt": "no spool chosen",
   "{} brugt af {}": "{} used of {}",
   "tilbage efter printet: {}": "left after the print: {}",
