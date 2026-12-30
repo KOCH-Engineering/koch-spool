@@ -208,6 +208,8 @@ At the end it shows an **address** and a **key**.
 
 The station looks for a newer program by itself every hour, and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
 
+**The station's own page:** open `http://koch-station` (or its IP address) in a browser – no key needed. It shows the software version and whether the DYMO scale, the NFC reader and the app server are connected, updated live. It is in the language set in the app. The footer of the app also shows the station (● KOCH Spool station v…) next to the server.
+
 ## Using it from the phone (HTTPS)
 
 Phones and browsers only allow the **camera** (scanning) on pages served over **HTTPS**. On `http://<ip>:8095` everything else works, but scanning does not. Ways to get HTTPS:
