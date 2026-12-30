@@ -2065,7 +2065,7 @@ const settingsPage = async () => {
       t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
   };
   const REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
-  const STABS = [["printere", L("Printere")], ["materialer", L("Materialer")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
+  const STABS = [["printere", L("Printere og udstyr")], ["materialer", L("Materialer")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
   const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
   const tab = STABS.some(([k]) => k === qtab) ? qtab : (lsGet("settingsTab") || "printere");
   app.innerHTML = L`<h1>Indstillinger</h1>

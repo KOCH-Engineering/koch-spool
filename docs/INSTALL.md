@@ -159,8 +159,8 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 | What | Where in the app | What to type |
 |---|---|---|
 | **The app's address from outside** | Settings → Sharing → *The app's address from outside* | The address people reach the app on, e.g. `https://spool.yourdomain.com`. Used in the QR codes on labels and in links for trusted people. Without it QR codes only work on your own network. |
-| **Brother label printer** | Settings → Printers → *Label printer* | The printer's IP address, e.g. `192.168.1.150`. Then *Save and test*. |
-| **3D printers (PrusaLink)** | Settings → Printers → *+ 3D printer* | The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings). |
+| **Brother label printer** | Settings → Printers & devices → *Label printer* | The printer's IP address, e.g. `192.168.1.150`. Then *Save and test*. |
+| **3D printers (PrusaLink)** | Settings → Printers & devices → *+ 3D printer* | The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings). |
 | **AI look-ups (OpenRouter)** | Settings → Sources → *OpenRouter* | Your own OpenRouter key. It stays on the server and is never shown again. |
 | **Part-DB** | Settings → Sources → *Import from Part-DB* | Part-DB's **internal** address (e.g. `http://192.168.1.10:80`, not an address behind a login) and an API token (in Part-DB: your user name → API tokens, read access). If Part-DB answers "400 Bad Request", also type the name it answers to, e.g. `partdb.yourdomain.com`. |
 | **Install updates at once (Portainer)** | Settings → System → *Updates* | Only with Portainer: its address and an access token. With the one-command install, updates come by themselves every hour. |
@@ -190,9 +190,9 @@ curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
 
 At the end it shows an **address** and a **key**.
 
-**4. In KOCH Spool:** Settings → Printers → **KOCH Spool station** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
+**4. In KOCH Spool:** Settings → Printers & devices → **KOCH Spool station** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
 
-The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers shows its version with an "Update the station" button when a newer one is ready.
+The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
 
 ## Using it from the phone (HTTPS)
 

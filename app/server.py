@@ -2315,7 +2315,7 @@ def _station():
 def _st_call(path, body=None, timeout=8):
     st = _station()
     if not st["url"]:
-        raise HTTPException(400, "Ingen station sat op – Indstillinger → Printere → KOCH Spool-station")
+        raise HTTPException(400, "Ingen station sat op – Indstillinger → Printere og udstyr → KOCH Spool-station")
     req = urllib.request.Request(st["url"] + path, data=json.dumps(body).encode() if body is not None else None,
                                  method="POST" if body is not None else "GET",
                                  headers={"X-Station-Key": st["key"], "Content-Type": "application/json", "User-Agent": APP_NAME})
@@ -2323,7 +2323,7 @@ def _st_call(path, body=None, timeout=8):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
-        raise HTTPException(424, "Stationen afviser nøglen – ret den under Indstillinger → Printere → KOCH Spool-station" if e.code == 401 else f"Stationen svarede HTTP {e.code}")
+        raise HTTPException(424, "Stationen afviser nøglen – ret den under Indstillinger → Printere og udstyr → KOCH Spool-station" if e.code == 401 else f"Stationen svarede HTTP {e.code}")
     except Exception as e:  # noqa: BLE001
         raise HTTPException(424, f"Kunne ikke nå stationen på {st['url']} – er den tændt? ({e})")
 

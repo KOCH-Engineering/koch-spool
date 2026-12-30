@@ -176,12 +176,12 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 </tr>
 <tr>
 <td><strong>Brother label printer</strong></td>
-<td>Settings → Printers → <em>Label printer</em></td>
+<td>Settings → Printers &amp; devices → <em>Label printer</em></td>
 <td>The printer's IP address, e.g. <code>192.168.1.150</code>. Then <em>Save and test</em>.</td>
 </tr>
 <tr>
 <td><strong>3D printers (PrusaLink)</strong></td>
-<td>Settings → Printers → <em>+ 3D printer</em></td>
+<td>Settings → Printers &amp; devices → <em>+ 3D printer</em></td>
 <td>The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings).</td>
 </tr>
 <tr>
@@ -224,8 +224,8 @@ If <code>koch-station</code> is not found, use the Pi's IP address (<code>hostna
 <pre><code class="language-bash">curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
 </code></pre>
 <p>At the end it shows an <strong>address</strong> and a <strong>key</strong>.</p>
-<p><strong>4. In KOCH Spool:</strong> Settings → Printers → <strong>KOCH Spool station</strong> → paste the address and the key → <strong>Save and test</strong>. It shows the scale's weight and the reader.</p>
-<p>The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers shows its version with an "Update the station" button when a newer one is ready.</p>
+<p><strong>4. In KOCH Spool:</strong> Settings → Printers &amp; devices → <strong>KOCH Spool station</strong> → paste the address and the key → <strong>Save and test</strong>. It shows the scale's weight and the reader.</p>
+<p>The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers &amp; devices shows its version with an "Update the station" button when a newer one is ready.</p>
 <h2 id="using-it-from-the-phone-https">Using it from the phone (HTTPS)</h2>
 <p>Phones and browsers only allow the <strong>camera</strong> (scanning) on pages served over <strong>HTTPS</strong>. On <code>http://&lt;ip&gt;:8095</code> everything else works, but scanning does not. Ways to get HTTPS:</p>
 <ul>
