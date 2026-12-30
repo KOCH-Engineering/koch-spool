@@ -2593,7 +2593,7 @@ async function stationSettings() {
     if (ub) ub.onclick = async () => {
       ub.disabled = true; ub.textContent = L("Opdaterer …");
       try { await post("/api/station/update", {}); } catch (e) { toast(LS(e.message).includes("404") || LS(e.message).includes("ukendt") ? L("Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang") : LS(e.message), true); ub.disabled = false; ub.textContent = L("⟳ Opdatér stationen"); return; }
-      setTimeout(async () => { const n = await api("/api/station").catch(() => null); if (n) { show(n); live(n); } }, 15000);
+      setTimeout(async () => { const n = await api("/api/station?fresh=1").catch(() => null); if (n) { show(n); live(n); } }, 20000);
     };
   };
   const live = (d) => {
@@ -2662,7 +2662,7 @@ async function stationSettings() {
       $("#stWrite").disabled = false;
     };
   };
-  const d0 = await api("/api/station").catch((e) => ({ configured: true, error: e.message }));
+  const d0 = await api("/api/station?fresh=1").catch((e) => ({ configured: true, error: e.message }));   // the page (re)loaded: ask GitHub now
   show(d0); live(d0);
   f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) { show(d); live(d); } };
 }

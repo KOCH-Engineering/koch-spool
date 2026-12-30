@@ -2329,7 +2329,7 @@ def _st_call(path, body=None, timeout=8):
 
 
 @app.get("/api/station")
-def station_get():
+def station_get(fresh: bool = False):
     st = _station()
     out = {"configured": bool(st["url"]), "url": st["url"], "key_set": bool(st["key"])}
     if st["url"]:
@@ -2337,19 +2337,26 @@ def station_get():
             out["status"] = _st_call("/status", timeout=5)
         except HTTPException as e:
             out["error"] = e.detail
-        out["latest"] = _station_latest()
+        out["latest"] = _station_latest(fresh)
     return out
 
 
 _st_latest = {"t": 0, "v": None}
 
 
-def _station_latest():
-    """The newest station program's version on GitHub (looked up at most once an hour)."""
-    if time.time() - _st_latest["t"] > 3600:
+def _station_latest(fresh=False):
+    """The newest station program's version on GitHub. Read from the newest commit on main (by its sha – the plain
+    'main' address is cached by GitHub for minutes); looked up every 10 minutes, or right away when the page is (re)loaded."""
+    age = time.time() - _st_latest["t"]
+    if age > 600 or (fresh and age > 15):
         _st_latest["t"] = time.time()
         try:
-            req = urllib.request.Request("https://raw.githubusercontent.com/KOCH-Engineering/koch-spool/main/station/koch_station.py",
+            ref = "main"
+            try:
+                ref = _commits_feed()[0][0]
+            except Exception:  # noqa: BLE001
+                pass
+            req = urllib.request.Request(f"https://raw.githubusercontent.com/{APP_REPO}/{ref}/station/koch_station.py",
                                          headers={"User-Agent": APP_NAME})
             with urllib.request.urlopen(req, timeout=6) as r:
                 m = re.search(rb'^VERSION = "([^"]+)"', r.read(200000), re.M)
