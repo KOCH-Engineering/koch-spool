@@ -755,3 +755,39 @@ def test_grams_from_meta(srv):
     assert s._grams_from_meta({"filament used [g]": "12.34, 0, 3.2"}) == [12.3, 0.0, 3.2]
     assert s._grams_from_meta({"filament used [g]": 7.1}) == [7.1]
     assert s._grams_from_meta({"layer_height": 0.2}) is None
+
+
+# ---------------- a print that is stopped after the app restarted (an update) mid-print is still taken off the spool
+def test_deduct_survives_restart_and_pause(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Test", "name": "PETG White", "type": "PETG"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid, "count": 1, "remaining_g": 1000}).json()["ids"][0]
+    with s.tx() as x:
+        pid = x.execute("INSERT INTO printers(name,model,tools,link_url) VALUES('P','CORE One',1,'http://p.test')").lastrowid
+        x.execute("INSERT INTO mounted(printer_id,tool,spool_id,since) VALUES(?,?,?,?)", (pid, 1, sid, s.now()))
+        p = dict(x.execute("SELECT * FROM printers WHERE id=?", (pid,)).fetchone())
+    def left():
+        j = c.get(f"/api/spools/{sid}").json()
+        return (j.get("spool") or j)["remaining_g"]
+    left0 = left()
+    state = {"st": "PRINTING", "prog": 80}
+
+    def link(pp, path):
+        if path == "/api/v1/status":
+            jb = {"id": 7, "progress": state["prog"]} if state["st"] != "STOPPED" else {}
+            return {"printer": {"state": state["st"]}, "job": jb}
+        if path == "/api/v1/job":
+            return {"file": {"name": "GROMMET.BGC", "path": "/usb", "display_name": "Grommet.bgcode"}}
+        if path.startswith("/api/v1/files/"):
+            return {"meta": {"filament used [g]": 10.0}}
+        return {}
+    s._link_get = link
+    s.poll_printer(p)
+    s._status.clear()                      # the app restarts during the print
+    state.update(st="PAUSED", prog=0)      # pause reports no progress …
+    s.poll_printer(p)
+    state["st"] = "STOPPED"                # … then the user stops it
+    s.poll_printer(p)
+    assert round(left0 - left(), 1) == 8.0
+    s.poll_printer(p)                      # stays stopped: not taken off twice
+    assert round(left0 - left(), 1) == 8.0

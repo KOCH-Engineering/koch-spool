@@ -3666,6 +3666,10 @@ def _flat_keys(o, pre=""):
     return out
 
 
+ACTIVE_STATES = ("PRINTING", "PAUSED", "ATTENTION", "BUSY")
+END_STATES = ("FINISHED", "IDLE", "READY", "STOPPED")
+
+
 def poll_printer(p):
     st = {"id": p["id"], "name": p["name"], "ts": now(), "ok": False}
     try:
@@ -3725,9 +3729,37 @@ def poll_printer(p):
         else:
             st["error"] = msg[:200]
     prev = _status.get(p["id"]) or {}
-    if prev.get("state") == "PRINTING" and st.get("state") in ("FINISHED", "IDLE", "READY", "STOPPED"):
+    # The print in progress is also kept in the database, so its end is caught even if the app restarted during
+    # the print (an update) or the printer went through Paused/Busy/Attention on the way to Stopped.
+    akey = f"active_print_{p['id']}"
+    state = st.get("state")
+    if st.get("ok") and state in ACTIVE_STATES and (st.get("file") or st.get("grams")):
+        snap = {k: st.get(k) for k in ("file", "grams", "progress", "time_printing", "meta")}
+        with tx() as c:
+            old_snap = json.loads(_meta(c, akey) or "null") or {}
+            if old_snap.get("file") not in (None, snap["file"]):
+                old_snap = {}                                       # a different print: start afresh
+            if state != "PRINTING" and old_snap:                    # paused etc.: keep the progress it had reached
+                snap["progress"] = max(float(snap.get("progress") or 0), float(old_snap.get("progress") or 0))
+            snap["grams"] = snap.get("grams") or old_snap.get("grams")
+            snap["meta"] = snap.get("meta") or old_snap.get("meta")
+            if snap != old_snap:
+                txt = json.dumps(snap)
+                if len(txt) > 30000:                                # very large file details: keep what the deduction needs
+                    txt = json.dumps({**snap, "meta": {}})
+                _set_meta(c, akey, txt)
+    ended = None
+    if st.get("ok") and state in END_STATES:
+        with tx() as c:
+            ended = json.loads(_meta(c, akey) or "null")
+            if ended:
+                _set_meta(c, akey, "")
+        if not ended and prev.get("state") == "PRINTING":
+            ended = prev
+    if ended:
+        prev = ended
         _finished[p["id"]] = {"name": prev.get("file") or "Print", "ts": now(), "grams": prev.get("grams"),
-                              "stopped": st.get("state") == "STOPPED"}
+                              "stopped": state == "STOPPED"}
         try:
             jid = _auto_deduct(p, _finished[p["id"]], prev)
             if jid:
