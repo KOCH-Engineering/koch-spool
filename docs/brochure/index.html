@@ -60,6 +60,10 @@
   .muted { color: var(--muted); }
   .small { font-size: 12.5px; }
   a { color: var(--acc2); }
+  table.parts{width:100%;border-collapse:collapse;font-size:8.6pt;line-height:1.35}
+  table.parts th{text-align:left;font-size:7.6pt;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1.5px solid var(--acc);padding:1.6mm 2mm}
+  table.parts td{vertical-align:top;padding:2mm;border-bottom:1px solid #e3e6ea}
+  table.parts td:first-child{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -333,7 +337,7 @@
   <div class="kicker">KOCH Spool station</div>
   <h2>Weigh it, tag it – and the printer knows the spool.</h2>
   <div class="bar"></div>
-  <p class="lead" style="margin-bottom:4mm">The KOCH Spool station is an optional little helper next to the printers: a Raspberry Pi with a DYMO USB scale and an ACS ACR1552U NFC reader. Installed with one command, reached by the app over Wi-Fi.</p>
+  <p class="lead" style="margin-bottom:4mm">The KOCH Spool station is an optional little helper next to the printers: a Raspberry Pi with a DYMO USB scale and an ACS ACR1552U NFC reader. Installed with one command, reached by the app over Wi-Fi. The parts list is on the next page.</p>
   <div class="grid3">
     <div class="tile"><div class="ic">⚖️</div><h3>Weighs by itself</h3><p>Put the spool on the scale and press Weigh – the weight is filled in live. Bag and box are taken off, the empty spool too.</p></div>
     <div class="tile"><div class="ic">📶</div><h3>Writes OpenPrintTag</h3><p>One button writes Prusa's open NFC format on a blank tag: brand, material, colour, temperatures, weight – read back and checked.</p></div>
@@ -353,13 +357,31 @@
   <div class="foot"><span>KOCH Spool Tracker</span><span>10</span></div>
 </section>
 
+<section class="page" id="parts">
+  <div class="kicker">KOCH Spool station · what to buy</div>
+  <h2>The parts – so you buy the right ones.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">Everything is off the shelf. The one thing to get right is the NFC reader: OpenPrintTag uses ISO 15693 tags, and many popular readers cannot write them.</p>
+  <table class="parts">
+    <tr><th>Part</th><th>What we use</th><th>Also works</th><th>Not suitable</th></tr>
+    <tr><td><b>Raspberry Pi</b></td><td>Raspberry Pi 4 Model B (2 GB is plenty)</td><td>Pi 5, Pi 3B+; Pi Zero 2 W with a small USB hub</td><td>–</td></tr>
+    <tr><td><b>microSD card</b></td><td>16 GB or more</td><td>any brand, class A1 or better</td><td>–</td></tr>
+    <tr><td><b>Power supply</b></td><td>Official Raspberry Pi USB-C, 5 V / 3 A – it powers the scale and reader too</td><td>–</td><td>weak phone chargers</td></tr>
+    <tr><td><b>NFC reader/writer</b></td><td><b>ACS ACR1552U-M1</b> (USB) · EAN 4897129310556</td><td>other USB PC/SC readers with ISO 15693 (not tested)</td><td><b>ACR122U, ACR1252U</b> – no ISO 15693</td></tr>
+    <tr><td><b>NFC tags</b></td><td>Prusa's blank <b>OpenPrintTag</b> tags (NXP ICODE SLIX2)</td><td>other ICODE SLIX2 tags (320 bytes)</td><td>NTAG213/215/216 – the printer cannot read them</td></tr>
+    <tr><td><b>Scale</b></td><td><b>DYMO M5</b> – 5 kg, 2 g steps, USB</td><td>DYMO M10 and other DYMO USB postal scales (same protocol, not tested)</td><td>scales without USB, Bluetooth kitchen scales</td></tr>
+  </table>
+  <p class="small" style="margin-top:4mm;color:var(--muted)">Tested so far: the DYMO M5 in grams, ounces and pounds on a Raspberry Pi 4. The tag content is checked with Prusa's own reference code; first tests with the ACR1552U on real tags are under way. The M5 switches itself off after 3 minutes – the app tells you when it is off.</p>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>11</span></div>
+</section>
+
 <section class="page" id="overview">
   <div class="kicker">How it fits together</div>
   <h2>One server in your workshop – everything else is optional.</h2>
   <div class="bar"></div>
   <p class="lead" style="margin-bottom:5mm">The app runs on your own little server and talks to your printers, label printer and station on your own network. The internet is only used for new versions, AI look-ups with your own key, and makers' product pages – and, if you want, a Cloudflare tunnel for your phone away from home and the live demo.</p>
   <img src="img/diagram.svg" alt="Block diagram: phone and PC, the KOCH Spool server, Prusa printers, Brother label printer, the KOCH Spool station with scale and NFC reader, Part-DB, and GitHub, OpenRouter, makers and Cloudflare on the internet" style="width:100%;display:block">
-  <div class="foot"><span>KOCH Spool Tracker</span><span>11</span></div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>12</span></div>
 </section>
 
 </body>

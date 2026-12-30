@@ -214,7 +214,57 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <p>Only the <strong>access code</strong> (<code>ACCESS_CODE</code>) is set when installing – the one-command install makes one for you.</p>
 <h2 id="koch-spool-station-scale-nfc-tags">KOCH Spool station (scale + NFC tags)</h2>
 <p>Optional: a small Raspberry Pi next to the printers with a <strong>DYMO USB scale</strong> (M5, M10 …) and an <strong>ACS ACR1552U</strong> NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets <strong>📶 Write NFC tag</strong>, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.</p>
-<p>The reader must support <strong>ISO 15693</strong> – ACR1552U does; ACR122U and ACR1252U do <strong>not</strong>.</p>
+<h3 id="what-to-buy">What to buy</h3>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What we use</th>
+<th>Also works</th>
+<th>Not suitable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Raspberry Pi</strong></td>
+<td>Raspberry Pi 4 Model B (2 GB is plenty)</td>
+<td>Pi 5, Pi 3B+; Pi Zero 2 W with a small USB hub (scale + reader need two USB ports)</td>
+<td>–</td>
+</tr>
+<tr>
+<td><strong>microSD card</strong></td>
+<td>16 GB or more</td>
+<td>any brand, class A1 or better</td>
+<td>–</td>
+</tr>
+<tr>
+<td><strong>Power supply</strong></td>
+<td>the official Raspberry Pi USB-C supply (5 V / 3 A) – it also powers the scale and the reader</td>
+<td>–</td>
+<td>weak phone chargers (the Pi restarts when the reader writes)</td>
+</tr>
+<tr>
+<td><strong>NFC reader/writer</strong></td>
+<td><strong>ACS ACR1552U-M1</strong> (USB, EAN 4897129310556)</td>
+<td>other USB PC/SC readers that do <strong>ISO 15693</strong> (not tested)</td>
+<td><strong>ACR122U</strong> and <strong>ACR1252U</strong> – they cannot read or write ISO 15693 tags</td>
+</tr>
+<tr>
+<td><strong>NFC tags</strong></td>
+<td>Prusa's blank <strong>OpenPrintTag</strong> tags (NXP ICODE SLIX2)</td>
+<td>other ICODE SLIX2 tags (320 bytes, ISO 15693)</td>
+<td>NTAG213/215/216 and other ISO 14443 tags – the printer cannot read them as OpenPrintTag</td>
+</tr>
+<tr>
+<td><strong>Scale</strong></td>
+<td><strong>DYMO M5</strong> (5 kg, 2 g steps, USB)</td>
+<td>DYMO M10 (10 kg) and other DYMO USB postal scales – same USB protocol (not tested)</td>
+<td>scales without USB; Bluetooth kitchen scales</td>
+</tr>
+</tbody>
+</table>
+<p>Tested so far: the DYMO M5 (grams, ounces and pounds) on a Raspberry Pi 4. The tag content is checked with Prusa's own reference code; first tests with the ACR1552U on real tags are under way.</p>
+<p>The DYMO M5 switches itself off after 3 minutes – press its power button before weighing (the app says "the scale is off").</p>
 <p><strong>1. Make the SD card:</strong> Raspberry Pi Imager → your Pi → <em>Raspberry Pi OS (other)</em> → <strong>Raspberry Pi OS Lite (64-bit)</strong> → in <em>Customisation</em> set a hostname (e.g. <code>koch-station</code>), a user name and password (no æ/ø/å), Wi-Fi, and switch on <strong>SSH</strong>.</p>
 <p><strong>2. Log in</strong> from your PC: <code>ssh &lt;user&gt;@koch-station</code> (Windows: Start → <code>cmd</code>). Use the user name you chose in Imager – not <code>pi</code>.
 If it says the password is wrong: open the Pi through Raspberry Pi Connect (or a screen and keyboard), type <code>whoami</code> to see the user name and <code>passwd</code> to set a new password (no æ/ø/å), and make sure SSH accepts passwords:
@@ -225,7 +275,7 @@ If <code>koch-station</code> is not found, use the Pi's IP address (<code>hostna
 </code></pre>
 <p>At the end it shows an <strong>address</strong> and a <strong>key</strong>.</p>
 <p><strong>4. In KOCH Spool:</strong> Settings → Printers &amp; devices → <strong>KOCH Spool station</strong> → paste the address and the key → <strong>Save and test</strong>. It shows the scale's weight and the reader.</p>
-<p>The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers &amp; devices shows its version with an "Update the station" button when a newer one is ready.</p>
+<p>The station looks for a newer program by itself every hour, and Settings → Printers &amp; devices shows its version with an "Update the station" button when a newer one is ready.</p>
 <h2 id="using-it-from-the-phone-https">Using it from the phone (HTTPS)</h2>
 <p>Phones and browsers only allow the <strong>camera</strong> (scanning) on pages served over <strong>HTTPS</strong>. On <code>http://&lt;ip&gt;:8095</code> everything else works, but scanning does not. Ways to get HTTPS:</p>
 <ul>

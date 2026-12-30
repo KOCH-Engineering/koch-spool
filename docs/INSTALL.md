@@ -173,7 +173,21 @@ Only the **access code** (`ACCESS_CODE`) is set when installing – the one-comm
 
 Optional: a small Raspberry Pi next to the printers with a **DYMO USB scale** (M5, M10 …) and an **ACS ACR1552U** NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets **📶 Write NFC tag**, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.
 
-The reader must support **ISO 15693** – ACR1552U does; ACR122U and ACR1252U do **not**.
+### What to buy
+
+| Part | What we use | Also works | Not suitable |
+|---|---|---|---|
+| **Raspberry Pi** | Raspberry Pi 4 Model B (2 GB is plenty) | Pi 5, Pi 3B+; Pi Zero 2 W with a small USB hub (scale + reader need two USB ports) | – |
+| **microSD card** | 16 GB or more | any brand, class A1 or better | – |
+| **Power supply** | the official Raspberry Pi USB-C supply (5 V / 3 A) – it also powers the scale and the reader | – | weak phone chargers (the Pi restarts when the reader writes) |
+| **NFC reader/writer** | **ACS ACR1552U-M1** (USB, EAN 4897129310556) | other USB PC/SC readers that do **ISO 15693** (not tested) | **ACR122U** and **ACR1252U** – they cannot read or write ISO 15693 tags |
+| **NFC tags** | Prusa's blank **OpenPrintTag** tags (NXP ICODE SLIX2) | other ICODE SLIX2 tags (320 bytes, ISO 15693) | NTAG213/215/216 and other ISO 14443 tags – the printer cannot read them as OpenPrintTag |
+| **Scale** | **DYMO M5** (5 kg, 2 g steps, USB) | DYMO M10 (10 kg) and other DYMO USB postal scales – same USB protocol (not tested) | scales without USB; Bluetooth kitchen scales |
+
+Tested so far: the DYMO M5 (grams, ounces and pounds) on a Raspberry Pi 4. The tag content is checked with Prusa's own reference code; first tests with the ACR1552U on real tags are under way.
+
+The DYMO M5 switches itself off after 3 minutes – press its power button before weighing (the app says "the scale is off").
+
 
 **1. Make the SD card:** Raspberry Pi Imager → your Pi → *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** → in *Customisation* set a hostname (e.g. `koch-station`), a user name and password (no æ/ø/å), Wi-Fi, and switch on **SSH**.
 
@@ -192,7 +206,7 @@ At the end it shows an **address** and a **key**.
 
 **4. In KOCH Spool:** Settings → Printers & devices → **KOCH Spool station** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
 
-The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
+The station looks for a newer program by itself every hour, and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
 
 ## Using it from the phone (HTTPS)
 
