@@ -30,6 +30,34 @@ const mt = (type, fallback = "") => {
 };
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
+// ------------------------------------------------------------------ icons: one set – Tabler Icons (MIT, see static/icons/LICENSE-tabler.txt);
+// the K001 label and the 3D printer are drawn in the same style. Emoji written in texts are swapped for these as pages are drawn.
+const IC = {
+  scan: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /> <path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></svg>`,
+  printer: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2" /> <path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" /> <path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4" /></svg>`,
+  nfc: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M11 20a3 3 0 0 1 -3 -3v-11l5 5" /> <path d="M13 4a3 3 0 0 1 3 3v11l-5 -5" /> <path d="M4 7a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3l0 -10" /></svg>`,
+  scale: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 7a4 4 0 0 1 4 -4h10a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-10a4 4 0 0 1 -4 -4v-10" /> <path d="M12 7c1.956 0 3.724 .802 5 2.095l-2.956 2.904a3 3 0 0 0 -2.038 -.799a3 3 0 0 0 -2.038 .798l-2.956 -2.903a6.979 6.979 0 0 1 5 -2.095" /></svg>`,
+  pen: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4" /> <path d="M13.5 6.5l4 4" /></svg>`,
+  printer3d: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 7.5h18"/><path d="M10 7.5h4v2.5l-1 1.2h-2l-1-1.2z"/><path d="M6.5 17.5h11"/><path d="M10 17.5v-3h4v3"/></svg>`,
+  phone: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14" /> <path d="M11 4h2" /> <path d="M12 17v.01" /></svg>`,
+  laptop: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 19l18 0" /> <path d="M5 7a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -8" /></svg>`,
+  label: `<svg class="ico icok" viewBox="0 0 40 24" width="1.85em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="37" height="16" rx="3"/><text x="20" y="16.2" text-anchor="middle" font-family="B612 Mono, ui-monospace, monospace" font-weight="700" font-size="10.5" fill="currentColor" stroke="none" letter-spacing=".3">K001</text></svg>`,
+};
+const IC_EMOJI = [["📷", "scan"], ["🖨️", "printer"], ["🖨", "printer"], ["📶", "nfc"], ["⚖️", "scale"], ["✍️", "pen"], ["🔖", "label"]];
+function iconize(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) =>
+    n.parentElement && !n.parentElement.closest("input,textarea,script,style,svg,option") && IC_EMOJI.some(([e]) => n.nodeValue.includes(e)) ? 1 : 3 });
+  const hits = []; while (w.nextNode()) hits.push(w.currentNode);
+  for (const n of hits) {
+    let h = esc(n.nodeValue);
+    for (const [e, k] of IC_EMOJI) h = h.split(e + "\uFE0F").join(IC[k]).split(e).join(IC[k]);
+    const t = document.createElement("template"); t.innerHTML = h; n.replaceWith(t.content);
+  }
+}
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) iconize(n); else if (n.nodeType === 3 && n.parentElement) iconize(n.parentElement); })
+  .observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener("DOMContentLoaded", () => iconize(document.body));
+
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
 let VERSION = {}, SYS = null, STN = null;   // STN: the KOCH Spool station, shown in the footer as a device of its own
 
@@ -1639,7 +1667,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
-      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🖨️ Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🔖 Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
@@ -2497,12 +2525,12 @@ const spoolHits = (list, q) => {
   const hits = list.filter((x) => (n && String(x.id).startsWith(n[1])) || name(x).includes(q) || x.code.toLowerCase().includes(q));
   return hits.sort((x, y) => (n ? (x.id === +n[1] ? -1 : y.id === +n[1] ? 1 : 0) : 0)).slice(0, 7);
 };
-// a small line icon of a digital scale (platform + display) – used on the weigh buttons
-const I_SCALE = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M12 6v3"/><rect x="3.5" y="9" width="17" height="10" rx="2.2"/><rect x="8.5" y="12" width="7" height="3.6" rx=".7"/></svg>`;
+// the weigh buttons use the scale icon
+const I_SCALE = IC.scale;
 
-// the same thin line style for every station icon: NFC (waves from a tag) and pen (write)
-const I_NFC = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="9" height="12" rx="1.8"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18.3 6.6a7.8 7.8 0 0 1 0 10.8"/></svg>`;
-const I_PEN = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>`;
+// station icons: from the one icon set (IC, top of the file)
+const I_NFC = IC.nfc;
+const I_PEN = IC.pen;
 
 // weigh a spool: the station's scale live on the same digital display as in Settings, what changes (before → after),
 // and a second "are you sure" when the new amount is far from what the spool had
@@ -2692,7 +2720,7 @@ async function labelBadge() {
     const q = await api("/api/labels/queue");
     const a = $('nav a[href="#/labels"]'); if (!a) return;
     const n = q.items.length;
-    a.innerHTML = `🖨️ Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
+    a.innerHTML = `🔖 Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
   } catch {}
 }
 route("labels", async () => {
@@ -2700,7 +2728,7 @@ route("labels", async () => {
   const draw = () => {
     const sel = q.items.filter((x) => x.sel);
     const tape = lsGet("tape") || "24";
-    app.innerHTML = L`<div class="row sp"><h1>🖨️ Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
+    app.innerHTML = L`<div class="row sp"><h1>🔖 Label-kø</h1><label class="row small" style="gap:.4rem"><input type="checkbox" id="qAuto" ${q.auto ? "checked" : ""}> Nye ruller kommer selv i køen</label></div>
     <div class="card">${q.items.length ? L`<div class="row sp" style="margin-bottom:.5rem"><div class="row small"><button class="sm" id="qAll">Vælg alle</button><button class="sm" id="qNone">Fravælg alle</button></div>
         <div class="row"><select id="qTape">${[12, 18, 24, 36].map((t) => `<option ${String(t) === tape ? "selected" : ""}>${t}</option>`).join("")}</select> mm</div></div>
       <div class="list qgrid">${q.items.map((x) => L`<label class="item"><input type="checkbox" data-q="${x.id}" ${x.sel ? "checked" : ""}><div class="grow"><b>${esc(x.code)}</b> ${esc(x.brand)} ${esc(x.name)}<div class="small muted">${mt(x.type)}${x.location ? " · " + esc(x.location) : ""}</div>

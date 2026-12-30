@@ -574,3 +574,4 @@ h2 .pill,h2 button{font-weight:400}
 .tagk{display:flex;flex-direction:column;gap:.15rem;flex:0 0 auto}.tagk .tl{font-size:.72rem;color:var(--muted)}
 @media (max-width:600px){.tagwrap{flex-direction:column}}
 @media (max-width:600px){.sttiles .stnfc{flex:1 1 100%;max-width:none}}
+.ico{flex:0 0 auto}.icok{vertical-align:-.2em}
