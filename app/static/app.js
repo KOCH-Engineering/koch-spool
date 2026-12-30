@@ -2504,6 +2504,8 @@ async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
     f.url.value = d.url || ""; f.key.value = "";
+    f.key.placeholder = d.key_set ? L("•••••••• gemt – skriv kun her for at skifte nøglen") : L("indsæt nøglen, installationen viste");
+    f.key.title = d.key_set ? L("Nøglen er gemt og vises aldrig igen. Lad feltet stå tomt for at beholde den.") : "";
     const sc = d.status?.scale, rd = d.status?.reader;
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
