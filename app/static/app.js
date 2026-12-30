@@ -31,7 +31,7 @@ const mt = (type, fallback = "") => {
 // K-number with the logo's own K (rounded, no notch) and B612 Mono digits
 const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><path d="M18.1 67.3 50.2 99.3C52.6 101.4 56.4 101.5 58.6 99.5C60.7 97.4 61 93.2 58.8 91.1L30.4 61.3L55.8 37.1C58.2 35 58.1 31 55.9 28.6C53.6 26.2 49.8 26.4 47.4 28.5L18.1 56.6V33.2C18.1 28.5 15.1 25.9 11.4 25.9C7.7 25.9 4.6 28.5 4.6 33.2V93.7C4.6 98.6 7.7 101 11.4 101C15.1 101 18.1 98.6 18.1 93.7Z" fill="currentColor" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/></svg>`;
 const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
-let VERSION = {}, SYS = null;
+let VERSION = {}, SYS = null, STN = null;   // STN: the KOCH Spool station, shown in the footer as a device of its own
 
 function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "on" + (err ? " err" : "");
@@ -2077,7 +2077,7 @@ const settingsPage = async () => {
     ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:var(--sp-2)">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
-  <h2>KOCH Spool-station</h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
+  <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
     <form id="stForm" class="row"><label class="f" style="width:13.2rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
       <button class="pri ctl">Gem og test</button></form>
@@ -2569,10 +2569,13 @@ async function stationSettings() {
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
       : `<span class="pill ok">${L("Forbundet")}</span> `
-        + (d.status ? L`KOCH Spool station v${esc(d.status.version || "?")}` + (d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0)
-          ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>` : "") + " · " : "")
         + (sc?.ok ? "" : L`Vægt: <span class="muted">${esc(LS(sc?.error || ""))}</span> · `) + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
         + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
+    // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
+    const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
+    $("#stVer").innerHTML = !d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`
+      + (newer ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>`
+        : d.latest ? ` <span class="pill ok">${L("nyeste version")}</span>` : "");
     const ub = $("#stUpd");
     if (ub) ub.onclick = async () => {
       ub.disabled = true; ub.textContent = L("Opdaterer …");
@@ -2852,7 +2855,8 @@ function updBanner() {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? `<span class="fs">· <a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "");
+  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? `<span class="fs">· <a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "")
+    + (STN ? `<span class="fs">· <a href="#/settings?tab=printere" class="sysline" title="${esc(STN.error ? LS(STN.error) : L("Stationen ved printerne: vægt og NFC-læser"))}">${STN.status ? '<span class="dot ok"></span>' : '<span class="dot bad"></span>'}KOCH Spool station${STN.status ? " v" + esc(STN.status.version || "?") : " – " + L("svarer ikke")}${STN.status && STN.latest && (parseFloat(STN.latest) || 0) > (parseFloat(STN.status.version) || 0) ? " · " + L`ny version ${esc(STN.latest)} klar` : ""}</a></span>` : "");
 }
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
@@ -2874,6 +2878,8 @@ async function boot() {
   $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
   $("#scanIn").placeholder = L($("#scanIn").placeholder);
   try { SYS = await api("/api/system"); } catch { SYS = null; }
+  const stn = async () => { if (VERSION.demo) return; try { const d = await api("/api/station"); STN = d.configured ? d : null; } catch { STN = null; } };
+  await stn();
   footer();
   render();
   labelBadge();
@@ -2884,6 +2890,7 @@ async function boot() {
       if (VERSION.sha && v.sha && v.sha !== VERSION.sha && !document.querySelector("dialog[open]") && !location.hash.startsWith("#/scan")) { location.reload(); return; }
       const changed = v.update !== VERSION.update || v.building !== VERSION.building || v.pending !== VERSION.pending;
       VERSION = v; try { SYS = await api("/api/system"); } catch {}
+      await stn();
       footer();
       if (changed && !location.hash.startsWith("#/scan")) render();
     } catch {}
