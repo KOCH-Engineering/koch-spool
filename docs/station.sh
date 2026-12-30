@@ -4,7 +4,7 @@
 #   curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
 #
 # It installs the station program, the NFC reader support (pcscd + pyscard for the ACS ACR1552U) and a service that
-# starts by itself. At the end it shows the address and the key to type in KOCH Spool → Settings → Printers → Station.
+# starts by itself. At the end it shows the address and the key to type in KOCH Spool → Settings → Printers → KOCH Spool station.
 # Run it again at any time: it keeps the key and updates the program. It also looks for a newer program once a day.
 # KOCH Spool Tracker – PolyForm Noncommercial 1.0.0 – Copyright (c) 2026 Henrik J. Koch, KOCH Engineering, Denmark
 set -eu
@@ -76,7 +76,7 @@ ok "The station is running"
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
-ok "Type this in KOCH Spool → Settings → Printers → Station:"
+ok "Type this in KOCH Spool → Settings → Printers → KOCH Spool station:"
 echo "     Address:  http://$IP:$PORT"
 echo "     Key:      $($SUDO cat /etc/koch-station.key)"
 echo
