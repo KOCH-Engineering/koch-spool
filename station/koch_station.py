@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "12"
+VERSION = "13"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -297,11 +297,14 @@ class H(BaseHTTPRequestHandler):
             self._send(401, {"ok": False, "error": "Forkert stationsnøgle"})
             return False
         _LAST_APP.update(t=time.time(), ip=self.client_address[0])   # the app (the server) reached us with the right key
+        if self.headers.get("X-App-Lang") in ("da", "en"):
+            _LAST_APP["lang"] = self.headers["X-App-Lang"]              # … and told us its language
         return True
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):          # someone opened the station's address in a browser
-            da = "da" in (self.headers.get("Accept-Language") or "").lower()[:5]   # the browser's language: Danish or English
+            # the app's language (it tells the station each time it calls); before the app has called: the browser's
+            da = _LAST_APP["lang"] == "da" if _LAST_APP.get("lang") else "da" in (self.headers.get("Accept-Language") or "").lower()[:5]
             lang = "da" if da else "en"
             dev = _rows(_devices(), lang)
             b = (INFO_DA if da else INFO_PAGE).replace("{v}", VERSION).replace("{devices}", dev).replace("{lang}", lang).encode()

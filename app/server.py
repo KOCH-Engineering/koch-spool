@@ -2318,7 +2318,8 @@ def _st_call(path, body=None, timeout=8):
         raise HTTPException(400, "Ingen station sat op – Indstillinger → Printere og udstyr → KOCH Spool-station")
     req = urllib.request.Request(st["url"] + path, data=json.dumps(body).encode() if body is not None else None,
                                  method="POST" if body is not None else "GET",
-                                 headers={"X-Station-Key": st["key"], "Content-Type": "application/json", "User-Agent": APP_NAME})
+                                 headers={"X-Station-Key": st["key"], "Content-Type": "application/json", "User-Agent": APP_NAME,
+                                          "X-App-Lang": ui_lang()})   # the station's own page follows the app's language
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
