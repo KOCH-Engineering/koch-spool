@@ -20,6 +20,12 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 - Et kort, en liste eller en tabel lige under faner, knapper eller en filterrække får altid `--sp-3` over sig – aldrig noget, der rører hinanden (fælles CSS-regel, ikke pr. side).
 - Afstande *mellem* ting (`gap`) og luften inde i kort følger også `--space`.
 
+## Placering
+
+- **Hver oplysning står ved det, den handler om, og hedder det, den er.** Spørg: giver det mening at sætte det lige her – hvad tror man, det hører til? (Fejlen der lærte os det: stationens version stod efter "NFC-læser: …" og lignede læserens.)
+- Det vigtigste først; handlinger står ved det, de virker på.
+- Bokse holder deres størrelse, når der kommer indhold; kun den boks, der skal stå fast, får fast højde – de andre slutter under deres eget indhold. Intet må stikke ud over sin boks.
+
 ## Linjer og justering
 
 - Alt i en række står **i samme højde**: tekst, mærker (pills), farveprikker og bjælker centreres lodret.
