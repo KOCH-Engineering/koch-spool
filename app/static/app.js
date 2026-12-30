@@ -2629,7 +2629,7 @@ async function boot() {
     document.documentElement.classList.add("demo");   // on <html>: the router sets <body> class per page
     // the demo menu: Status (what can be read live) and Settings (the real page, view only)
     $$('#nav a[href="#/settings"]').forEach((a) => { if (!$('#nav a[href="#/status"]')) a.insertAdjacentHTML("beforebegin", `<a href="#/status">${L("Status")}</a>`); });
-    document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/" target="_blank" rel="noopener">${L("Om appen (brochure) ↗")}</a> · <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">GitHub ↗</a></div>`);
+    document.body.insertAdjacentHTML("afterbegin", `<div class="demobar">${L("DEMO – KOCH Spool Tracker med et rigtigt filamentlager. Klik rundt i alt; ændringer gemmes ikke.")} <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/" target="_blank" rel="noopener">${L("Om appen (brochure) ↗")}</a> · <a href="https://koch-engineering.github.io/koch-spool/docs/install/" target="_blank" rel="noopener">${L("Installér den selv ↗")}</a> · <a href="https://github.com/KOCH-Engineering/koch-spool" target="_blank" rel="noopener">GitHub ↗</a></div>`);
     // closing the tab gives the place to the next in the queue (a reload comes back within 10 s and keeps it)
     addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
   }

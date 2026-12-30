@@ -2,9 +2,23 @@
 
 <h1 align="center">KOCH Spool Tracker</h1>
 
-<p align="center"><a href="docs/KOCH-Spool-Tracker-brochure.pdf"><b>📄 Brochure (PDF)</b></a> · <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/">brochure as a web page</a> · <a href="https://koch-engineering.github.io/koch-spool/docs/install/">installation guide</a></p>
+<p align="center"><a href="docs/KOCH-Spool-Tracker-brochure.pdf"><b>📄 Brochure (PDF)</b></a> · <a href="https://koch-engineering.github.io/koch-spool/docs/brochure/">brochure as a web page</a> · <a href="https://koch-engineering.github.io/koch-spool/docs/install/"><b>🚀 Installation guide</b></a> · <a href="https://demo.kocheng.dk"><b>▶ Live demo</b></a></p>
 
 Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
+
+## Install / Installér
+
+**Raspberry Pi or Linux – one command** (installs Docker if needed, starts the app and updates it every hour):
+
+```bash
+curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
+```
+
+NAS, Windows, Mac or Portainer: see the **[installation guide](https://koch-engineering.github.io/koch-spool/docs/install/)** ([PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf)). Try it first in the **[live demo](https://demo.kocheng.dk)**.
+
+*Dansk:* på en Raspberry Pi eller Linux-maskine er det én kommando (ovenfor). Alt andet står i installationsvejledningen.
+
+## Funktioner
 
 > **Ukendt æske? Scan den – AI'en klarer resten.** Hvor andre lagersystemer stopper ved "stregkoden findes ikke", finder KOCH Spool produktet: **1 · Scan** stregkoden live med mobilens kamera (EAN, UPC, Code 128 eller QR) → **2 · 🔎 Find med AI** finder netop det produkt online og udfylder navn, materiale, temperaturer, vægt, billede og pris → **3 · Sæt flueben og gem** – du ser kilden til hver værdi og beholder det, der er rigtigt. Et færdigt filament på få sekunder.
 

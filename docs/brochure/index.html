@@ -214,7 +214,7 @@
   <p class="lead" style="margin-bottom:3mm">KOCH Spool Tracker runs on your own little server – a Raspberry Pi 5 is plenty – and updates itself from GitHub. No cloud account, no subscription.</p>
   <table class="spec">
     <tr><td>Runs on</td><td>Docker on a Raspberry Pi, a NAS (Synology, QNAP, Unraid) or a PC – arm64 and amd64. Step-by-step guide: <a href="https://koch-engineering.github.io/koch-spool/docs/install/">koch-engineering.github.io/koch-spool/docs/install</a></td></tr>
-    <tr><td>Updates</td><td>Tested and built on GitHub; the app asks Portainer to install it at once (see page 8). A one-line banner says what is new.</td></tr>
+    <tr><td>Updates</td><td>Tested and built on GitHub; installed with the one command it updates itself every hour, with Portainer at once (see page 8). A one-line banner says what is new.</td></tr>
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click. Prices in any currency; totals in DKK at the European Central Bank's rate of the day.</td></tr>
     <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
     <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
@@ -321,6 +321,7 @@
     <div class="tile"><div class="ic">🖨️</div><h3>Printing shown, not done</h3><p>Visitors can read the real label-printer status and press Print – they are told what would be printed, and nothing reaches the printer or leaves the queue.</p></div>
     <div class="tile"><div class="ic">🗃️</div><h3>A peek at Part-DB</h3><p>Optional: up to five filaments from one Part-DB category you choose – name, brand, material and catalogue picture only, and nothing can be imported.</p></div>
   </div>
+  <div class="tile" style="margin-top:4mm;border-color:var(--acc)"><h3>Try it – then install your own</h3><p>Demo: <a href="https://demo.kocheng.dk">demo.kocheng.dk</a> · Install guide: <a href="https://koch-engineering.github.io/koch-spool/docs/install/">koch-engineering.github.io/koch-spool/docs/install</a> – on a Raspberry Pi it is one command, and it then updates itself every hour.</p></div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>9</span></div>
 </section>
 
