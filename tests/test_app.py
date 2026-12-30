@@ -746,3 +746,12 @@ def test_openprinttag_image(srv):
     import opt_tag
     assert opt_tag.read(b)["main"]["instance_uuid"] == r["main"]["instance_uuid"]
     assert opt_tag.material_type("PA11 CF") == "PA11" and opt_tag.material_type("PC Blend") == "PC" and opt_tag.material_type("Wood") is None
+
+
+# ---------------- grams per tool from PrusaLink file metadata (per tool first, lists or strings)
+def test_grams_from_meta(srv):
+    s, c = srv
+    assert s._grams_from_meta({"filament used [g]": 42.3, "filament used [g] per tool": [12.5, 0, 29.8]}) == [12.5, 0.0, 29.8]
+    assert s._grams_from_meta({"filament used [g]": "12.34, 0, 3.2"}) == [12.3, 0.0, 3.2]
+    assert s._grams_from_meta({"filament used [g]": 7.1}) == [7.1]
+    assert s._grams_from_meta({"layer_height": 0.2}) is None

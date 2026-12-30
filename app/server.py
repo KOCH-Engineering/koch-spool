@@ -3195,12 +3195,17 @@ def _link_get(p, path):
 
 def _grams_from_meta(meta):
     """PrusaSlicer writes the filament weight into the file's metadata, e.g. 'filament used [g]': '12.34, 0, 3.2'."""
-    for k, v in (meta or {}).items():
-        if "filament used" in k.lower() and "[g]" in k.lower():
-            try:
-                return [round(float(x), 1) for x in str(v).replace(";", ",").split(",") if x.strip()]
-            except ValueError:
-                return None
+    keys = [k for k in (meta or {}) if "filament used" in k.lower() and "[g]" in k.lower()]
+    keys.sort(key=lambda k: "per tool" not in k.lower())          # per tool (INDX) first, the total last
+    for k in keys:
+        v = meta[k]
+        try:
+            vals = v if isinstance(v, list) else str(v).replace(";", ",").split(",")
+            out = [round(float(x), 1) for x in vals if str(x).strip()]
+            if out:
+                return out
+        except (TypeError, ValueError):
+            continue
     return None
 
 
@@ -3645,6 +3650,7 @@ def runs_summary(filament_id: int):
     return sorted(out, key=lambda g: -g["runs"])
 
 
+_meta_cache: dict = {}   # printer id -> ((job id, path, name), the print file's metadata) – fetched once per print
 _raw: dict = {}      # printer id -> the last full replies from PrusaLink (status, job, info) – to see what a firmware reports
 
 
@@ -3688,8 +3694,26 @@ def poll_printer(p):
                 _raw.setdefault(p["id"], {})["job"] = {k: v for k, v in j.items() if k != "file"} | {"file": {k: v for k, v in (j.get("file") or {}).items() if k != "meta"}}
                 f = j.get("file") or {}
                 st["file"] = f.get("display_name") or f.get("name") or ""
-                st["grams"] = _grams_from_meta(f.get("meta"))
-                st["meta"] = f.get("meta") or {}
+                meta = f.get("meta") or {}
+                if not meta:
+                    # PrusaLink's job reply has only the file's name and path – the slicer's numbers (grams per tool …)
+                    # are in the file's own details: /api/v1/files/<storage>/<path>/<name>, read once per print
+                    ck = (jb.get("id"), f.get("path"), f.get("name"))
+                    if _meta_cache.get(p["id"], (None, None))[0] == ck:
+                        meta = _meta_cache[p["id"]][1]
+                    elif f.get("name"):
+                        import urllib.parse
+                        fp = "/".join(urllib.parse.quote(x) for x in (str(f.get("path") or "").strip("/") + "/" + str(f["name"])).split("/") if x)
+                        try:
+                            meta = (_link_get(p, "/api/v1/files/" + fp) or {}).get("meta") or {}
+                        except Exception as e:  # noqa: BLE001
+                            applog("printer", f"{p['name']}: kunne ikke læse printfilens oplysninger ({fp}): {e}", "warn")
+                            meta = {}
+                        _meta_cache[p["id"]] = (ck, meta)
+                        if meta and not _grams_from_meta(meta):
+                            applog("printer", f"{p['name']}: printfilen har ingen gram-oplysninger – forbruget kan ikke trækkes fra", "warn")
+                st["grams"] = _grams_from_meta(meta)
+                st["meta"] = meta
             except Exception:  # noqa: BLE001
                 pass
     except Exception as e:  # noqa: BLE001

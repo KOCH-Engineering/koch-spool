@@ -427,7 +427,7 @@ function jobUse(p) {
 // which spool sits in the printer (per tool on INDX): used to take filament off automatically when a print ends
 function mountedBlock(p) {
   const m = p.mounted || [], multi = (p.tools || 1) > 1;
-  const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><b>${esc(x.code)}</b></a> ${esc(x.name)} <span class="muted">· ${gr(x.remaining_g)}</span></div><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
+  const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small" style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.code + " " + x.name)}">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a> ${esc(x.name)}</div><span class="small muted" style="white-space:nowrap">${gr(x.remaining_g)}</span><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
   if (multi) {
     // INDX (4 or 8 tools): one small tile per tool, chosen from the stock – until the printer can read the spools itself. Tap a tile to change it.
     const slot = (t) => { const x = m.find((y) => +y.tool === t);
