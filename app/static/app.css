@@ -539,7 +539,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .stscale .lcd .u{font-family:Inter,system-ui,sans-serif;font-size:1.1rem;font-weight:700;color:#ff8a3d}
 .sttiles .stnfc{flex:0 1 20rem}
 .sttiles .sttag{flex:1 1 18rem;min-width:16rem}
-.sttiles .sttile{min-height:10.5rem}
+.sttiles .sttile{min-height:0}
 .tagcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-1)}
 .tagcells>div{display:flex;flex-direction:column;min-width:0}.tagcells .w2{grid-column:span 2}
 .tagcells .tl{font-size:.72rem;color:var(--muted)}.tagcells b{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -551,4 +551,6 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .kpick-list button .sw{flex:0 0 auto}.kpick-list button:hover{background:#fff7f0}.kpick-list button span:not(.sw){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kpick-list button i{font-style:normal;color:var(--muted);font-size:.78rem}
 #stK::placeholder{text-transform:none}
 @media (max-width:600px){.sttiles .sttile{min-height:0;flex:1 1 100%;max-width:none}}
+@media (max-width:600px){.sttiles .sttag{min-height:0}}
 .sttiles .stscale{min-height:0;align-self:flex-start}
+.sttiles .stnfc{align-self:flex-start}.sttiles .sttag{min-height:10.85rem}
