@@ -725,9 +725,16 @@ def demo_settings():
     with tx() as c:
         pcat = _meta(c, "demo_partdb_cat") or ""
         pcat_name = _meta(c, "demo_partdb_cat_name") or ""
+        try:   # the list above starts empty after every restart: a recorded demo visit also proves the demo address works
+            lastv = c.execute("SELECT MAX(last) FROM demo_visits").fetchone()[0]
+        except Exception:  # noqa: BLE001 – the table is made on the first visit
+            lastv = None
+    hosts = {k: _seen_hosts[k] for k in seen}
+    if d["host"] and d["host"] not in hosts and lastv:
+        hosts[d["host"]] = lastv
     return {**d, "url": f"https://{d['host']}/" if d["host"] else "", "from_env": bool(os.environ.get("DEMO_HOST")),
             "partdb_cat": pcat, "partdb_cat_name": pcat_name, "partdb_ready": bool(PARTDB_URL and PARTDB_TOKEN),
-            "seen": [{"host": k, "ago": int(time.time() - _seen_hosts[k])} for k in seen]}
+            "seen": [{"host": k, "ago": max(0, int(time.time() - v))} for k, v in sorted(hosts.items(), key=lambda kv: -kv[1])]}
 
 
 _demo_pdb = {}   # the small Part-DB sample shown in the demo, kept 10 minutes so visitors never hammer Part-DB
@@ -4759,7 +4766,12 @@ def _pdb(path, raw=False):
     req = urllib.request.Request(url, headers={"Authorization": f"Bearer {PARTDB_TOKEN}", "Accept": "application/json",
                                                "User-Agent": APP_NAME})
     with urllib.request.urlopen(req, timeout=20) as r:
-        data = r.read()
+        data, final, ctype = r.read(), r.geturl(), r.headers.get("Content-Type", "")
+    if not raw and ("cloudflareaccess.com" in final or "/cdn-cgi/access" in final or "text/html" in ctype or data.lstrip()[:1] == b"<"):
+        # a login page came back instead of Part-DB's API – typically Cloudflare Access in front of a public Part-DB address
+        raise RuntimeError(f"Part-DB-adressen ({PARTDB_URL}) svarer med en login-side i stedet for Part-DB"
+                           + (" (Cloudflare Access)" if "access" in final else "")
+                           + " – sæt PARTDB_URL i stakken til den interne adresse, fx http://192.168.1.10:8080")
     return data if raw else json.loads(data)
 
 
@@ -4920,7 +4932,7 @@ def partdb_preview(category: str = "", q: str = ""):
         parts = uniq
     except Exception as e:  # noqa: BLE001
         applog("partdb", f"Kunne ikke hente fra Part-DB ({PARTDB_URL}): {e}", "error", category=category, q=q)
-        raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
+        raise HTTPException(424, f"Kunne ikke hente fra Part-DB: {e}")
     applog("partdb", f"Hentede {len(parts)} parter fra Part-DB på {pages} side(r)", category=category, cat_id=cat_id, q=q)
     out, skipped, seen_cats = [], 0, {}
     with tx() as c:
@@ -5012,7 +5024,7 @@ def partdb_categories():
             page += 1
     except Exception as e:  # noqa: BLE001
         applog("partdb", f"Kunne ikke hente kategorier fra Part-DB ({PARTDB_URL}): {e}", "error")
-        raise HTTPException(502, f"Kunne ikke hente fra Part-DB: {e}")
+        raise HTTPException(424, f"Kunne ikke hente fra Part-DB: {e}")
     applog("partdb", f"Hentede {len(cats)} kategorier fra Part-DB")
     by_id = {}
     for k in cats:
@@ -5029,6 +5041,10 @@ def partdb_categories():
     out = sorted(({"id": k["id"], "path": path(k)} for k in by_id.values()), key=lambda x: x["path"].lower())
     with tx() as c:
         last = _meta(c, "partdb_cat") or ""
+        dc = _meta(c, "demo_partdb_cat") or ""     # keep the demo category's name up to date, so "Kategori 64" never stands alone
+        hit = next((x for x in out if str(x["id"]) == str(dc)), None)
+        if hit and _meta(c, "demo_partdb_cat_name") != hit["path"]:
+            _set_meta(c, "demo_partdb_cat_name", hit["path"])
     return {"items": out, "last": last}
 
 

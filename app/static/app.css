@@ -469,7 +469,7 @@ html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 .dslog{width:100%;border-collapse:collapse;margin-top:var(--sp-1)}
 .dslog th,.dslog td{text-align:left;padding:.25rem .4rem;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
 .dslog th{color:var(--muted);font-weight:600}
-.dslog .num{text-align:right}.dslog td.dlplace{white-space:normal;width:100%}   /* the place may wrap; time, duration and pages stay on one line */
+.dslog .num{text-align:right}.dslog td.dlplace{width:100%;max-width:0;overflow:hidden;text-overflow:ellipsis}   /* one line per visit: the badge shows the country, a long town name is cut with … */
 .dslog tr:first-child th{white-space:normal;vertical-align:bottom}
 .dslog tr.dlday th{color:var(--ink);padding-top:var(--sp-2);border-bottom:1px solid var(--line)}
 .dslog.hidebots tr.dlbot{display:none}

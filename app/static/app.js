@@ -2133,11 +2133,12 @@ const settingsPage = async () => {
         <li>${L("Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → dit domæne → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.")}</li>
         <li>${L("Skriv demo-adressen (fx demo.ditdomæne.dk) her, sæt flueben og tryk Gem.")}</li></ol></details></div>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
-      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value, partdb_cat_name: f.pcat.value ? f.pcat.selectedOptions[0].textContent : "" } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
+      try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value, partdb_cat_name: !f.pcat.value ? "" : f.pcat.dataset.loaded ? f.pcat.selectedOptions[0].textContent : (String(f.pcat.value) === String(d.partdb_cat) ? d.partdb_cat_name || "" : "") } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
       catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
     if ($("#demoCopy")) $("#demoCopy").onclick = () => copyText(d.url);
     const pc = $("#demoForm [name=pcat]");
     if (pc) api("/api/import/partdb/categories").then((r) => {
+      pc.dataset.loaded = "1";
       pc.innerHTML = `<option value="">${L("Vises ikke")}</option>` + (r.items || []).map((k) => `<option value="${esc(k.id)}" ${String(k.id) === String(d.partdb_cat) ? "selected" : ""}>${esc(k.path)}</option>`).join("");
     }).catch((e) => {          // Part-DB could not be reached: say so instead of leaving a bare number
       pc.insertAdjacentHTML("afterend", `<span class="small" style="color:#b91c1c;display:block">${esc(L("Part-DB kunne ikke nås:"))} ${esc(LS(e.message))}</span>`);
@@ -2177,7 +2178,7 @@ const settingsPage = async () => {
         let last = "";
         const rowsH = lg.map((v) => { const h = dk(v.first), head = h !== last ? `<tr class="dlday"><th colspan="4">${esc(h)}</th></tr>` : ""; last = h;
           return head + `<tr${v.bot ? ' class="dlbot"' : ""}><td class="num">${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td>
-            <td class="dlplace">${cc(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}<span class="muted">${esc(cname(v.country))}</span>${v.bot ? ` <span class="pill" title="${esc(L("Link-robot"))}">🤖</span>` : ""}${v.live && !v.bot ? ` <span class="pill ok">${L("nu")}</span>` : ""}</td>
+            <td class="dlplace" title="${esc((v.city ? v.city + ", " : "") + cname(v.country))}">${cc(v.country)} ${v.city ? esc(v.city) : `<span class="muted">${esc(cname(v.country))}</span>`}${v.bot ? ` <span class="pill" title="${esc(L("Link-robot"))}">🤖</span>` : ""}${v.live && !v.bot ? ` <span class="pill ok">${L("nu")}</span>` : ""}</td>
             <td class="num">${v.minutes} min</td><td class="num muted">${v.pages} · ${v.hits}</td></tr>`; }).join("");
         return `<details class="small" style="margin-top:var(--sp-3)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary>
           ${nb ? `<label class="row small" style="margin-top:var(--sp-1)"><input type="checkbox" id="dlBots"> ${L`Vis link-robotter (${nb})`}</label>` : ""}
