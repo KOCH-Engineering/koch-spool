@@ -742,6 +742,7 @@ def test_openprinttag_image(srv):
     assert r["main"]["brand_name"] == "3DSUPREME" and r["main"]["material_type"] == "PETG" and r["main"]["gtin"] == 7426934811520
     b = c.get(f"/api/spools/{sid}/openprinttag.bin").content
     assert len(b) == 320 and b[0] == 0xE1                         # NFC-V capability container
+    assert r["tag_code"] == f"K{sid:03d}" and r["aux"]["general_purpose_range_user"] == "KOCHSPL"   # the K-number in plain text
     import opt_tag
     assert opt_tag.read(b)["main"]["instance_uuid"] == r["main"]["instance_uuid"]
     assert opt_tag.material_type("PA11 CF") == "PA11" and opt_tag.material_type("PC Blend") == "PC" and opt_tag.material_type("Wood") is None

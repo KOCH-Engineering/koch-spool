@@ -2302,7 +2302,7 @@ def _opt_image(sid):
             raise HTTPException(404, "Rullen findes ikke")
         f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
         salt = _opt_salt(c)
-    return s, f, opt_tag.build(f, s, salt)
+    return s, f, opt_tag.build(f, s, salt, code=spool_code(s["id"]))
 
 
 @app.get("/api/spools/{sid}/openprinttag")
@@ -2311,7 +2311,7 @@ def spool_opt(sid: int):
     import opt_tag
     s, f, img = _opt_image(sid)
     r = opt_tag.read(img)
-    return {"code": spool_code(s["id"]), "bytes": len(img), "main": r["main"], "aux": r["aux"], "errors": r["errors"],
+    return {"code": spool_code(s["id"]), "tag_code": r["code"], "bytes": len(img), "main": r["main"], "aux": r["aux"], "errors": r["errors"],
             "warnings": r["warnings"], "material_type_known": bool(opt_tag.material_type(f.get("type")))}
 
 

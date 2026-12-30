@@ -92,34 +92,52 @@ def main_fields(f, s, salt):
     return d
 
 
+GP_USER = "KOCHSPL"        # our name in the standard's free "general purpose" key range (aux region, keys 65400–65534)
+GP_KEY_CODE = 65400         # … where the K-number stands in plain text, e.g. "K029"
+
+
 def aux_fields(f, s):
-    """What changes while printing (aux region): how much of the spool has been used."""
+    """What changes while printing (aux region): how much of the spool has been used – plus whose free fields follow."""
     nom, left = _num(f.get("nominal_g")), _num(s.get("remaining_g"))
-    return {"consumed_weight": round(max(0.0, nom - left), 1)} if nom and left is not None else {}
+    d = {"general_purpose_range_user": GP_USER}
+    if nom and left is not None:
+        d["consumed_weight"] = round(max(0.0, nom - left), 1)
+    return d
 
 
-def build(f, s, salt, size=SLIX2_BYTES):
+def _gp_code(code):
+    import cbor2
+    return {cbor2.dumps(GP_KEY_CODE).hex(): cbor2.dumps(str(code)[:12]).hex()}
+
+
+def build(f, s, salt, size=SLIX2_BYTES, code=None):
     """The full tag image (bytes) for spool s of filament f."""
     img = nfc_initialize(Args(size=size, aux_region=AUX_BYTES, block_size=BLOCK))
     img = img + b"\x00" * (size - len(img))             # pad to whole blocks
     rec = Record(default_config_file, memoryview(bytearray(img)))
     rec.regions["main"].update(update_fields=main_fields(f, s, salt))
     if "aux" in rec.regions:
-        rec.regions["aux"].update(update_fields=aux_fields(f, s))
+        rec.regions["aux"].update(update_fields=aux_fields(f, s), update_unknown_fields=_gp_code(code) if code else {})
     return bytes(rec.data)
 
 
 def read(data, uid=None):
     """Parse a tag image: {'main': {...}, 'aux': {...}, 'errors': [...], 'warnings': [...]} – never raises."""
-    out = {"main": {}, "aux": {}, "errors": [], "warnings": []}
+    out = {"main": {}, "aux": {}, "code": None, "errors": [], "warnings": []}
     try:
         rec = Record(default_config_file, memoryview(bytearray(data)))
+        import cbor2
         for name, reg in rec.regions.items():
             if name in ("main", "aux"):
-                out[name] = {k: (str(v) if isinstance(v, (bytes, uuid.UUID)) else v) for k, v in reg.read(out_unknown_fields={}).items()}
+                unk = {}
+                out[name] = {k: (str(v) if isinstance(v, (bytes, uuid.UUID)) else v) for k, v in reg.read(out_unknown_fields=unk).items()}
+                if name == "aux" and out[name].get("general_purpose_range_user") == GP_USER:
+                    for k, v in unk.items():
+                        if cbor2.loads(bytes.fromhex(k)) == GP_KEY_CODE:
+                            out["code"] = cbor2.loads(bytes.fromhex(v))      # the K-number we wrote
         v = rec.validate() or {}
         out["errors"] += list(v.get("errors", []))
-        out["warnings"] += list(v.get("warnings", []))
+        out["warnings"] += [w for w in v.get("warnings", []) if not (w == "Region 'aux' contains unknown fields" and out["code"])]
         try:
             chk = _opt_check.opt_check(rec, uid) or {}
             out["errors"] += list(chk.get("errors", []))

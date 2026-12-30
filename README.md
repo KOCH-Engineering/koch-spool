@@ -129,6 +129,9 @@ KOCH Engineering, Henrik J. Koch, Denmark – [LinkedIn](https://www.linkedin.co
 
 - **Stregkoder læses med zxing-cpp (WebAssembly)** – live i kameraet uden at tage billede, eller fra et foto i fuld opløsning; også Code 128 med et EAN-nummer i (fx Creality-æsker), skæve og slørede billeder.
 
+### OpenPrintTag-tags fra appen
+Appen kan lave indholdet til et blankt OpenPrintTag-tag (ICODE SLIX2, 320 bytes) for en rulle: mærke, navn, materiale, farve, EAN, vægt, diameter, densitet og temperaturer, et fast `instance_uuid` pr. rulle (appen finder K-nummeret ud fra det) og hvor meget der er brugt (`consumed_weight`). K-nummeret står også i klar tekst i standardens frie nøgleserie (aux, `general_purpose_range_user` = `KOCHSPL`, nøgle 65400). Tjekket uden fejl med Prusas egen `rec_info --opt-check`. Skrivningen sker via en NFC-station (kommer).
+
 ### Tredjepart
 - `app/openprinttag/` er Prusa Researchs referenceimplementering af OpenPrintTag-formatet (MIT-licens, se `app/openprinttag/LICENSE`) – bruges til at lave indholdet til NFC-tags, så printeren læser præcis det, den forventer.
 
