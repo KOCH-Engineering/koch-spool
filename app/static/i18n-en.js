@@ -15,7 +15,7 @@ window.I18N_EN = {
   "Stationens nøgle": "The station's key",
   "fx http://192.168.1.60:8765": "e.g. http://192.168.1.60:8765",
   "indsæt nøglen, installationen viste": "paste the key the installer showed",
-  "•••••••• gemt – skriv kun her for at skifte nøglen": "•••••••• saved – only type here to change the key",
+  "•••••••• gemt – skriv for at skifte": "•••••••• saved – type to change",
   "Nøglen er gemt og vises aldrig igen. Lad feltet stå tomt for at beholde den.": "The key is saved and never shown again. Leave the field empty to keep it.",
   "Ikke sat op.": "Not set up.",
   "Vægt: {} · NFC-læser: {}": "Scale: {} · NFC reader: {}",

@@ -2110,11 +2110,10 @@ const settingsPage = async () => {
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2>KOCH Spool-station</h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">En lille Raspberry Pi ved printerne med DYMO-vægt og NFC-læser (ACS ACR1552U): appen vejer ruller og skriver OpenPrintTag-tags gennem den. Installér den med én kommando – se <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">vejledningen ↗</a>.</p>
-    <form id="stForm"><label class="small muted" for="stUrl">Stationens adresse</label>
-      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765" style="flex:1;min-width:0"><span style="min-width:6.5rem"></span></div>
-      <label class="small muted" for="stKey" style="display:block;margin-top:var(--sp-2)">Stationens nøgle</label>
-      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem og test</button></div>
-      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div></form></div>
+    <form id="stForm" class="row"><label class="f" style="width:16rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
+      <label class="f" style="width:21rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
+      <button class="ctl">Gem og test</button></form>
+      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2504,7 +2503,7 @@ async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
     f.url.value = d.url || ""; f.key.value = "";
-    f.key.placeholder = d.key_set ? L("•••••••• gemt – skriv kun her for at skifte nøglen") : L("indsæt nøglen, installationen viste");
+    f.key.placeholder = d.key_set ? L("•••••••• gemt – skriv for at skifte") : L("indsæt nøglen, installationen viste");
     f.key.title = d.key_set ? L("Nøglen er gemt og vises aldrig igen. Lad feltet stå tomt for at beholde den.") : "";
     const sc = d.status?.scale, rd = d.status?.reader;
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
