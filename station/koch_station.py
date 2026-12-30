@@ -23,7 +23,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2"
+VERSION = "3"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -41,6 +41,8 @@ def parse_dymo(rep):
     status 2 = zero, 4 = positive and stable, 5 = negative, 3 = moving, 6 = over capacity; unit 2 = g, 11 = oz."""
     if len(rep) < 6:
         return None, False, "short report"
+    if rep[0] != 3:                                     # only report 3 is a weight; the scale also sends other reports
+        return None, False, "skip"
     status, unit, exp = rep[1], rep[2], struct.unpack("b", bytes([rep[3]]))[0]
     raw = rep[4] + 256 * rep[5]
     if status == 2:
@@ -94,6 +96,8 @@ def read_scale(timeout=1.5):
                 time.sleep(0.05)
                 continue
             g, stable, err = parse_dymo(rep)
+            if err == "skip" or (g is not None and abs(g) > 50000):   # not a weight, or a garbled one: wait for the next
+                continue
             last = {"ok": err is None, "grams": g, "stable": stable, **({"error": err} if err else {})}
             if stable:
                 return last

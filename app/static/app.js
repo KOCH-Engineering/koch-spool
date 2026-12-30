@@ -2499,6 +2499,21 @@ const settingsPage = async () => {
   stationSettings();
 };
 // the station next to the printers: address, key (kept on the server, never shown again) and what it sees now
+// what is (or will be) on an OpenPrintTag tag, as a small table: the standard's fields with plain names
+const TAGF = [["brand_name", "Mærke"], ["material_name", "Navn"], ["material_type", "Materiale"], ["primary_color", "Farve"],
+  ["nominal_netto_full_weight", "Filament (ny rulle)", "g"], ["actual_netto_full_weight", "Filament (målt)", "g"], ["empty_container_weight", "Tom spole", "g"],
+  ["consumed_weight", "Brugt", "g"], ["min_print_temperature", "Dyse min", "°C"], ["max_print_temperature", "Dyse maks", "°C"],
+  ["min_bed_temperature", "Plade min", "°C"], ["max_bed_temperature", "Plade maks", "°C"], ["filament_diameter", "Diameter", "mm"],
+  ["density", "Densitet", "g/cm³"], ["gtin", "EAN"], ["material_class", "Klasse"], ["instance_uuid", "Rullens id"]];
+const tagTable = (r) => {
+  const all = { ...(r.main || {}), ...(r.aux || {}) }, done = new Set(["general_purpose_range_user", "65400"]);
+  const val = (k, v, u) => k === "primary_color" ? `${sw(v)} ${esc(v)}` : esc(Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : v) + (u ? " " + u : "");
+  const rowsH = [[L("K-nummer"), r.tag_code || r.code ? `<b class="kcode">${esc(r.tag_code || r.code)}</b>` : `<span class="muted">${L("intet")}</span>`]];
+  for (const [k, lab, u] of TAGF) if (all[k] != null && all[k] !== "") { rowsH.push([L(lab), val(k, all[k], u)]); done.add(k); }
+  for (const k of Object.keys(all)) if (!done.has(k) && all[k] != null && all[k] !== "") rowsH.push([esc(k), val(k, all[k])]);
+  const errs = (r.errors || []).length ? `<div class="warn small" style="margin-top:var(--sp-1)">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
+  return `<dl class="kv small tagkv">${rowsH.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${errs}`;
+};
 // the station's weight as a seven-segment display: whole grams, right-aligned over faint "8888" segments
 const lcdG = (r) => r && r.ok && r.grams != null ? String(Math.round(r.grams)).slice(-5) : "----";
 async function stationSettings() {
@@ -2520,26 +2535,46 @@ async function stationSettings() {
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u">g</span></div><div class="small" id="stWs">&nbsp;</div></div>
       <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
         <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
-        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><input id="stK" placeholder="fx K029" title="rullens K-nummer" autocomplete="off" style="width:9rem;text-transform:uppercase"><button type="button" id="stWrite">✍️ Skriv tag</button></div>
-        <div class="small" id="stNfc" style="margin-top:var(--sp-2)"></div></div></div>`;
+        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><input id="stK" list="stKList" placeholder="fx K029" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:9rem;text-transform:uppercase"><datalist id="stKList"></datalist><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div>
+        <div class="small" id="stNfc" style="margin-top:var(--sp-2)"></div></div>
+      <div class="card sttile sttag" id="stTag"><div class="small muted">Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.</div></div></div>`;
     const tick = async () => {
       if (!document.body.contains($("#stW"))) return;
-      try { const r = await api("/api/station/scale"); $("#stW").textContent = lcdG(r); $("#stWs").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || ""); } catch {}
+      try {   // a moving scale sends numbers on the way: show only settled weights, keep the last one meanwhile
+        const r = await api("/api/station/scale");
+        if (!r.ok || r.stable) $("#stW").textContent = lcdG(r);
+        $("#stWs").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || "");
+      } catch {}
       setTimeout(tick, 1500);
     };
     setTimeout(tick, 1500);
     const msg = (h) => { $("#stNfc").innerHTML = h; };
+    // the spools to choose from, and what would go on the tag for the chosen one (read back with Prusa's own reader)
+    let SP = [];
+    api("/api/spools").then((l) => { SP = l; $("#stKList").innerHTML = l.map((x) => `<option value="${esc(x.code)}">${esc([x.filament?.brand, x.filament?.name].filter(Boolean).join(" "))}</option>`).join(""); }).catch(() => {});
+    let pick = null, seq = 0;
+    const findK = (v) => { const n = /^K?0*(\d+)$/i.exec(v.trim()); return n ? SP.find((x) => x.id === +n[1]) : null; };
+    const showTag = (title, r) => { $("#stTag").innerHTML = `<div class="small muted">${title}</div>` + tagTable(r); };
+    $("#stK").oninput = async () => {
+      const v = $("#stK").value, sp = findK(v), my = ++seq;
+      pick = sp || null; $("#stWrite").disabled = !sp;
+      if (!v.trim()) { $("#stTag").innerHTML = `<div class="small muted">${L("Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.")}</div>`; return; }
+      if (!sp) { $("#stTag").innerHTML = `<div class="small muted">${L("Ingen rulle med det nummer endnu – vælg i listen")}</div>`; return; }
+      try { const r = await api(`/api/spools/${sp.id}/openprinttag`); if (my === seq) showTag(L`Bliver skrevet på tagget for <b class="kcode">${esc(sp.code)}</b>`, r); }
+      catch (e) { if (my === seq) $("#stTag").innerHTML = `<div class="warn small">${esc(LS(e.message))}</div>`; }
+    };
     $("#stRead").onclick = async () => {
       msg(L`<span class="muted">Læser … læg tagget på læseren</span>`);
       try {
         const r = await post("/api/station/tag/read", {});
         const m = r.main || {};
+        showTag(L("På tagget nu"), { ...r, code: null, tag_code: (r.aux || {})["65400"] || (r.aux || {}).general_purpose_range_user === "KOCHSPL" && r.code || "" });
         msg(r.code ? L`Tagget hører til <a href="#/spool/${r.spool_id}"><b class="kcode">${esc(r.code)}</b></a> ${esc([m.brand_name, m.material_name].filter(Boolean).join(" "))}`
           : L`Tagget kender appen ikke${m.brand_name ? ": " + esc([m.brand_name, m.material_name].filter(Boolean).join(" ")) : ""} <span class="muted">(UID ${esc(r.uid || "?")})</span>`);
       } catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
     };
     $("#stWrite").onclick = async () => {
-      const k = $("#stK").value.trim().toUpperCase(), n = /^K?(\d+)$/.exec(k);
+      const sp = findK($("#stK").value), n = sp ? [0, sp.id] : null;
       if (!n) { msg(`<span class="warn">${L("Skriv rullens K-nummer, fx K029")}</span>`); $("#stK").focus(); return; }
       msg(L`<span class="muted">Skriver … lad tagget ligge på læseren</span>`); $("#stWrite").disabled = true;
       try { const r = await post(`/api/spools/${+n[1]}/tag/write`, {}); msg(L`✓ Tagget er skrevet til <a href="#/spool/${+n[1]}"><b class="kcode">${esc(r.code)}</b></a>`); }
