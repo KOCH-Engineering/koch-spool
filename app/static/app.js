@@ -2563,7 +2563,7 @@ const lcdG = (r) => {
 const lcdU = (r) => {
   const u = (r && r.unit) || "g";
   if (r && r.ok && r.grams) { lsSet("scaleUnit", u); return u; }
-  return lsGet("scaleUnit") || u;
+  return lsGet("scaleUnit") || "g";
 };
 // the line under the display: one or two words; the station's full message is in the tooltip
 const lcdMsg = (el, r) => {

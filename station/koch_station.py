@@ -24,7 +24,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "6"
+VERSION = "7"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -54,10 +54,10 @@ def parse_dymo_full(rep):
     if unit not in UNITS:
         return {"error": f"unknown unit {unit}"}
     name, per = UNITS[unit]
-    if status == 2 and _LAST_UNIT.get("u"):
-        # at zero (e.g. right after switching on) the scale may report another unit than its display shows –
-        # keep the unit of the last real weighing
-        name, per = _LAST_UNIT["u"]
+    if status == 2:
+        # at zero (e.g. right after switching on) the scale reports oz whatever its display shows –
+        # keep the unit of the last real weighing, or grams if nothing has been weighed yet
+        name, per = _LAST_UNIT.get("u") or UNITS[2]
     elif status in (3, 4, 5):
         _LAST_UNIT["u"] = (name, per)
     if status == 6:
