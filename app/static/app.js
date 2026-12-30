@@ -2593,7 +2593,13 @@ async function stationSettings() {
     if (ub) ub.onclick = async () => {
       ub.disabled = true; ub.textContent = L("Opdaterer …");
       try { await post("/api/station/update", {}); } catch (e) { toast(LS(e.message).includes("404") || LS(e.message).includes("ukendt") ? L("Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang") : LS(e.message), true); ub.disabled = false; ub.textContent = L("⟳ Opdatér stationen"); return; }
-      setTimeout(async () => { const n = await api("/api/station?fresh=1").catch(() => null); if (n) { show(n); live(n); } }, 20000);
+      const was = d.status?.version;
+      setTimeout(async () => {
+        const n = await api("/api/station?fresh=1").catch(() => null); if (!n) return;
+        show(n); live(n);
+        if (n.status && n.status.version === was)    // stations installed before 31 Dec 2026 had a broken updater: one manual run fixes it
+          $("#stInfo").insertAdjacentHTML("beforeend", `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Stationen opdaterede sig ikke. Kør installationslinjen på stationen én gang (ssh ind på den) – så opdaterer den sig selv fremover:")}<br><code>curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh</code></div>`);
+      }, 20000);
     };
   };
   const live = (d) => {

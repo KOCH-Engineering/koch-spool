@@ -47,14 +47,27 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 EOF
-# a newer station program: looked for every hour (and when the app asks)
+# a newer station program: looked for every hour (and when the app asks). The steps live in a small script
+# (inline in the unit, systemd ate the quotes and the update never ran)
+$SUDO tee /opt/koch-station/update.sh >/dev/null <<EOF
+#!/bin/sh
+# fetch the newest station program; restart the station only if it changed
+cd /opt/koch-station || exit 1
+curl -fsSL "$SRC?t=\$(date +%s)" -o new.py || { echo "download failed"; exit 1; }
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' new.py || { rm -f new.py; echo "damaged download"; exit 1; }
+if cmp -s new.py koch_station.py; then rm -f new.py; echo "already the newest"; exit 0; fi
+mv new.py koch_station.py
+systemctl restart koch-station
+echo "updated"
+EOF
+$SUDO chmod 755 /opt/koch-station/update.sh
 $SUDO tee /etc/systemd/system/koch-station-update.service >/dev/null <<EOF
 [Unit]
 Description=KOCH Spool station – fetch a newer program
 After=network-online.target
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'curl -fsSL $SRC -o /opt/koch-station/new.py && python3 -c "import ast;ast.parse(open(\"/opt/koch-station/new.py\").read())" && ! cmp -s /opt/koch-station/new.py /opt/koch-station/koch_station.py && mv /opt/koch-station/new.py /opt/koch-station/koch_station.py && systemctl restart koch-station || rm -f /opt/koch-station/new.py'
+ExecStart=/bin/sh /opt/koch-station/update.sh
 EOF
 $SUDO tee /etc/systemd/system/koch-station-update.timer >/dev/null <<EOF
 [Unit]
