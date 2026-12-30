@@ -463,10 +463,8 @@ function printerCard(p) {
 }
 let statusTimer = null;
 route("overview", async () => {
-  if (!VERSION.demo && VERSION.demo_host) setTimeout(() => api("/api/demo/stats").then((st) => {
-    const a = $("#ovDemo"); if (!a) return;
-    a.textContent = L`🌍 Demo: ${st.now.inside} kigger nu · ${st.visitors.today} i dag · ${st.visitors.month} på 30 dage →`; a.hidden = false;
-  }).catch(() => {}), 0);
+  // the demo line is filled in when both the page and the numbers are there – whichever comes first (before, a fast answer found no page yet)
+  const demoSt = !VERSION.demo && VERSION.demo_host ? api("/api/demo/stats").catch(() => null) : Promise.resolve(null);
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><div class="row" style="align-items:center;gap:var(--sp-3)"><h1>Oversigt</h1><a id="ovDemo" class="small" href="#/settings?tab=deling" hidden></a></div><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
@@ -508,6 +506,8 @@ route("overview", async () => {
     const tog = (e) => { if (e.target.closest("a")) return; const sub = r.parentElement.querySelector(".lsub"), open = sub.hidden; sub.hidden = !open; r.setAttribute("aria-expanded", String(open)); };
     r.onclick = tog; r.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tog(e); } };
   });
+  demoSt.then((st) => { const a = $("#ovDemo"); if (!st || !a) return;
+    a.textContent = L`🌍 Demo: ${st.now.inside} kigger nu · ${st.visitors.today} i dag · ${st.visitors.month} på 30 dage →`; a.hidden = false; });
   const hook = () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
     $$("[data-rate]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rate, +b.dataset.v, refresh)));
