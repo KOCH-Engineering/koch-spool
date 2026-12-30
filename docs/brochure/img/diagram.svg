@@ -11,6 +11,8 @@
     .s{font-size:11.5px;fill:#6b7682}
     .lbl{font-size:10.5px;fill:#6b7682}
     .lblo{font-size:10.5px;fill:#b8470a;font-weight:600}
+    .lbl,.lblo,.sm{paint-order:stroke;stroke:#f4f5f7;stroke-width:3px;stroke-linejoin:round}
+    .sm{font-size:9px;fill:#7b8692}
     .ln{stroke:#9aa4ae;stroke-width:1.5;fill:none}
     .lno{stroke:#e8590c;stroke-width:2;fill:none}
     .zone{fill:#f4f5f7;stroke:#c9cfd6;stroke-width:1.2;stroke-dasharray:6 5}
@@ -76,7 +78,8 @@
     <rect x="502" y="416" width="164" height="94" rx="10" class="box"/>
     <rect x="682" y="416" width="164" height="94" rx="10" class="box"/>
   </g>
-  <text x="516" y="442" class="t" style="font-size:13.5px">⚖️ DYMO scale</text>
+  <g transform="translate(515 430) scale(.6)" fill="none" stroke="#1f2933" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M12 6v3"/><rect x="3.5" y="9" width="17" height="10" rx="2.2"/><rect x="8.5" y="12" width="7" height="3.6" rx=".7"/></g>
+  <text x="534" y="442" class="t" style="font-size:13.5px">DYMO scale</text>
   <text x="516" y="462" class="s">USB · M5 / M10</text>
   <text x="516" y="478" class="s">weighs the spool live</text>
   <text x="696" y="442" class="t" style="font-size:13.5px">📶 NFC reader</text>
@@ -90,23 +93,32 @@
   <!-- connections -->
   <path d="M236 211 H318" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
   <text x="250" y="203" class="lblo">web app</text>
+  <text x="277" y="226" class="sm" text-anchor="middle">clicks, scans →</text>
+  <text x="277" y="237" class="sm" text-anchor="middle">← pages, data</text>
 
   <path d="M578 203 H660" class="ln" marker-end="url(#ar)"/>
   <text x="594" y="196" class="lbl">REST API</text>
+  <text x="619" y="218" class="sm" text-anchor="middle">← your filaments</text>
+  <text x="619" y="229" class="sm" text-anchor="middle">(read only)</text>
 
   <path d="M380 316 V346 H136 V374" class="ln" marker-end="url(#ar)"/>
   <text x="150" y="340" class="lbl">PrusaLink (local) – deducts used grams</text>
+  <text x="150" y="362" class="sm">← status, job, grams per tool (read only)</text>
 
   <path d="M430 316 V374" class="ln" marker-end="url(#ar)"/>
-  <text x="424" y="364" class="lbl" text-anchor="end">TCP 9100</text>
+  <text x="436" y="352" class="lbl">TCP 9100</text>
+  <text x="436" y="363" class="sm">labels →</text>
+  <text x="436" y="373" class="sm">← tape</text>
 
   <path d="M520 320 V348" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
-  <text x="528" y="338" class="lblo">scale · tags (own key)</text>
+  <text x="528" y="330" class="lblo">scale · tags (own key)</text>
+  <text x="528" y="343" class="sm">write tag, language → · ← weight, tag read, version</text>
 
   <!-- tag between station and printer -->
   <path d="M482 512 H136 V486" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
   <text x="150" y="532" class="lbl">tagged spool – the printer reads its OpenPrintTag</text>
 
+  <text x="578" y="158" class="sm">↓ new versions · AI answers · product pages</text>
   <!-- internet links -->
   <path d="M115 94 V110 H400 V164" class="ln" marker-end="url(#ar)"/>
   <path d="M327 94 V110" class="ln"/>
