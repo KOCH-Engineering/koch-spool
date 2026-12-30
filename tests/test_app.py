@@ -706,3 +706,13 @@ def test_shared_stock_hides_locations(srv):
     assert t["share_locations"] is False
     c.put(f"/api/trusted/{t['id']}", json={"share_locations": True})
     assert "Hylde 3" in json.dumps(c.get(f"/api/shared/stock?t={tok}").json())
+
+
+# ---------------- Part-DB's address typed in the app wins over the stack's PARTDB_URL
+def test_partdb_url_override(srv):
+    s, c = srv
+    assert c.get("/api/partdb/url").json()["url"] == "http://partdb.test"
+    assert c.put("/api/partdb/url", json={"url": "not an address"}).status_code == 400
+    r = c.put("/api/partdb/url", json={"url": "http://10.0.0.5:80/"}).json()
+    assert r["url"] == "http://10.0.0.5:80" and s.PARTDB_URL == "http://10.0.0.5:80" and r["stack"] == "http://partdb.test"
+    assert c.put("/api/partdb/url", json={"url": ""}).json()["url"] == "http://partdb.test"   # empty = the stack's again

@@ -2089,8 +2089,12 @@ const settingsPage = async () => {
     <div class="row" style="margin-top:var(--sp-1)"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:var(--sp-1)"></div>
     <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div>
-  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB (kræver PARTDB_URL og PARTDB_TOKEN i stakken i Portainer).</p>
-    <div class="row"><input id="pdbCat" placeholder="Kategori: navn, nummer eller link fra Part-DB" style="flex:1;min-width:16rem"><button id="pdbGo">Hent liste</button></div><div id="pdbRes"></div></div>
+  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB (kræver PARTDB_TOKEN i stakken i Portainer).</p>
+    <form id="pdbUrlF"><label class="small muted" for="pdbUrl">Part-DB's adresse</label>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbUrl" name="url" placeholder="fx http://192.168.1.10:80" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
+      <div class="small muted" id="pdbUrlInfo" style="margin-top:var(--sp-1)"></div></form>
+    <div style="margin-top:var(--sp-3)"><label class="small muted" for="pdbCat">Kategori</label>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbCat" placeholder="fx Filament – navn, nummer eller link fra Part-DB" style="flex:1;min-width:0"><button id="pdbGo" style="min-width:6.5rem;justify-content:center">Hent liste</button></div></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
   <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
@@ -2387,10 +2391,18 @@ const settingsPage = async () => {
   $$("[data-epr]").forEach((b) => (b.onclick = () => editPr(pairs.find((p) => p.id === +b.dataset.epr))));
   $$("[data-dpr]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pairs/${b.dataset.dpr}`)); render(); }));
   $("#addPr").onclick = () => editPr(null);
+  // Part-DB's address can be set here – it wins over PARTDB_URL in the stack (use the internal address, not one behind a login)
+  const pdbU = $("#pdbUrlF");
+  if (pdbU) {
+    const showU = (u) => { pdbU.url.value = u.own || ""; $("#pdbUrlInfo").innerHTML = u.own ? L`Bruger adressen herover.` + (u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : "")
+      : u.stack ? L`Bruger stakkens PARTDB_URL: ${esc(u.stack)}` : L("Ingen adresse endnu."); if (!u.token) $("#pdbUrlInfo").insertAdjacentHTML("beforeend", " · " + L("PARTDB_TOKEN mangler i stakken.")); };
+    api("/api/partdb/url").then(showU).catch(() => {});
+    pdbU.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value }), L("Gemt")); if (u) { showU(u); render(); } };
+  }
   // choose the Part-DB category from a list (falls back to the text field when Part-DB isn't set up)
   api("/api/import/partdb/categories").then((r) => {
     const inp = $("#pdbCat"); if (!inp || !r.items.length) return;
-    const sel = document.createElement("select"); sel.id = "pdbCat"; sel.style.cssText = "flex:1;min-width:16rem";
+    const sel = document.createElement("select"); sel.id = "pdbCat"; sel.style.cssText = "flex:1;min-width:0";
     sel.innerHTML = L`<option value="">– vælg kategorien med dine filamenter –</option>` + r.items.map((c) => `<option value="${esc(c.id)}" ${String(r.last) === String(c.id) ? "selected" : ""}>${esc(c.path)}</option>`).join("");
     inp.replaceWith(sel);
   }).catch(() => {});

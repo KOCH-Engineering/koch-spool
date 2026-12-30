@@ -4760,8 +4760,41 @@ def label_location(lid: int, request: Request):
 
 
 # ------------------------------------------------------------------ Part-DB import (read filaments already kept in Part-DB)
-PARTDB_URL = os.environ.get("PARTDB_URL", "").rstrip("/")
+PARTDB_URL_ENV = os.environ.get("PARTDB_URL", "").rstrip("/")
+PARTDB_URL = PARTDB_URL_ENV          # an address typed in the app (meta 'partdb_url') wins over the stack's PARTDB_URL
 PARTDB_TOKEN = os.environ.get("PARTDB_TOKEN", "").strip()
+
+
+def _partdb_url_load():
+    global PARTDB_URL
+    try:
+        with tx() as c:
+            PARTDB_URL = (_meta(c, "partdb_url") or "").rstrip("/") or PARTDB_URL_ENV
+    except Exception:  # noqa: BLE001 – the database may not be ready yet at import time
+        PARTDB_URL = PARTDB_URL_ENV
+
+
+@app.get("/api/partdb/url")
+def partdb_url_get():
+    with tx() as c:
+        own = _meta(c, "partdb_url") or ""
+    return {"url": PARTDB_URL, "own": own, "stack": PARTDB_URL_ENV, "token": bool(PARTDB_TOKEN)}
+
+
+@app.put("/api/partdb/url")
+def partdb_url_put(body: dict = Body(...)):
+    u = str(body.get("url") or "").strip().rstrip("/")
+    if u and not re.match(r"^https?://[^\s/]+(:\d+)?(/\S*)?$", u):
+        raise HTTPException(400, "Skriv en adresse som http://192.168.1.10:8080")
+    with tx() as c:
+        _set_meta(c, "partdb_url", u)
+    _partdb_url_load()
+    _demo_pdb.clear()
+    applog("partdb", f"Part-DB's adresse sat til {PARTDB_URL or '(ingen)'}" + ("" if u else " (fra stakken)"))
+    return partdb_url_get()
+
+
+_partdb_url_load()
 
 
 def _pdb(path, raw=False):
@@ -4774,7 +4807,7 @@ def _pdb(path, raw=False):
         # a login page came back instead of Part-DB's API – typically Cloudflare Access in front of a public Part-DB address
         raise RuntimeError(f"Part-DB-adressen ({PARTDB_URL}) svarer med en login-side i stedet for Part-DB"
                            + (" (Cloudflare Access)" if "access" in final else "")
-                           + " – sæt PARTDB_URL i stakken til den interne adresse, fx http://192.168.1.10:8080")
+                           + " – skriv den interne adresse under Indstillinger → Kilder → Part-DB's adresse, fx http://192.168.1.10:8080")
     return data if raw else json.loads(data)
 
 
