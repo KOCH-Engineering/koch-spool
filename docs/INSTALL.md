@@ -178,7 +178,7 @@ For a full copy including pictures, back up the `/data` volume or folder.
 | `PUBLIC_URL` | The address the app is reached at, e.g. `https://spool.example.com`. Used in the QR codes on labels. |
 | `BROTHER_HOST` | (optional) IP address of a Brother PT-P900W label printer. Can also be set in the app. |
 | `PRINTER_POLL` | Seconds between status updates from the printers (default 10). |
-| `PARTDB_URL`, `PARTDB_TOKEN` | (optional) Import from Part-DB, with a read-only API token. |
+| `PARTDB_URL`, `PARTDB_TOKEN` | (optional) Import from Part-DB, with a read-only API token. Use Part-DB's internal address (not one behind a login); it can also be typed in the app under **Settings → Sources**. If Part-DB answers "400 Bad Request", also fill in *Name Part-DB answers to*. |
 | `DATA_DIR` | Where the database and pictures are kept (default `/data`). |
 
 Printers (PrusaLink address and key) are added in the app under **Settings**. The app is in English or Danish (**Settings** → **Language**).

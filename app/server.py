@@ -4778,7 +4778,7 @@ def _partdb_url_load():
 def partdb_url_get():
     with tx() as c:
         own = _meta(c, "partdb_url") or ""
-    return {"url": PARTDB_URL, "own": own, "stack": PARTDB_URL_ENV, "token": bool(PARTDB_TOKEN)}
+    return {"url": PARTDB_URL, "own": own, "stack": PARTDB_URL_ENV, "token": bool(PARTDB_TOKEN), "host": _pdb_public()}
 
 
 @app.put("/api/partdb/url")
@@ -4786,8 +4786,14 @@ def partdb_url_put(body: dict = Body(...)):
     u = str(body.get("url") or "").strip().rstrip("/")
     if u and not re.match(r"^https?://[^\s/]+(:\d+)?(/\S*)?$", u):
         raise HTTPException(400, "Skriv en adresse som http://192.168.1.10:8080")
+    h = str(body.get("host") or "").strip().lower()
+    h = re.sub(r"^https?://", "", h).split("/")[0]
+    if h and not re.match(r"^[a-z0-9.-]+(:\d+)?$", h):
+        raise HTTPException(400, "Navnet skal være som partdb.example.com")
     with tx() as c:
         _set_meta(c, "partdb_url", u)
+        if "host" in body:
+            _set_meta(c, "partdb_public_host", h)
     _partdb_url_load()
     _demo_pdb.clear()
     applog("partdb", f"Part-DB's adresse sat til {PARTDB_URL or '(ingen)'}" + ("" if u else " (fra stakken)"))
@@ -4797,11 +4803,42 @@ def partdb_url_put(body: dict = Body(...)):
 _partdb_url_load()
 
 
+def _pdb_public():
+    """Part-DB's public name (e.g. partdb.example.com) – Part-DB often only answers to that name ("trusted hosts"),
+    so a call to its internal address still says that name. Remembered once seen in the stack's PARTDB_URL."""
+    import urllib.parse
+    with tx() as c:
+        own = _meta(c, "partdb_public_host") or ""
+    if own:
+        return own
+    h = urllib.parse.urlparse(PARTDB_URL_ENV).hostname or ""
+    return h if h and not re.match(r"^[\d.]+$|^localhost$", h) else ""
+
+
 def _pdb(path, raw=False):
+    import urllib.parse
+    pub = _pdb_public()
+    if pub and PARTDB_URL:
+        with tx() as c:
+            if _meta(c, "partdb_public_host") != pub and urllib.parse.urlparse(PARTDB_URL_ENV).hostname == pub:
+                _set_meta(c, "partdb_public_host", pub)
     url = path if path.startswith("http") else PARTDB_URL + path
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {PARTDB_TOKEN}", "Accept": "application/json",
-                                               "User-Agent": APP_NAME})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    u = urllib.parse.urlparse(url)
+    if pub and u.hostname == pub and PARTDB_URL and urllib.parse.urlparse(PARTDB_URL).hostname != pub:
+        url = PARTDB_URL + (u.path or "") + (f"?{u.query}" if u.query else "")   # Part-DB's own links to its public name go inside too
+    hdr = {"Authorization": f"Bearer {PARTDB_TOKEN}", "Accept": "application/json", "User-Agent": APP_NAME}
+    if pub and urllib.parse.urlparse(url).hostname != pub:
+        hdr["Host"] = pub
+    req = urllib.request.Request(url, headers=hdr)
+    try:
+        r = urllib.request.urlopen(req, timeout=20)
+    except urllib.error.HTTPError as e:
+        body = e.read()[:400].decode("utf-8", "replace")
+        why = re.sub(r"<[^>]+>", " ", body)
+        why = re.sub(r"\s+", " ", why).strip()[:160]
+        raise RuntimeError(f"HTTP {e.code} fra Part-DB" + (f" ({why})" if why else "")
+                           + (" – Part-DB svarer måske kun på sit navn: skriv det under Indstillinger → Kilder → Navn Part-DB svarer på" if e.code == 400 else "")) from None
+    with r:
         data, final, ctype = r.read(), r.geturl(), r.headers.get("Content-Type", "")
     if not raw and ("cloudflareaccess.com" in final or "/cdn-cgi/access" in final or "text/html" in ctype or data.lstrip()[:1] == b"<"):
         # a login page came back instead of Part-DB's API – typically Cloudflare Access in front of a public Part-DB address

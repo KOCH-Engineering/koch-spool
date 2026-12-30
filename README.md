@@ -111,7 +111,7 @@ Miljøvariabler (sættes i Portainer – aldrig i git):
 | `ACCESS_CODE` | Adgangskode til appen |
 | `PUBLIC_URL` | Fx `https://spool.kocheng.dk` – bruges i QR-koderne |
 | `SPOOL_PORT` | Port på værten (standard 8095) |
-| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB: den interne adresse (fx `http://192.168.1.10:80` – ikke en adresse bag Cloudflare-login) og et read-only API-token. Adressen kan også skrives i appen under Indstillinger → Kilder → *Part-DB's adresse*, som så vinder over stakken |
+| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB: den interne adresse (fx `http://192.168.1.10:80` – ikke en adresse bag Cloudflare-login) og et read-only API-token. Adressen kan også skrives i appen under Indstillinger → Kilder → *Part-DB's adresse*, som så vinder over stakken. Svarer Part-DB "400 Bad Request" på den interne adresse (den svarer kun på sit navn), skrives navnet i *Navn Part-DB svarer på* |
 | `BROTHER_HOST` | (valgfri) Brother-printerens IP – kan også sættes i appen |
 | `PRINTER_POLL` | Sekunder mellem status fra printerne (standard 10) |
 

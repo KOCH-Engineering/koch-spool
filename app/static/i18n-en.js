@@ -1,5 +1,11 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Navn Part-DB svarer på (valgfrit)": "Name Part-DB answers to (optional)",
+  "fx partdb.example.com": "e.g. partdb.example.com",
+  "Kun hvis Part-DB svarer \"400 Bad Request\" – så svarer den kun på sit navn.": "Only if Part-DB answers \"400 Bad Request\" – it then only answers to its name.",
+  "Navnet skal være som partdb.example.com": "The name should look like partdb.example.com",
+  "~HTTP {} fra Part-DB ({})": "HTTP {} from Part-DB ({})",
+  "Part-DB svarer måske kun på sit navn: skriv det under Indstillinger → Kilder → Navn Part-DB svarer på": "Part-DB may only answer to its name: type it under Settings → Sources → Name Part-DB answers to",
   "fx Filament – navn, nummer eller link fra Part-DB": "e.g. Filament – name, number or link from Part-DB",
   "Henter dine filamenter fra Part-DB (kræver PARTDB_TOKEN i stakken i Portainer).": "Fetches your filaments from Part-DB (needs PARTDB_TOKEN in the stack in Portainer).",
   "Part-DB's adresse": "Part-DB's address",
