@@ -109,3 +109,13 @@ Ukendt tag giver `404` med `{"unknown_tag": true}`.
 KOCH Engineering, Henrik J. Koch, Denmark – [LinkedIn](https://www.linkedin.com/in/henrikjkoch/)
 
 - **Stregkoder læses med zxing-cpp (WebAssembly)** – live i kameraet uden at tage billede, eller fra et foto i fuld opløsning; også Code 128 med et EAN-nummer i (fx Creality-æsker), skæve og slørede billeder.
+
+## Licens
+
+KOCH Spool Tracker er udgivet under **[PolyForm Noncommercial License 1.0.0](LICENSE.md)**.
+
+- Du må gerne bruge, installere og ændre appen til **privat, ikke-kommercielt brug** – fx til dit eget filamentlager derhjemme – samt i skoler, foreninger og andre almennyttige organisationer.
+- **Kommerciel brug** (fx at sælge appen, tilbyde den som betalt tjeneste eller bruge den i en virksomhed) kræver skriftlig tilladelse – skriv til mail@koch-engineering.com.
+- Deler du appen videre, skal licensen og linjen "Required Notice" følge med.
+
+Required Notice: Copyright (c) 2026 Henrik J. Koch, KOCH Engineering, Denmark
