@@ -29,6 +29,8 @@ window.I18N_EN = {
   "Dyse min": "Nozzle min", "Dyse maks": "Nozzle max", "Plade min": "Bed min", "Plade maks": "Bed max", "Diameter": "Diameter",
   "Densitet": "Density", "EAN": "EAN", "Klasse": "Class", "Rullens id": "Spool ID",
   "Vægten nu": "Weight now",
+  "version": "version", "ny version {} klar": "new version {} ready", "⟳ Opdatér stationen": "⟳ Update the station", "Opdaterer …": "Updating …",
+  "Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang": "This station is too old to update from the app – run the install line on it once",
   "Vægt:": "Scale:",
   "NFC-læser: {}": "NFC reader: {}",
   "Vægt: {} ·": "Scale: {} ·",

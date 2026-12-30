@@ -2337,7 +2337,35 @@ def station_get():
             out["status"] = _st_call("/status", timeout=5)
         except HTTPException as e:
             out["error"] = e.detail
+        out["latest"] = _station_latest()
     return out
+
+
+_st_latest = {"t": 0, "v": None}
+
+
+def _station_latest():
+    """The newest station program's version on GitHub (looked up at most once an hour)."""
+    if time.time() - _st_latest["t"] > 3600:
+        _st_latest["t"] = time.time()
+        try:
+            req = urllib.request.Request("https://raw.githubusercontent.com/KOCH-Engineering/koch-spool/main/station/koch_station.py",
+                                         headers={"User-Agent": APP_NAME})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                m = re.search(rb'^VERSION = "([^"]+)"', r.read(200000), re.M)
+            _st_latest["v"] = m.group(1).decode() if m else None
+        except Exception:  # noqa: BLE001
+            pass
+    return _st_latest["v"]
+
+
+@app.post("/api/station/update")
+def station_update():
+    r = _st_call("/update", {}, timeout=8)
+    if not r.get("ok"):
+        raise HTTPException(424, r.get("error") or "Stationen kunne ikke opdatere")
+    _st_latest["t"] = 0
+    return {"ok": True}
 
 
 @app.put("/api/station")

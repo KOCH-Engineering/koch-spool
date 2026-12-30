@@ -18,12 +18,13 @@ import hmac
 import json
 import os
 import struct
+import subprocess
 import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "4"
+VERSION = "5"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -259,6 +260,10 @@ class H(BaseHTTPRequestHandler):
         except ValueError:
             return self._send(400, {"ok": False, "error": "ugyldig JSON"})
         try:
+            if self.path == "/update":                  # fetch a newer program now (the same job the hourly timer runs)
+                subprocess.Popen(["systemctl", "start", "--no-block", "koch-station-update.service"])
+                log("update asked for by the app")
+                return self._send(200, {"ok": True, "version": VERSION})
             if self.path == "/tag/read":
                 return self._send(200, READER.read())
             if self.path == "/tag/write":

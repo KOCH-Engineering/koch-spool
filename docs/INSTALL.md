@@ -192,7 +192,7 @@ At the end it shows an **address** and a **key**.
 
 **4. In KOCH Spool:** Settings → Printers → **KOCH Spool station** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
 
-The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself once a day.
+The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself every hour, and Settings → Printers shows its version with an "Update the station" button when a newer one is ready.
 
 ## Using it from the phone (HTTPS)
 

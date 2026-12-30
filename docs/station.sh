@@ -47,7 +47,7 @@ RestartSec=3
 [Install]
 WantedBy=multi-user.target
 EOF
-# a newer station program, once a day
+# a newer station program: looked for every hour (and when the app asks)
 $SUDO tee /etc/systemd/system/koch-station-update.service >/dev/null <<EOF
 [Unit]
 Description=KOCH Spool station – fetch a newer program
@@ -58,11 +58,11 @@ ExecStart=/bin/sh -c 'curl -fsSL $SRC -o /opt/koch-station/new.py && python3 -c 
 EOF
 $SUDO tee /etc/systemd/system/koch-station-update.timer >/dev/null <<EOF
 [Unit]
-Description=KOCH Spool station – look for a newer program once a day
+Description=KOCH Spool station – look for a newer program every hour
 [Timer]
-OnBootSec=10min
-OnUnitActiveSec=1d
-RandomizedDelaySec=1h
+OnBootSec=5min
+OnUnitActiveSec=1h
+RandomizedDelaySec=5min
 Persistent=true
 [Install]
 WantedBy=timers.target

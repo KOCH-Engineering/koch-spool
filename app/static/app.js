@@ -2546,7 +2546,15 @@ async function stationSettings() {
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
       : `<span class="pill ok">${L("Forbundet")}</span> ` + (sc?.ok ? "" : L`Vægt: <span class="muted">${esc(LS(sc?.error || ""))}</span> · `) + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
-        + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
+        + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`)
+        + (d.status ? ` · <span class="muted">${L("version")} ${esc(d.status.version || "?")}</span>` + (d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0)
+          ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>` : "") : "");
+    const ub = $("#stUpd");
+    if (ub) ub.onclick = async () => {
+      ub.disabled = true; ub.textContent = L("Opdaterer …");
+      try { await post("/api/station/update", {}); } catch (e) { toast(LS(e.message).includes("404") || LS(e.message).includes("ukendt") ? L("Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang") : LS(e.message), true); ub.disabled = false; ub.textContent = L("⟳ Opdatér stationen"); return; }
+      setTimeout(async () => { const n = await api("/api/station").catch(() => null); if (n) { show(n); live(n); } }, 15000);
+    };
   };
   const live = (d) => {
     const box = $("#stLive"); if (!box) return;
