@@ -716,3 +716,16 @@ def test_partdb_url_override(srv):
     r = c.put("/api/partdb/url", json={"url": "http://10.0.0.5:80/"}).json()
     assert r["url"] == "http://10.0.0.5:80" and s.PARTDB_URL == "http://10.0.0.5:80" and r["stack"] == "http://partdb.test"
     assert c.put("/api/partdb/url", json={"url": ""}).json()["url"] == "http://partdb.test"   # empty = the stack's again
+
+
+# ---------------- the app's address and the Part-DB token can be set in the app; the token never comes back out
+def test_public_url_and_partdb_token(srv):
+    s, c = srv
+    assert c.put("/api/public-url", json={"url": "spool.example.com"}).status_code == 400
+    r = c.put("/api/public-url", json={"url": "https://spool.example.com/"}).json()
+    assert r["url"] == "https://spool.example.com" and s.PUBLIC_URL == "https://spool.example.com"
+    r = c.put("/api/partdb/url", json={"url": "", "token": "tok-secret-123"}).json()
+    assert r["token_from"] == "app" and s.PARTDB_TOKEN == "tok-secret-123"
+    for path in ("/api/partdb/url", "/api/export", "/api/version"):
+        assert "tok-secret-123" not in c.get(path).text
+    assert c.put("/api/partdb/url", json={"url": "", "clear_token": True}).json()["token_from"] == "stack"

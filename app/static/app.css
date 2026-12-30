@@ -519,3 +519,4 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .msub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mright{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 @media (max-width:600px){.tblcard{display:none}.mlist{display:block}.hbtns .btn{padding:.3rem .65rem;font-size:.85rem}.hbtns{flex-wrap:nowrap}}
+.nopic{width:40px;height:40px;border-radius:6px;background:#eef0f3;display:inline-flex;align-items:center;justify-content:center;font-size:1.1rem;flex:none}   /* no catalogue picture */

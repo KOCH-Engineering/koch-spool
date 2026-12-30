@@ -14,7 +14,7 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
 ```
 
-NAS, Windows, Mac or Portainer: see the **[installation guide](https://koch-engineering.github.io/koch-spool/docs/install/)** ([PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf)). Try it first in the **[live demo](https://demo.kocheng.dk)**.
+After installing, everything else (address, printers, OpenRouter, Part-DB, demo) is set in the app – the guide's *After installing* section says where. NAS, Windows, Mac or Portainer: see the **[installation guide](https://koch-engineering.github.io/koch-spool/docs/install/)** ([PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf)). Try it first in the **[live demo](https://demo.kocheng.dk)**.
 
 *Dansk:* på en Raspberry Pi eller Linux-maskine er det én kommando (ovenfor). Alt andet står i installationsvejledningen.
 
@@ -109,9 +109,9 @@ Miljøvariabler (sættes i Portainer – aldrig i git):
 | Variabel | Betydning |
 |---|---|
 | `ACCESS_CODE` | Adgangskode til appen |
-| `PUBLIC_URL` | Fx `https://spool.kocheng.dk` – bruges i QR-koderne |
+| `PUBLIC_URL` | Fx `https://spool.example.com` – bruges i QR-koderne. Kan også skrives i appen under Indstillinger → Deling (vinder over stakken) |
 | `SPOOL_PORT` | Port på værten (standard 8095) |
-| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB: den interne adresse (fx `http://192.168.1.10:80` – ikke en adresse bag Cloudflare-login) og et read-only API-token. Adressen kan også skrives i appen under Indstillinger → Kilder → *Part-DB's adresse*, som så vinder over stakken. Svarer Part-DB "400 Bad Request" på den interne adresse (den svarer kun på sit navn), skrives navnet i *Navn Part-DB svarer på* |
+| `PARTDB_URL`, `PARTDB_TOKEN` | Til import fra Part-DB: den interne adresse (fx `http://192.168.1.10:80` – ikke en adresse bag Cloudflare-login) og et read-only API-token. Adresse og token kan også skrives i appen under Indstillinger → Kilder → *Part-DB's adresse*, som så vinder over stakken. Svarer Part-DB "400 Bad Request" på den interne adresse (den svarer kun på sit navn), skrives navnet i *Navn Part-DB svarer på* |
 | `BROTHER_HOST` | (valgfri) Brother-printerens IP – kan også sættes i appen |
 | `PRINTER_POLL` | Sekunder mellem status fra printerne (standard 10) |
 

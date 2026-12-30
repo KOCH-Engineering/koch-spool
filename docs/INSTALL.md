@@ -18,6 +18,7 @@ The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and 
 - [Windows or Mac (Docker Desktop)](#windows-or-mac-docker-desktop)
 - [Raspberry Pi with Portainer](#raspberry-pi-with-portainer)
 - [Without Docker](#without-docker-python)
+- [After installing: set it up in the app](#after-installing-set-it-up-in-the-app)
 - [Using it from the phone (HTTPS)](#using-it-from-the-phone-https)
 - [Updating, backup and settings](#updating)
 
@@ -146,6 +147,23 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 
 On Windows (PowerShell), set the variables first: `$env:DATA_DIR="..\data"; $env:ACCESS_CODE="change-me"`, then run the `python -m uvicorn …` line.
 
+## After installing: set it up in the app
+
+Everything below is set in the app itself – no need to edit Docker or Portainer. All of it is optional; set up what you have.
+
+| What | Where in the app | What to type |
+|---|---|---|
+| **The app's address from outside** | Settings → Sharing → *The app's address from outside* | The address people reach the app on, e.g. `https://spool.yourdomain.com`. Used in the QR codes on labels and in links for trusted people. Without it QR codes only work on your own network. |
+| **Brother label printer** | Settings → Printers → *Label printer* | The printer's IP address, e.g. `192.168.1.150`. Then *Save and test*. |
+| **3D printers (PrusaLink)** | Settings → Printers → *+ 3D printer* | The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings). |
+| **AI look-ups (OpenRouter)** | Settings → Sources → *OpenRouter* | Your own OpenRouter key. It stays on the server and is never shown again. |
+| **Part-DB** | Settings → Sources → *Import from Part-DB* | Part-DB's **internal** address (e.g. `http://192.168.1.10:80`, not an address behind a login) and an API token (in Part-DB: your user name → API tokens, read access). If Part-DB answers "400 Bad Request", also type the name it answers to, e.g. `partdb.yourdomain.com`. |
+| **Install updates at once (Portainer)** | Settings → System → *Updates* | Only with Portainer: its address and an access token. With the one-command install, updates come by themselves every hour. |
+| **Live demo** | Settings → Sharing → *Demo* | A second address for the demo, e.g. `demo.yourdomain.com`, then tick *The demo is on*. Off by default. |
+| **Trusted people** | Stock → 👥 *Trusted people* | Add a person, send them the link, and paste theirs – then you see each other's stock. |
+
+Only the **access code** (`ACCESS_CODE`) is set when installing – the one-command install makes one for you.
+
 ## Using it from the phone (HTTPS)
 
 Phones and browsers only allow the **camera** (scanning) on pages served over **HTTPS**. On `http://<ip>:8095` everything else works, but scanning does not. Ways to get HTTPS:
@@ -154,7 +172,7 @@ Phones and browsers only allow the **camera** (scanning) on pages served over **
 - **Tailscale:** free for private use. `tailscale serve` gives an HTTPS address that works on your own devices.
 - **Reverse proxy** (Nginx Proxy Manager, Caddy, Synology's built-in **Reverse Proxy**) with a Let's Encrypt certificate.
 
-Set `PUBLIC_URL` to that address. It is used in the QR codes on the labels.
+Type that address in the app under **Settings → Sharing → The app's address from outside** (or set `PUBLIC_URL`). It is used in the QR codes on the labels.
 
 ## Updating
 
@@ -175,10 +193,10 @@ For a full copy including pictures, back up the `/data` volume or folder.
 | Variable | Meaning |
 |---|---|
 | `ACCESS_CODE` | Password for the app. Strongly recommended. |
-| `PUBLIC_URL` | The address the app is reached at, e.g. `https://spool.example.com`. Used in the QR codes on labels. |
+| `PUBLIC_URL` | The address the app is reached at, e.g. `https://spool.example.com`. Used in the QR codes on labels. Easier in the app: Settings → Sharing (what is typed there wins). |
 | `BROTHER_HOST` | (optional) IP address of a Brother PT-P900W label printer. Can also be set in the app. |
 | `PRINTER_POLL` | Seconds between status updates from the printers (default 10). |
-| `PARTDB_URL`, `PARTDB_TOKEN` | (optional) Import from Part-DB, with a read-only API token. Use Part-DB's internal address (not one behind a login); it can also be typed in the app under **Settings → Sources**. If Part-DB answers "400 Bad Request", also fill in *Name Part-DB answers to*. |
+| `PARTDB_URL`, `PARTDB_TOKEN` | (optional) Import from Part-DB. Easier in the app: **Settings → Sources → Import from Part-DB** (what is typed there wins). |
 | `DATA_DIR` | Where the database and pictures are kept (default `/data`). |
 
 Printers (PrusaLink address and key) are added in the app under **Settings**. The app is in English or Danish (**Settings** → **Language**).

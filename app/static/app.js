@@ -2047,7 +2047,7 @@ async function demoStatus() {
   api("/api/demo/partdb").then((r) => {
     if (!r.on || !r.items.length || !$("#demoPdb")) return;
     $("#demoPdb").innerHTML = `<h2>${L("Fra Part-DB")}${r.category ? ` <span class="pill">${esc(r.category)}</span>` : ""}</h2><p class="small muted" style="margin-top:-.3rem">${L("Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.")}</p>
-      <div class="list">${r.items.map((it) => `<div class="row" style="align-items:center;gap:.6rem;padding:.3rem 0">${it.photo ? `<img src="${esc(it.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span style="width:40px"></span>`}<span><b>${esc(it.brand)}</b> ${esc(it.name)}</span>${it.type ? `<span class="pill">${esc(it.type)}</span>` : ""}${it.in_catalog ? `<span class="pill ok">${L("fundet i kataloget")}</span>` : ""}</div>`).join("")}</div>`;
+      <div class="list">${r.items.map((it) => `<div class="row" style="align-items:center;gap:.6rem;padding:.3rem 0">${it.photo ? `<img src="${esc(it.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span class="nopic" title="${esc(L("Intet billede i kataloget"))}">🧵</span>`}<span><b>${esc(it.brand)}</b> ${esc(it.name)}</span>${it.type ? `<span class="pill">${esc(it.type)}</span>` : ""}${it.in_catalog ? `<span class="pill ok">${L("fundet i kataloget")}</span>` : ""}</div>`).join("")}</div>`;
   }).catch(() => {});
 }
 const settingsPage = async () => {
@@ -2093,19 +2093,26 @@ const settingsPage = async () => {
     <div class="row" style="margin-top:var(--sp-1)"><button class="sm" id="shopSave">Gem og læs alle</button><span class="small muted" id="shopInfo"></span><a class="small" href="#/log?area=shops">📋 Log</a></div>
     <div id="shopList" class="small" style="margin-top:var(--sp-1)"></div>
     <p class="small muted" style="margin:.3rem 0 0">Fx 3D Eksperten's egne mærker (3DE Premium, 3DE MAX, 3DSUPREME). Shopify-butikker læses via deres produktliste, andre butikker via produktsidernes data (med EAN, når siden har den). Det fundne gemmes i en tabel, der kun vokser – genlæs for at få nye med. Læses igen hver uge – og efter 3 timer, hvis en læsning fejlede.</p></div></div>
-  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB (kræver PARTDB_TOKEN i stakken i Portainer).</p>
+  <h2>Import fra Part-DB</h2><div class="card"><p class="small muted" style="margin-top:0">Henter dine filamenter fra Part-DB – skriv adressen og et API-token herunder.</p>
     <form id="pdbUrlF"><label class="small muted" for="pdbUrl">Part-DB's adresse</label>
-      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbUrl" name="url" placeholder="fx http://192.168.1.10:80" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbUrl" name="url" placeholder="fx http://192.168.1.10:80" style="flex:1;min-width:0"><span style="min-width:6.5rem"></span></div>
       <div class="small muted" id="pdbUrlInfo" style="margin-top:var(--sp-1)"></div>
       <label class="small muted" for="pdbHost" style="display:block;margin-top:var(--sp-2)">Navn Part-DB svarer på (valgfrit)</label>
       <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbHost" name="host" placeholder="fx partdb.example.com" style="flex:1;min-width:0"><span style="min-width:6.5rem"></span></div>
-      <div class="small muted" style="margin-top:var(--sp-1)">Kun hvis Part-DB svarer "400 Bad Request" – så svarer den kun på sit navn.</div></form>
+      <div class="small muted" style="margin-top:var(--sp-1)">Kun hvis Part-DB svarer "400 Bad Request" – så svarer den kun på sit navn.</div>
+      <label class="small muted" for="pdbTok" style="display:block;margin-top:var(--sp-2)">API-token fra Part-DB</label>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbTok" name="token" type="password" autocomplete="off" placeholder="indsæt et nyt token" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
+      <div class="small muted" id="pdbTokInfo" style="margin-top:var(--sp-1)"></div><button type="button" class="sm" id="pdbTokClr" style="margin-top:var(--sp-1)" hidden>Fjern token</button></form>
     <div style="margin-top:var(--sp-3)"><label class="small muted" for="pdbCat">Kategori</label>
       <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbCat" placeholder="fx Filament – navn, nummer eller link fra Part-DB" style="flex:1;min-width:0"><button id="pdbGo" style="min-width:6.5rem;justify-content:center">Hent liste</button></div></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
   <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
-  <h2>Deling og adgang</h2><div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
+  <h2>Deling og adgang</h2>
+  <div class="card"><form id="puF"><label class="small muted" for="puUrl">Appens adresse udefra</label>
+    <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="puUrl" name="url" placeholder="fx https://spool.example.com" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
+    <div class="small muted" id="puInfo" style="margin-top:var(--sp-1)"></div></form></div>
+  <div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   </section>
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>${L("Afstand")}</b><div class="row" style="align-items:center;gap:var(--sp-2)"><div class="tabs seg" id="spSeg">${[["0.65", L("Tæt")], ["0.8", L("Normal")], ["1", L("Luftig")]].map(([v, n]) => `<a href="#" data-sp="${v}">${n}</a>`).join("")}</div><span class="small muted">${L("Luften mellem kort, rækker og overskrifter i hele appen")}</span></div></div><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
@@ -2401,10 +2408,25 @@ const settingsPage = async () => {
   // Part-DB's address can be set here – it wins over PARTDB_URL in the stack (use the internal address, not one behind a login)
   const pdbU = $("#pdbUrlF");
   if (pdbU) {
-    const showU = (u) => { pdbU.url.value = u.own || ""; pdbU.host.value = u.host || ""; $("#pdbUrlInfo").innerHTML = u.own ? L`Bruger adressen herover.` + (u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : "")
-      : u.stack ? L`Bruger stakkens PARTDB_URL: ${esc(u.stack)}` : L("Ingen adresse endnu."); if (!u.token) $("#pdbUrlInfo").insertAdjacentHTML("beforeend", " · " + L("PARTDB_TOKEN mangler i stakken.")); };
+    const showU = (u) => { pdbU.url.value = u.own || ""; pdbU.host.value = u.host || ""; pdbU.token.value = "";
+      $("#pdbTokInfo").innerHTML = u.token_from === "app" ? L`✓ Gemt i appen – vises aldrig igen. Lav det i Part-DB under dit brugernavn → API tokens (kun læse-adgang er nok).`
+        : u.token_from === "stack" ? L("✓ Fra stakkens PARTDB_TOKEN. Indsæt et nyt her for at skifte det.") : L("Lav et i Part-DB: klik dit brugernavn → API tokens → nyt token med læse-adgang, og indsæt det her.");
+      $("#pdbTokClr").hidden = u.token_from !== "app"; $("#pdbUrlInfo").innerHTML = u.own ? L`Bruger adressen herover.` + (u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : "")
+      : u.stack ? L`Bruger stakkens PARTDB_URL: ${esc(u.stack)}` : L("Ingen adresse endnu.");  };
     api("/api/partdb/url").then(showU).catch(() => {});
-    pdbU.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value, host: pdbU.host.value }), L("Gemt")); if (u) { showU(u); render(); } };
+    $("#pdbTokClr").onclick = async () => { const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value, host: pdbU.host.value, clear_token: true }), L("Fjernet")); if (u) { showU(u); render(); } };
+    pdbU.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value, host: pdbU.host.value, token: pdbU.token.value }), L("Gemt")); if (u) { showU(u); render(); } };
+  }
+  // the app's own address from outside: used in QR codes on labels and in links for trusted people
+  const puF = $("#puF");
+  if (puF) {
+    const showP = (u) => { puF.url.value = u.own || "";
+      const here = u.here && !/\/\/(\d+\.|localhost)/.test(u.here) && u.here !== u.url ? ` <a href="#" id="puHere">${L`Brug ${esc(u.here)}`}</a>` : "";
+      $("#puInfo").innerHTML = (u.url ? L`QR-koder og links bruger <b>${esc(u.url)}</b>.` : L`Ingen adresse endnu – QR-koder bruger den adresse, siden er åbnet på, og virker måske ikke uden for dit netværk.`)
+        + (u.own && u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : !u.own && u.stack ? " " + L("(fra stakkens PUBLIC_URL)") : "") + here;
+      const h = $("#puHere"); if (h) h.onclick = (e) => { e.preventDefault(); puF.url.value = u.here; puF.requestSubmit(); }; };
+    api("/api/public-url").then(showP).catch(() => {});
+    puF.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/public-url", { url: puF.url.value }), L("Gemt")); if (u) showP(u); };
   }
   // choose the Part-DB category from a list (falls back to the text field when Part-DB isn't set up)
   api("/api/import/partdb/categories").then((r) => {

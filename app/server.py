@@ -15,7 +15,8 @@ from fastapi.staticfiles import StaticFiles
 APP_NAME = os.environ.get("APP_NAME", "KOCH Spool Tracker")
 APP_REPO = os.environ.get("APP_REPO", "KOCH-Engineering/koch-spool")
 ACCESS_CODE = os.environ.get("ACCESS_CODE", "").strip()
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+PUBLIC_URL_ENV = os.environ.get("PUBLIC_URL", "").rstrip("/")
+PUBLIC_URL = PUBLIC_URL_ENV      # an address typed in the app (meta 'public_url') wins – see _public_url_load()
 DATA = os.environ.get("DATA_DIR", "/data")
 DB_PATH = os.path.join(DATA, "filament.db")
 IMG_DIR = os.path.join(DATA, "images")
@@ -746,7 +747,7 @@ def demo_partdb():
     and a public catalogue picture only – no ids, prices, stock, links or Part-DB pictures, and nothing can be imported."""
     with tx() as c:
         cat, last = _meta(c, "demo_partdb_cat") or "", _meta(c, "partdb_cat") or ""
-        cname = (_meta(c, "demo_partdb_cat_name") or "").split("→")[-1].strip()   # "Materialer → Filament" → "Filament"
+        cname = (_meta(c, "demo_partdb_cat_name") or "").strip()   # the whole path, e.g. "3D Printing → Filament"
     if not cat or not PARTDB_URL or not PARTDB_TOKEN:
         return {"on": False, "items": []}
     hit = _demo_pdb.get(cat)
@@ -4162,6 +4163,38 @@ def stock_csv():
                     headers={"Content-Disposition": f'attachment; filename="{T('lagerstatus', 'stock')}-{time.strftime("%Y%m%d")}.csv"'})
 
 
+# ------------------------------------------------------------------ the app's own address from outside (QR codes, links for trusted people)
+def _public_url_load():
+    global PUBLIC_URL
+    try:
+        with tx() as c:
+            PUBLIC_URL = (_meta(c, "public_url") or "").rstrip("/") or PUBLIC_URL_ENV
+    except Exception:  # noqa: BLE001
+        PUBLIC_URL = PUBLIC_URL_ENV
+
+
+_public_url_load()
+
+
+@app.get("/api/public-url")
+def public_url_get(request: Request):
+    with tx() as c:
+        own = _meta(c, "public_url") or ""
+    return {"url": PUBLIC_URL, "own": own, "stack": PUBLIC_URL_ENV, "here": str(request.base_url).rstrip("/")}
+
+
+@app.put("/api/public-url")
+def public_url_put(request: Request, body: dict = Body(...)):
+    u = str(body.get("url") or "").strip().rstrip("/")
+    if u and not re.match(r"^https?://[^\s/]+(:\d+)?$", u):
+        raise HTTPException(400, "Skriv adressen som https://spool.example.com – uden noget efter")
+    with tx() as c:
+        _set_meta(c, "public_url", u)
+    _public_url_load()
+    applog("system", f"Appens adresse udefra sat til {PUBLIC_URL or '(ingen)'}" + ("" if u else " (fra stakken)"))
+    return public_url_get(request)
+
+
 # ------------------------------------------------------------------ labels
 def base_url(request: Request):
     if is_demo(request):                        # the demo never shows the owner's own address (e.g. in QR codes on labels)
@@ -4762,23 +4795,26 @@ def label_location(lid: int, request: Request):
 # ------------------------------------------------------------------ Part-DB import (read filaments already kept in Part-DB)
 PARTDB_URL_ENV = os.environ.get("PARTDB_URL", "").rstrip("/")
 PARTDB_URL = PARTDB_URL_ENV          # an address typed in the app (meta 'partdb_url') wins over the stack's PARTDB_URL
-PARTDB_TOKEN = os.environ.get("PARTDB_TOKEN", "").strip()
+PARTDB_TOKEN_ENV = os.environ.get("PARTDB_TOKEN", "").strip()
+PARTDB_TOKEN = PARTDB_TOKEN_ENV      # a token pasted in the app (meta 'partdb_token') wins: kept on the server, never sent back, not in backups
 
 
 def _partdb_url_load():
-    global PARTDB_URL
+    global PARTDB_URL, PARTDB_TOKEN
     try:
         with tx() as c:
             PARTDB_URL = (_meta(c, "partdb_url") or "").rstrip("/") or PARTDB_URL_ENV
+            PARTDB_TOKEN = (_meta(c, "partdb_token") or "").strip() or PARTDB_TOKEN_ENV
     except Exception:  # noqa: BLE001 – the database may not be ready yet at import time
-        PARTDB_URL = PARTDB_URL_ENV
+        PARTDB_URL, PARTDB_TOKEN = PARTDB_URL_ENV, PARTDB_TOKEN_ENV
 
 
 @app.get("/api/partdb/url")
 def partdb_url_get():
     with tx() as c:
-        own = _meta(c, "partdb_url") or ""
-    return {"url": PARTDB_URL, "own": own, "stack": PARTDB_URL_ENV, "token": bool(PARTDB_TOKEN), "host": _pdb_public()}
+        own, own_tok = _meta(c, "partdb_url") or "", bool(_meta(c, "partdb_token"))
+    return {"url": PARTDB_URL, "own": own, "stack": PARTDB_URL_ENV, "token": bool(PARTDB_TOKEN), "host": _pdb_public(),
+            "token_from": "app" if own_tok else ("stack" if PARTDB_TOKEN_ENV else "")}
 
 
 @app.put("/api/partdb/url")
@@ -4794,6 +4830,11 @@ def partdb_url_put(body: dict = Body(...)):
         _set_meta(c, "partdb_url", u)
         if "host" in body:
             _set_meta(c, "partdb_public_host", h)
+        tok = str(body.get("token") or "").strip()
+        if tok:
+            _set_meta(c, "partdb_token", tok[:400])
+        elif body.get("clear_token"):
+            _set_meta(c, "partdb_token", "")
     _partdb_url_load()
     _demo_pdb.clear()
     applog("partdb", f"Part-DB's adresse sat til {PARTDB_URL or '(ingen)'}" + ("" if u else " (fra stakken)"))
@@ -4947,7 +4988,7 @@ def _catalog_match(brand, name):
 def partdb_preview(category: str = "", q: str = ""):
     """List parts from Part-DB mapped to filaments (nothing is saved). Needs PARTDB_URL and PARTDB_TOKEN."""
     if not PARTDB_URL or not PARTDB_TOKEN:
-        raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
+        raise HTTPException(400, "Part-DB er ikke sat op: skriv adresse og token under Indstillinger → Kilder → Import fra Part-DB")
     if not str(category).strip() and not q:
         raise HTTPException(400, "Vælg den kategori i Part-DB, der indeholder dine filamenter")
     res = _Res()
@@ -5086,7 +5127,7 @@ def partdb_preview(category: str = "", q: str = ""):
 def partdb_categories():
     """Part-DB's categories with their full path, so the right one can be chosen from a list."""
     if not PARTDB_URL or not PARTDB_TOKEN:
-        raise HTTPException(400, "PARTDB_URL og PARTDB_TOKEN er ikke sat i stakken i Portainer")
+        raise HTTPException(400, "Part-DB er ikke sat op: skriv adresse og token under Indstillinger → Kilder → Import fra Part-DB")
     cats, page = [], 1
     try:
         while page <= 10:

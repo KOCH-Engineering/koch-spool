@@ -51,6 +51,7 @@ It does not need a separate database: everything is stored in one SQLite file in
 <li><a href="#windows-or-mac-docker-desktop">Windows or Mac (Docker Desktop)</a></li>
 <li><a href="#raspberry-pi-with-portainer">Raspberry Pi with Portainer</a></li>
 <li><a href="#without-docker-python">Without Docker</a></li>
+<li><a href="#after-installing-set-it-up-in-the-app">After installing: set it up in the app</a></li>
 <li><a href="#using-it-from-the-phone-https">Using it from the phone (HTTPS)</a></li>
 <li><a href="#updating">Updating, backup and settings</a></li>
 </ul>
@@ -154,6 +155,60 @@ cd app
 DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0.0 --port 8095
 </code></pre>
 <p>On Windows (PowerShell), set the variables first: <code>$env:DATA_DIR="..\data"; $env:ACCESS_CODE="change-me"</code>, then run the <code>python -m uvicorn …</code> line.</p>
+<h2 id="after-installing-set-it-up-in-the-app">After installing: set it up in the app</h2>
+<p>Everything below is set in the app itself – no need to edit Docker or Portainer. All of it is optional; set up what you have.</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where in the app</th>
+<th>What to type</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>The app's address from outside</strong></td>
+<td>Settings → Sharing → <em>The app's address from outside</em></td>
+<td>The address people reach the app on, e.g. <code>https://spool.yourdomain.com</code>. Used in the QR codes on labels and in links for trusted people. Without it QR codes only work on your own network.</td>
+</tr>
+<tr>
+<td><strong>Brother label printer</strong></td>
+<td>Settings → Printers → <em>Label printer</em></td>
+<td>The printer's IP address, e.g. <code>192.168.1.150</code>. Then <em>Save and test</em>.</td>
+</tr>
+<tr>
+<td><strong>3D printers (PrusaLink)</strong></td>
+<td>Settings → Printers → <em>+ 3D printer</em></td>
+<td>The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings).</td>
+</tr>
+<tr>
+<td><strong>AI look-ups (OpenRouter)</strong></td>
+<td>Settings → Sources → <em>OpenRouter</em></td>
+<td>Your own OpenRouter key. It stays on the server and is never shown again.</td>
+</tr>
+<tr>
+<td><strong>Part-DB</strong></td>
+<td>Settings → Sources → <em>Import from Part-DB</em></td>
+<td>Part-DB's <strong>internal</strong> address (e.g. <code>http://192.168.1.10:80</code>, not an address behind a login) and an API token (in Part-DB: your user name → API tokens, read access). If Part-DB answers "400 Bad Request", also type the name it answers to, e.g. <code>partdb.yourdomain.com</code>.</td>
+</tr>
+<tr>
+<td><strong>Install updates at once (Portainer)</strong></td>
+<td>Settings → System → <em>Updates</em></td>
+<td>Only with Portainer: its address and an access token. With the one-command install, updates come by themselves every hour.</td>
+</tr>
+<tr>
+<td><strong>Live demo</strong></td>
+<td>Settings → Sharing → <em>Demo</em></td>
+<td>A second address for the demo, e.g. <code>demo.yourdomain.com</code>, then tick <em>The demo is on</em>. Off by default.</td>
+</tr>
+<tr>
+<td><strong>Trusted people</strong></td>
+<td>Stock → 👥 <em>Trusted people</em></td>
+<td>Add a person, send them the link, and paste theirs – then you see each other's stock.</td>
+</tr>
+</tbody>
+</table>
+<p>Only the <strong>access code</strong> (<code>ACCESS_CODE</code>) is set when installing – the one-command install makes one for you.</p>
 <h2 id="using-it-from-the-phone-https">Using it from the phone (HTTPS)</h2>
 <p>Phones and browsers only allow the <strong>camera</strong> (scanning) on pages served over <strong>HTTPS</strong>. On <code>http://&lt;ip&gt;:8095</code> everything else works, but scanning does not. Ways to get HTTPS:</p>
 <ul>
@@ -161,7 +216,7 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <li><strong>Tailscale:</strong> free for private use. <code>tailscale serve</code> gives an HTTPS address that works on your own devices.</li>
 <li><strong>Reverse proxy</strong> (Nginx Proxy Manager, Caddy, Synology's built-in <strong>Reverse Proxy</strong>) with a Let's Encrypt certificate.</li>
 </ul>
-<p>Set <code>PUBLIC_URL</code> to that address. It is used in the QR codes on the labels.</p>
+<p>Type that address in the app under <strong>Settings → Sharing → The app's address from outside</strong> (or set <code>PUBLIC_URL</code>). It is used in the QR codes on the labels.</p>
 <h2 id="updating">Updating</h2>
 <ul>
 <li><strong>Installed with the one command:</strong> automatic, once an hour. Check: <code>systemctl list-timers koch-spool-update.timer</code>.</li>
@@ -188,7 +243,7 @@ For a full copy including pictures, back up the <code>/data</code> volume or fol
 </tr>
 <tr>
 <td><code>PUBLIC_URL</code></td>
-<td>The address the app is reached at, e.g. <code>https://spool.example.com</code>. Used in the QR codes on labels.</td>
+<td>The address the app is reached at, e.g. <code>https://spool.example.com</code>. Used in the QR codes on labels. Easier in the app: Settings → Sharing (what is typed there wins).</td>
 </tr>
 <tr>
 <td><code>BROTHER_HOST</code></td>
@@ -200,7 +255,7 @@ For a full copy including pictures, back up the <code>/data</code> volume or fol
 </tr>
 <tr>
 <td><code>PARTDB_URL</code>, <code>PARTDB_TOKEN</code></td>
-<td>(optional) Import from Part-DB, with a read-only API token. Use Part-DB's internal address (not one behind a login); it can also be typed in the app under <strong>Settings → Sources</strong>. If Part-DB answers "400 Bad Request", also fill in <em>Name Part-DB answers to</em>.</td>
+<td>(optional) Import from Part-DB. Easier in the app: <strong>Settings → Sources → Import from Part-DB</strong> (what is typed there wins).</td>
 </tr>
 <tr>
 <td><code>DATA_DIR</code></td>
