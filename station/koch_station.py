@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "8"
+VERSION = "9"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -330,6 +330,13 @@ def main():
     if not _key():
         sys.exit(f"Stationsnøglen mangler i {KEY_FILE}")
     log(f"KOCH Spool station {VERSION} lytter på port {PORT}")
+    # the plain address (http://koch-station/, port 80) shows the station's page too – if port 80 is free
+    try:
+        web = ThreadingHTTPServer(("0.0.0.0", 80), H)
+        threading.Thread(target=web.serve_forever, daemon=True).start()
+        log("siden vises også på port 80")
+    except OSError as e:
+        log(f"port 80 er optaget ({e}) – siden ses på port {PORT}")
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
 
 
