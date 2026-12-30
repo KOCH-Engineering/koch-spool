@@ -2557,9 +2557,9 @@ async function weighSpool(s, after) {
 const lcdG = (r) => {
   if (!r || !r.ok || r.grams == null) return "----";
   const u = r.grams ? (r.unit || "g") : lcdU(r), v = r.grams ? (r.value != null ? r.value : r.grams) : 0;
-  // like the DYMO's own display: grams up to 999 g, then kg with two decimals (1.58 kg) – the app still saves exact grams
-  if (u === "g" && Math.abs(v) >= 1000) return (v / 1000).toFixed(2);
-  return u === "g" ? String(Math.round(v)) : u === "kg" ? Number(v).toFixed(2) : Number(v).toFixed(u === "lb" ? 2 : 1);
+  // grams up to 999 g, then kg with all three decimals (1.582 kg) – clearer than the DYMO's own "1 58" with both kg and g lit
+  if (u === "g" && Math.abs(v) >= 1000) return (v / 1000).toFixed(3);
+  return u === "g" ? String(Math.round(v)) : u === "kg" ? Number(v).toFixed(3) : Number(v).toFixed(u === "lb" ? 2 : 1);
 };
 // the unit: what the scale reports while something lies on it; at zero keep the last one (the scale may say oz at zero)
 const lcdU = (r) => {
