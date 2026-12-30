@@ -1033,12 +1033,13 @@ route("spool", async ([id]) => {
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_eff == null ? "" : s.empty_g != null ? ` <span class="muted">${L("· målt på denne rulle")}</span>` : ` <span class="muted" title="${esc(L("Vægten af en tom spole fra filamentets oplysninger. Ret den under Ret rulle, hvis netop denne spole vejer noget andet."))}">${L("· filamentets standard")}</span>`}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? kr(s.price, s.currency) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
       <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried" title="Notér hvornår rullen sidst blev tørret">Tørret…</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
-    <div class="card labelcard"><div class="row sp chead"><b>Label</b><span id="tagBtn"></span></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
+    <div class="card labelcard"><div class="row sp chead"><b>Label</b></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
       <div class="row" style="margin-top:var(--sp-2)"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
+  <div class="card tagcard" id="tagCard"><div class="row sp chead"><b>NFC-tag</b><span class="small muted">OpenPrintTag – printeren læser rullen herfra</span></div><div id="tagBody" class="small muted">…</div></div>
   <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:var(--sp-3)"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
@@ -1051,12 +1052,30 @@ route("spool", async ([id]) => {
       await run(() => api(`/api/filaments/${ff.id}/images`, { method: "POST", body: fd }), L("Billede gemt")); $("#dlg").close(); render(); };
     $("#fbOnline").onclick = async () => { const r = await run(() => post(`/api/filaments/${ff.id}/images/online`, {})); if (r) { toast(r.maker ? L`Billede hentet fra producenten (${r.host})` : L`Producentens side blev ikke fundet – billedet er fra ${r.host}`); $("#dlg").close(); render(); } };
   };
-  // OpenPrintTag: write this spool on the NFC tag lying on the station – the printer then knows the spool
-  stationOn().then((on) => { const el = $("#tagBtn"); if (!el) return;
-    el.innerHTML = on ? `<button class="sm" id="tagW" title="${esc(L("Læg et blankt OpenPrintTag-tag på stationen og tryk"))}">${I_NFC} ${L("Skriv NFC-tag")}</button>` : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>`;
-    if ($("#tagW")) $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagW").textContent = L("Skriver …");
-      try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); } catch (e) { toast(LS(e.message), true); $("#tagW").disabled = false; $("#tagW").innerHTML = `${I_NFC} ${L("Skriv NFC-tag")}`; } };
-  });
+  // OpenPrintTag: what goes on this spool's tag, written (and checked) through the station – the printer then knows the spool
+  (async () => {
+    const body = $("#tagBody"); if (!body) return;
+    const on = await stationOn();
+    const pre = await api(`/api/spools/${s.id}/openprinttag`).catch(() => null);
+    const st = on ? await api("/api/station").catch(() => null) : null, rd = st?.status?.reader;
+    body.className = "";
+    body.innerHTML = `<div class="tagrow"><div class="tagmain" id="tagShow"><div class="small muted">${L("Følgende bliver skrevet på tagget")}</div>${pre ? tagTable(pre) : ""}</div>
+      <div class="tagside">${on ? `<div class="stst small"><span class="muted">${esc(L("NFC-læser"))}</span> ${rdLine(rd)}</div>
+        <button class="pri" id="tagW">${I_NFC} ${L("Skriv NFC-tag")}</button><button id="tagR">${I_NFC} ${L("Læs tagget")}</button>`
+        : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>
+        <div class="small muted">${L("Med en KOCH Spool-station skrives tagget herfra.")}</div>`}<div class="small" id="tagMsg"></div></div></div>`;
+    if (!on) return;
+    $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagMsg").innerHTML = `<span class="muted">${L("Skriver … lad tagget ligge på læseren")}</span>`;
+      try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); }
+      catch (e) { $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; $("#tagW").disabled = false; } };
+    $("#tagR").onclick = async () => { $("#tagMsg").innerHTML = `<span class="muted">${L("Læser … læg tagget på læseren")}</span>`;
+      try { const r = await post("/api/station/tag/read", {});
+        const code = (r.aux || {})["65400"] || (r.code && (r.aux || {}).general_purpose_range_user === "KOCHSPL" ? r.code : "");
+        $("#tagShow").innerHTML = `<div class="small muted">${L("På tagget nu")}</div>` + tagTable({ ...r, code: null, tag_code: code });
+        $("#tagMsg").innerHTML = r.spool_id === s.id ? `<span class="ok">✓ ${L`Tagget er ${esc(s.code)}`}</span>`
+          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${esc(r.code)}</a></span>` : `<span class="muted">${L("Tagget er ikke skrevet til en rulle endnu")}</span>`;
+      } catch (e) { $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
+  })();
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
   $("#tape").value = lsGet("tape") || "24";
@@ -1621,7 +1640,7 @@ route("scan", async () => {
   <div class="card" style="margin-top:var(--sp-2);padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
-    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs det kameraet ser lige nu: stregkode/QR i fuld opløsning, ellers tallene under stregerne, ellers et håndskrevet K-nummer">Læs nu</button>
+    <div class="row" style="padding:.4rem"><button class="pri" id="sStart">Start kamera</button><button id="sTag" hidden title="Læs tagget, der ligger på stationens NFC-læser, og åbn rullen">📶 Læs tag</button><button id="sStop" style="display:none">Stop</button><button id="sK" style="display:none" title="Kig kun efter håndskrevne K-numre inden for rammen – ingen QR/stregkoder">🔤 K-scanner</button><label class="btn" id="sPhoto" title="Tag et skarpt foto af stregkoden – læses i fuld opløsning, og ellers læses tallene under stregerne">📸 Foto af koden<input type="file" accept="image/*" capture="environment" hidden></label><button id="sOcr" style="display:none" title="Læs det kameraet ser lige nu: stregkode/QR i fuld opløsning, ellers tallene under stregerne, ellers et håndskrevet K-nummer">Læs nu</button>
       <form id="sMan" class="row" style="flex:1"><input id="sCode" placeholder="…eller skriv/indsæt kode" style="flex:1;min-width:140px"><button>Slå op</button></form></div>
   </div>
   <div id="kStat" class="card small" style="display:none;margin-top:var(--sp-2);padding:.45rem .7rem;border-color:#a5d8ff;background:#e7f5ff"></div>
@@ -1629,6 +1648,11 @@ route("scan", async () => {
   <div class="row" style="margin-top:var(--sp-3);align-items:center"><a class="btn" href="#/ocr">✍️ Øveark til håndskrift</a><span class="small muted">print arket, skriv K-numre i felterne, og indlæs et billede af det – så lærer appen din håndskrift</span></div>
   <p class="small muted" style="margin-top:var(--sp-2)">Scan QR-koden på Prusament-rullen, EAN-stregkoden på æsken eller en KOCH Spool-label. Rullen lægges på den valgte placering.</p>`;
   const showNext = async () => { try { $("#sNext").innerHTML = kcode((await api("/api/next-code")).code); } catch {} };
+  // a spool with an NFC tag: lay it on the station and read it – the spool opens
+  stationOn().then((on) => { const b = $("#sTag"); if (!b || !on) return; b.hidden = false;
+    b.onclick = async () => { b.disabled = true;
+      try { const r = await post("/api/station/tag/read", {}); if (r.spool_id) location.hash = `#/spool/${r.spool_id}`; else toast(L("Tagget er ikke skrevet til en rulle endnu"), true); }
+      catch (e) { toast(LS(e.message), true); } b.disabled = false; }; });
   showNext();
   const fillLocs = () => {
     const rid = $("#sRoom").value;
@@ -2106,10 +2130,12 @@ const settingsPage = async () => {
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
+    <div class="small stsetup" id="stSetup" hidden></div>
     <form id="stForm" class="row"><label class="f" style="width:13.2rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
       <button class="pri ctl">Gem og test</button></form>
-      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div><div id="stLive"></div></div>
+      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div>
+      <p class="small muted" id="stOpen" hidden style="margin:var(--sp-2) 0 0">Bruges på hver rulles side: <b>Vej</b> og <b>NFC-tag</b> – og på Scan: <b>Læs tag</b>.</p></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2600,10 +2626,12 @@ const lcdU = (r) => {
   return lsGet("scaleUnit") || "g";
 };
 // the NFC reader's state, in the spool box next to Read tag / Write tag
-const rdLine = (rd) => rd?.ok ? `<span class="dot ok"></span>${esc(L("NFC-læser"))}` : `<span class="dot bad"></span><span title="${esc(LS(rd?.error || ""))}">${esc(L("ingen NFC-læser"))}</span>`;
+const rdLine = (rd) => rd?.ok ? `<span class="dot ok"></span>${esc(L("tilsluttet"))}`
+  : `<span class="dot bad"></span><span title="${esc(LS(rd?.error || ""))}">${esc(L("ikke fundet"))}</span>`;
 // the line under the display: one or two words; the station's full message is in the tooltip
 const lcdMsg = (el, r) => {
   const e = r.ok ? "" : String(r.error || "");
+  el.classList.toggle("off", !r.ok);
   el.textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …"))
     : /DYMO|fundet|found/i.test(e) ? L("vægten er slukket") : /sender ikke|sends nothing/i.test(e) ? L("tryk på vægtens tænd-knap")
     : /capacity|kapacitet/i.test(e) ? L("for tungt") : L("ingen vægt");
@@ -2623,6 +2651,13 @@ async function stationSettings() {
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
       : d.key_set ? "" : `<span class="warn">${L("nøglen mangler")}</span>`;
     $("#stInfo").hidden = !$("#stInfo").innerHTML;
+    // once the station answers, the address and key fold into one line – the form is only needed to change them
+    const ok = d.configured && d.status && d.key_set;
+    f.hidden = !!ok;
+    $("#stSetup").hidden = !ok;
+    $("#stSetup").innerHTML = ok ? L`<span class="muted">Adresse</span> ${esc(d.url)} · <span class="muted">nøgle gemt</span> · <a href="#" id="stEdit">Ret</a>` : "";
+    $("#stOpen").hidden = !ok;
+    if ($("#stEdit")) $("#stEdit").onclick = (e) => { e.preventDefault(); f.hidden = false; $("#stSetup").hidden = true; f.url.focus(); };
     STRD = rd;
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
     const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
@@ -2637,86 +2672,19 @@ async function stationSettings() {
       const was = d.status?.version;
       setTimeout(async () => {
         const n = await api("/api/station?fresh=1").catch(() => null); if (!n) return;
-        show(n); live(n);
+        show(n);
         if (n.status && n.status.version === was)    // stations installed before 31 Dec 2026 had a broken updater: one manual run fixes it
           $("#stInfo").insertAdjacentHTML("beforeend", `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Stationen opdaterede sig ikke. Kør installationslinjen på stationen én gang (ssh ind på den) – så opdaterer den sig selv fremover:")}<br><code>curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh</code></div>`);
       }, 20000);
     };
   };
-  const live = (d) => {
-    const box = $("#stLive"); if (!box) return;
-    if (!d.configured || d.error || !d.status) { box.innerHTML = ""; return; }
-    box.innerHTML = L`<div class="sttiles">
-      <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
-      <div class="card sttile stnfc"><div class="row sp small"><span class="muted">Rullen på stationen</span><span class="rdst">${rdLine(STRD)}</span></div>
-        <div class="stgrid">
-          <span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off"><span class="kpick-list" id="stKList" hidden></span></span>
-          <button type="button" id="stRead" title="Læs tagget, der ligger på læseren – så vælges rullen selv">${I_NFC} Læs tag</button>
-          <div class="small stmsg" id="stNfc"></div>
-          <button type="button" id="stWeigh" disabled>${I_SCALE} Gem vægten</button>
-          <button type="button" id="stWrite" disabled>${I_PEN} Skriv tag</button>
-        </div></div>
-      <div class="card sttile sttag" id="stTag"><div class="small muted">Vælg en rulle – eller læs dens tag – så ses her, hvad der står på tagget.</div></div></div>`;
-    const tick = async () => {
-      if (!document.body.contains($("#stW"))) return;
-      try {   // a moving scale sends numbers on the way: show only settled weights, keep the last one meanwhile
-        const r = await api("/api/station/scale");
-        if (!r.ok || r.stable) { $("#stW").textContent = lcdG(r); $("#stU").textContent = lcdU(r); }
-        lcdMsg($("#stWs"), r);
-      } catch {}
-      setTimeout(tick, 1500);
-    };
-    setTimeout(tick, 1500);
-    const msg = (h) => { $("#stNfc").innerHTML = h; };
-    // the spools to choose from, and what would go on the tag for the chosen one (read back with Prusa's own reader)
-    let SP = [];
-    api("/api/spools").then((l) => { SP = l; }).catch(() => {});
-    let pick = null, seq = 0;
-    const findK = (v) => { const n = /^K?0*(\d+)$/i.exec(v.trim()); return n ? SP.find((x) => x.id === +n[1]) : null; };
-    const showTag = (title, r) => { $("#stTag").innerHTML = `<div class="small muted">${title}</div>` + tagTable(r); };
-    const list = $("#stKList");
-    const choose = (x) => { $("#stK").value = x.code; list.hidden = true; $("#stK").oninput(null, true); };
-    $("#stK").onblur = () => setTimeout(() => { list.hidden = true; }, 150);
-    $("#stK").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const h = spoolHits(SP, $("#stK").value); if (h.length) choose(h[0]); } if (e.key === "Escape") list.hidden = true; };
-    $("#stK").oninput = async (e, chosen) => {
-      if (!chosen) {
-        const h = spoolHits(SP, $("#stK").value);
-        list.innerHTML = h.map((x) => `<button type="button" data-k="${x.id}">${sw(x.filament?.color)}<b class="kcode">${esc(x.code)}</b><span>${esc([x.filament?.brand, x.filament?.name].filter(Boolean).join(" "))}</span><i>${gr(x.remaining_g)}</i></button>`).join("");
-        list.hidden = !h.length || (h.length === 1 && h[0].code.toLowerCase() === $("#stK").value.trim().toLowerCase());
-        list.querySelectorAll("[data-k]").forEach((b) => { b.onmousedown = (ev) => { ev.preventDefault(); choose(SP.find((x) => x.id === +b.dataset.k)); }; });
-      }
-      const v = $("#stK").value, sp = findK(v), my = ++seq;
-      pick = sp || null; $("#stWrite").disabled = $("#stWeigh").disabled = !sp;
-      if (!v.trim()) { $("#stTag").innerHTML = `<div class="small muted">${L("Vælg en rulle – eller læs dens tag – så ses her, hvad der står på tagget.")}</div>`; return; }
-      if (!sp) { $("#stTag").innerHTML = `<div class="small muted">${L("Vælg en rulle i listen – eller skriv dens K-nummer")}</div>`; return; }
-      try { const r = await api(`/api/spools/${sp.id}/openprinttag`); if (my === seq) showTag(L("Følgende bliver skrevet på tagget"), r); }
-      catch (e) { if (my === seq) $("#stTag").innerHTML = `<div class="warn small">${esc(LS(e.message))}</div>`; }
-    };
-    $("#stRead").onclick = async () => {
-      msg(L`<span class="muted">Læser … læg tagget på læseren</span>`);
-      try {
-        const r = await post("/api/station/tag/read", {});
-        const m = r.main || {};
-        if (r.spool_id && SP.some((x) => x.id === r.spool_id)) { $("#stK").value = r.code; pick = SP.find((x) => x.id === r.spool_id); $("#stWrite").disabled = $("#stWeigh").disabled = false; }
-        showTag(L("På tagget nu"), { ...r, code: null, tag_code: (r.aux || {})["65400"] || (r.aux || {}).general_purpose_range_user === "KOCHSPL" && r.code || "" });
-        msg(r.code ? L`Tagget hører til <a href="#/spool/${r.spool_id}"><b class="kcode">${esc(r.code)}</b></a> ${esc([m.brand_name, m.material_name].filter(Boolean).join(" "))}`
-          : L`Tagget kender appen ikke${m.brand_name ? ": " + esc([m.brand_name, m.material_name].filter(Boolean).join(" ")) : ""} <span class="muted">(UID ${esc(r.uid || "?")})</span>`);
-      } catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
-    };
-    $("#stWeigh").onclick = () => { const sp = findK($("#stK").value); if (sp) weighSpool(sp, () => api("/api/spools").then((l) => { SP = l; }).catch(() => {})); };
-    $("#stWrite").onclick = async () => {
-      const sp = findK($("#stK").value), n = sp ? [0, sp.id] : null;
-      if (!n) { msg(`<span class="warn">${L("Skriv rullens K-nummer, fx K029")}</span>`); $("#stK").focus(); return; }
-      msg(L`<span class="muted">Skriver … lad tagget ligge på læseren</span>`); $("#stWrite").disabled = true;
-      try { const r = await post(`/api/spools/${+n[1]}/tag/write`, {}); msg(L`✓ Tagget er skrevet til <a href="#/spool/${+n[1]}"><b class="kcode">${esc(r.code)}</b></a>`); }
-      catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
-      $("#stWrite").disabled = false;
-    };
-  };
   const d0 = await api("/api/station?fresh=1").catch((e) => ({ configured: true, error: e.message }));   // the page (re)loaded: ask GitHub now
-  show(d0); live(d0);
-  f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) { show(d); live(d); } };
+  show(d0);
+  f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) { show(d); STN = d.configured ? d : null; navStation(); } };
 }
+
+function navStation() {}
+
 let STATION = null;   // {configured} – fetched once per page view where it matters
 const stationOn = async () => { if (VERSION.demo) return false; try { STATION = STATION || await api("/api/station"); } catch { STATION = { configured: false }; } return !!STATION.configured; };
 
@@ -2944,6 +2912,7 @@ async function boot() {
   try { SYS = await api("/api/system"); } catch { SYS = null; }
   const stn = async () => { if (VERSION.demo) return; try { const d = await api("/api/station"); STN = d.configured ? d : null; } catch { STN = null; } };
   await stn();
+  navStation();
   footer();
   render();
   labelBadge();

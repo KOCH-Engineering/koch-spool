@@ -577,3 +577,24 @@ h2 .pill,h2 button{font-weight:400}
 .ico{flex:0 0 auto}.icok{vertical-align:-.2em}
 .rdst{display:inline-flex;align-items:center;gap:.35rem;color:var(--muted)}.rdst .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.rdst .dot.bad{background:var(--err)}
 .pill.bad{background:#fde8ef;color:var(--err)}
+/* station card: the spool picker on its own line; then a box per device (scale, NFC reader) with its state and buttons */
+.stsetup{margin:0}.stpick{margin-top:0;width:13.2rem;max-width:100%}.stpick .kpick,.stpick .kpick input{width:100%}
+.sttiles .stnfc{flex:0 0 17rem;display:flex;flex-direction:column;gap:var(--sp-2)}
+.stnfc .rdst{min-height:1.3rem;font-size:.86rem}.rdst>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stbtns{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:auto}.stbtns button{justify-content:center;white-space:nowrap}
+.stscale button{margin-top:var(--sp-1);justify-content:center}
+@media (max-width:600px){.sttiles .stnfc{flex:1 1 100%}.stpick .kpick,.stpick .kpick input{width:100%}}
+/* device boxes: name + state on top, the reading in the middle, the buttons at the bottom – the same in each */
+.sttiles .sttile{display:flex;flex-direction:column;gap:var(--sp-2)}
+.sthead{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);font-size:.8rem;color:var(--muted)}
+.stst{display:inline-flex;align-items:center;gap:.35rem;white-space:nowrap}.stst .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.stst .dot.bad{background:var(--err)}
+.stscale .sthead{color:#9aa4ae}.stscale .stst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}.stscale .stst.off::before{background:var(--err)}
+.stscale .stst{overflow:hidden;text-overflow:ellipsis}
+.stbtns{margin-top:auto}.stbtns.one{grid-template-columns:1fr}
+.sttiles .stscale,.sttiles .stnfc{flex:0 0 15rem;max-width:15rem}
+@media (max-width:600px){.sttiles .stscale,.sttiles .stnfc{flex:1 1 100%;max-width:none}}
+#stLive .sttiles{margin-top:var(--sp-3)}
+/* spool page: the NFC tag card – what goes on the tag, and the buttons to write and check it */
+.tagcard{margin-top:var(--sp-3)}.tagrow{display:flex;gap:var(--sp-4);align-items:flex-start;flex-wrap:wrap}.tagmain{flex:1 1 26rem;min-width:0}
+.tagside{flex:0 0 13rem;display:flex;flex-direction:column;gap:var(--sp-2)}.tagside button{justify-content:center}
+@media (max-width:600px){.tagside{flex:1 1 100%}}
