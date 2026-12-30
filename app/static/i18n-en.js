@@ -30,7 +30,7 @@ window.I18N_EN = {
   "Raspberry Pi ved printerne med DYMO-vægt og NFC-læser ·": "Raspberry Pi by the printers with a DYMO scale and NFC reader ·",
   "sådan sættes den op ↗": "how to set it up ↗",
   "Vægten nu": "Weight now",
-  "version": "version", "ny version {} klar": "new version {} ready", "⟳ Opdatér stationen": "⟳ Update the station", "Opdaterer …": "Updating …",
+  "KOCH Spool station v{}": "KOCH Spool station v{}", "ny version {} klar": "new version {} ready", "⟳ Opdatér stationen": "⟳ Update the station", "Opdaterer …": "Updating …",
   "Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang": "This station is too old to update from the app – run the install line on it once",
   "Vægt:": "Scale:",
   "NFC-læser: {}": "NFC reader: {}",
