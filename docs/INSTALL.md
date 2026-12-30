@@ -173,7 +173,10 @@ The reader must support **ISO 15693** – ACR1552U does; ACR122U and ACR1252U do
 
 **1. Make the SD card:** Raspberry Pi Imager → your Pi → *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** → in *Customisation* set a hostname (e.g. `koch-station`), a user name and password (no æ/ø/å), Wi-Fi, and switch on **SSH**.
 
-**2. Log in** from your PC: `ssh <user>@koch-station` (Windows: Start → `cmd`).
+**2. Log in** from your PC: `ssh <user>@koch-station` (Windows: Start → `cmd`). Use the user name you chose in Imager – not `pi`.
+If it says the password is wrong: open the Pi through Raspberry Pi Connect (or a screen and keyboard), type `whoami` to see the user name and `passwd` to set a new password (no æ/ø/å), and make sure SSH accepts passwords:
+`echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/10-password.conf && sudo systemctl enable --now ssh && sudo systemctl restart ssh`.
+If `koch-station` is not found, use the Pi's IP address (`hostname -I` on the Pi).
 
 **3. Install with one line:**
 

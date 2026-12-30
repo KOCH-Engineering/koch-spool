@@ -214,7 +214,10 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <p>Optional: a small Raspberry Pi next to the printers with a <strong>DYMO USB scale</strong> (M5, M10 …) and an <strong>ACS ACR1552U</strong> NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets <strong>📶 Write NFC tag</strong>, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.</p>
 <p>The reader must support <strong>ISO 15693</strong> – ACR1552U does; ACR122U and ACR1252U do <strong>not</strong>.</p>
 <p><strong>1. Make the SD card:</strong> Raspberry Pi Imager → your Pi → <em>Raspberry Pi OS (other)</em> → <strong>Raspberry Pi OS Lite (64-bit)</strong> → in <em>Customisation</em> set a hostname (e.g. <code>koch-station</code>), a user name and password (no æ/ø/å), Wi-Fi, and switch on <strong>SSH</strong>.</p>
-<p><strong>2. Log in</strong> from your PC: <code>ssh &lt;user&gt;@koch-station</code> (Windows: Start → <code>cmd</code>).</p>
+<p><strong>2. Log in</strong> from your PC: <code>ssh &lt;user&gt;@koch-station</code> (Windows: Start → <code>cmd</code>). Use the user name you chose in Imager – not <code>pi</code>.
+If it says the password is wrong: open the Pi through Raspberry Pi Connect (or a screen and keyboard), type <code>whoami</code> to see the user name and <code>passwd</code> to set a new password (no æ/ø/å), and make sure SSH accepts passwords:
+<code>echo "PasswordAuthentication yes" | sudo tee /etc/ssh/sshd_config.d/10-password.conf &amp;&amp; sudo systemctl enable --now ssh &amp;&amp; sudo systemctl restart ssh</code>.
+If <code>koch-station</code> is not found, use the Pi's IP address (<code>hostname -I</code> on the Pi).</p>
 <p><strong>3. Install with one line:</strong></p>
 <pre><code class="language-bash">curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
 </code></pre>

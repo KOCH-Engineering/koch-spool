@@ -330,10 +330,10 @@
 </section>
 
 <section class="page" id="station">
-  <div class="kicker">At the printers</div>
+  <div class="kicker">KOCH Spool station</div>
   <h2>Weigh it, tag it – and the printer knows the spool.</h2>
   <div class="bar"></div>
-  <p class="lead" style="margin-bottom:4mm">An optional little station next to the printers: a Raspberry Pi with a DYMO USB scale and an NFC reader. Installed with one command, found by the app over Wi-Fi.</p>
+  <p class="lead" style="margin-bottom:4mm">The KOCH Spool station is an optional little helper next to the printers: a Raspberry Pi with a DYMO USB scale and an ACS ACR1552U NFC reader. Installed with one command, reached by the app over Wi-Fi.</p>
   <div class="grid3">
     <div class="tile"><div class="ic">⚖️</div><h3>Weighs by itself</h3><p>Put the spool on the scale and press Weigh – the weight is filled in live. Bag and box are taken off, the empty spool too.</p></div>
     <div class="tile"><div class="ic">📶</div><h3>Writes OpenPrintTag</h3><p>One button writes Prusa's open NFC format on a blank tag: brand, material, colour, temperatures, weight – read back and checked.</p></div>
@@ -341,6 +341,14 @@
     <div class="tile"><div class="ic">🖨️</div><h3>Follow the print</h3><p>The printer card shows per tool which spool the running print takes from, grams used so far, and what is left – taken off when it ends.</p></div>
     <div class="tile"><div class="ic">✅</div><h3>Prusa's own format code</h3><p>The tag content is made with Prusa's open reference implementation, so the printer reads exactly what it expects.</p></div>
     <div class="tile"><div class="ic">🔑</div><h3>Its own key</h3><p>The app talks to the station with a key of its own, kept on the server. The station updates itself once a day.</p></div>
+  </div>
+  <div class="tile" style="margin-top:4mm;border-color:var(--acc);display:flex;gap:6mm;align-items:center">
+    <div style="flex:1"><h3>Set it up in four steps</h3>
+      <p style="margin:0"><b>1.</b> Raspberry Pi Imager → <b>Raspberry Pi OS Lite (64-bit)</b>; in Customisation set hostname <code>koch-station</code>, user, password, Wi-Fi and SSH.<br>
+      <b>2.</b> Log in: <code>ssh &lt;user&gt;@koch-station</code><br>
+      <b>3.</b> Install: <code>curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh</code><br>
+      <b>4.</b> In the app: Settings → Printers → <b>KOCH Spool station</b> → the address and key it showed → Save and test.</p></div>
+    <div style="text-align:center;font-size:8pt"><img src="img/qr-station.svg" alt="QR code to the station guide" style="width:22mm;height:22mm;display:block;margin:0 auto 1mm"><b>Station guide</b></div>
   </div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>10</span></div>
 </section>
