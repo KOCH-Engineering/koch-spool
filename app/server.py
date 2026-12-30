@@ -1202,6 +1202,8 @@ def version(fresh: int = 0):
             "installing": upd and _pt["sha"] == new and _pt["ok"] is not False and time.time() - _pt["t"] < 300,
             "install_error": _pt["msg"] if upd and _pt["sha"] == new and _pt["ok"] is False else "",
             "can_install": bool(_pt_conf()["token"]),
+            # set to "hourly" by docs/install.sh: a systemd timer fetches new versions once an hour
+            "auto_update": "" if _pt_conf()["token"] else os.environ.get("AUTO_UPDATE", "").strip(),
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",
             "coming": _changes_since(SHA) if SHA != "dev" else [],
             "lang": ui_lang(), "checked": bool(new) and time.time() - _latest["good"] < 600, "check_failed": SHA != "dev" and time.time() - _latest["good"] > 600, "repo": APP_REPO, "locked": bool(ACCESS_CODE),

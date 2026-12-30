@@ -2518,6 +2518,7 @@ function updBanner() {
     el.className = "updbar ready";
     el.innerHTML = (VERSION.installing ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> installeres nu – siden genindlæser selv om et øjeblik`
       : VERSION.install_error ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – Portainer kunne ikke installere den nu (${esc(VERSION.install_error)}); den kommer inden for 5 min`
+      : VERSION.auto_update === "hourly" ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres automatisk inden for en time · siden genindlæser selv`
       : L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres inden for 5 min · siden genindlæser selv`)
       + (!VERSION.installing && VERSION.can_install ? ` <button type="button" class="sm" id="updNow">${L("Installer nu")}</button>` : "")
       + ((VERSION.coming || [])[0] ? ` · <span class="msg">${esc(VERSION.coming[0].msg)}</span>` : "");

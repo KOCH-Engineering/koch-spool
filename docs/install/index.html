@@ -43,6 +43,7 @@ It does not need a separate database: everything is stored in one SQLite file in
 </blockquote>
 <p>The ready-made image <code>ghcr.io/koch-engineering/koch-spool:latest</code> is public and is built for both <strong>arm64</strong> (Raspberry Pi 4/5) and <strong>amd64</strong> (PC, most NAS).</p>
 <ul>
+<li><a href="#one-command-raspberry-pi-linux">One command (Raspberry Pi, Linux) – easiest</a></li>
 <li><a href="#quick-start-any-machine-with-docker">Quick start (any machine with Docker)</a></li>
 <li><a href="#docker-compose">Docker Compose</a></li>
 <li><a href="#synology-nas-container-manager">Synology NAS</a></li>
@@ -54,6 +55,21 @@ It does not need a separate database: everything is stored in one SQLite file in
 <li><a href="#updating">Updating, backup and settings</a></li>
 </ul>
 <hr />
+<h2 id="one-command-raspberry-pi-linux">One command (Raspberry Pi, Linux)</h2>
+<p>The easiest way. Open a terminal on the Raspberry Pi (or any Debian/Ubuntu Linux machine) and paste this one line:</p>
+<pre><code class="language-bash">curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
+</code></pre>
+<p>It does everything for you:</p>
+<ol>
+<li>installs Docker if it is missing,</li>
+<li>fetches KOCH Spool into <code>/opt/koch-spool</code> and starts it,</li>
+<li>makes a random access code and shows it,</li>
+<li>turns on <strong>automatic updates</strong>: once an hour it looks for a new version on GitHub and installs it by itself (no Portainer needed),</li>
+<li>finally shows the address, for example <code>http://192.168.1.20:8095</code>.</li>
+</ol>
+<p>Run the same line again at any time: your data, access code and settings are kept.
+Want another port, or no automatic updates? <code>curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | PORT=8096 AUTO_UPDATE=0 sh</code>.
+You can <a href="https://github.com/KOCH-Engineering/koch-spool/blob/main/docs/install.sh">read the script</a> before you run it.</p>
 <h2 id="quick-start-any-machine-with-docker">Quick start (any machine with Docker)</h2>
 <pre><code class="language-bash">docker run -d --name koch-spool --restart unless-stopped \
   -p 8095:8000 \
@@ -140,6 +156,7 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <p>Set <code>PUBLIC_URL</code> to that address. It is used in the QR codes on the labels.</p>
 <h2 id="updating">Updating</h2>
 <ul>
+<li><strong>Installed with the one command:</strong> automatic, once an hour. Check: <code>systemctl list-timers koch-spool-update.timer</code>.</li>
 <li><strong>Portainer with GitOps polling:</strong> automatic.</li>
 <li><strong>Docker / Compose / NAS:</strong> <code>docker compose pull &amp;&amp; docker compose up -d</code> (or pull the image again in the NAS app and recreate the container).</li>
 <li><strong>docker run:</strong> <code>docker pull ghcr.io/koch-engineering/koch-spool:latest</code>, then remove the container and run the same <code>docker run</code> command again. The data is kept in the <code>koch-spool-data</code> volume.</li>

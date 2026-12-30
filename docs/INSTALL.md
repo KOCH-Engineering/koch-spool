@@ -10,6 +10,7 @@ It has to be on the same network as your printers, so the server can reach the l
 
 The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and is built for both **arm64** (Raspberry Pi 4/5) and **amd64** (PC, most NAS).
 
+- [One command (Raspberry Pi, Linux) – easiest](#one-command-raspberry-pi-linux)
 - [Quick start (any machine with Docker)](#quick-start-any-machine-with-docker)
 - [Docker Compose](#docker-compose)
 - [Synology NAS](#synology-nas-container-manager)
@@ -21,6 +22,26 @@ The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and 
 - [Updating, backup and settings](#updating)
 
 ---
+
+## One command (Raspberry Pi, Linux)
+
+The easiest way. Open a terminal on the Raspberry Pi (or any Debian/Ubuntu Linux machine) and paste this one line:
+
+```bash
+curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
+```
+
+It does everything for you:
+
+1. installs Docker if it is missing,
+2. fetches KOCH Spool into `/opt/koch-spool` and starts it,
+3. makes a random access code and shows it,
+4. turns on **automatic updates**: once an hour it looks for a new version on GitHub and installs it by itself (no Portainer needed),
+5. finally shows the address, for example `http://192.168.1.20:8095`.
+
+Run the same line again at any time: your data, access code and settings are kept.
+Want another port, or no automatic updates? `curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | PORT=8096 AUTO_UPDATE=0 sh`.
+You can [read the script](install.sh) before you run it.
 
 ## Quick start (any machine with Docker)
 
@@ -122,6 +143,7 @@ Set `PUBLIC_URL` to that address. It is used in the QR codes on the labels.
 
 ## Updating
 
+- **Installed with the one command:** automatic, once an hour. Check: `systemctl list-timers koch-spool-update.timer`.
 - **Portainer with GitOps polling:** automatic.
 - **Docker / Compose / NAS:** `docker compose pull && docker compose up -d` (or pull the image again in the NAS app and recreate the container).
 - **docker run:** `docker pull ghcr.io/koch-engineering/koch-spool:latest`, then remove the container and run the same `docker run` command again. The data is kept in the `koch-spool-data` volume.

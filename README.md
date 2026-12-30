@@ -80,6 +80,8 @@ Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullern
 
 ## Installation
 
+**Nemmest – én kommando** på en Raspberry Pi eller Linux-maskine: `curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh`. Den installerer Docker hvis det mangler, starter appen, laver en adgangskode og slår automatiske opdateringer til (hver time).
+
 Kører på alt med Docker: Raspberry Pi, NAS (Synology, QNAP, Unraid), Windows/Mac med Docker Desktop – eller direkte med Python. Trin-for-trin-vejledning (engelsk): **[som webside](https://koch-engineering.github.io/koch-spool/docs/install/)** · [PDF](https://koch-engineering.github.io/koch-spool/docs/KOCH-Spool-Tracker-install.pdf) · [docs/INSTALL.md](docs/INSTALL.md), og en færdig [docker-compose.example.yml](docs/docker-compose.example.yml) med `:latest`-imaget. Et almindeligt webhotel (PHP/MySQL) kan ikke bruges – appen skal køre hele tiden og kunne nå printerne på det lokale netværk. Kameraet på mobilen kræver HTTPS.
 
 ### Installation i Portainer
