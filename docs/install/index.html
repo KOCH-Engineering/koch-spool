@@ -56,10 +56,18 @@ It does not need a separate database: everything is stored in one SQLite file in
 </ul>
 <hr />
 <h2 id="one-command-raspberry-pi-linux">One command (Raspberry Pi, Linux)</h2>
-<p>The easiest way. Open a terminal on the Raspberry Pi (or any Debian/Ubuntu Linux machine) and paste this one line:</p>
+<p>The easiest way – for a Raspberry Pi or any Debian/Ubuntu Linux machine.</p>
+<p><strong>1. Open a terminal on the Pi.</strong> Either sit at the Pi and open <strong>Terminal</strong>, or log in from your PC: on Windows press Start, type <code>cmd</code>, press Enter, and write <code>ssh pi@&lt;the-pi's-ip&gt;</code> (use your own user name instead of <code>pi</code> if it is different). On a Mac, open <strong>Terminal</strong> and write the same.</p>
+<p><strong>2. Paste this one line and press Enter:</strong></p>
 <pre><code class="language-bash">curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
 </code></pre>
-<p>It does everything for you:</p>
+<p><strong>3. Type the Pi's password if it asks</strong> (it needs <code>sudo</code> to install). Then wait 2–5 minutes – the first time takes longest, because Docker is installed too.</p>
+<p><strong>4. At the end it shows where to go</strong>, for example:</p>
+<pre><code class="language-text">✔ Open KOCH Spool:  http://192.168.1.20:8095
+✔ Access code:      k7m2x9pq4a
+</code></pre>
+<p>Open the address in your browser and log in with the access code. Keep the code somewhere safe.</p>
+<p>The script does all of this for you:</p>
 <ol>
 <li>installs Docker if it is missing,</li>
 <li>fetches KOCH Spool into <code>/opt/koch-spool</code> and starts it,</li>

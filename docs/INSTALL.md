@@ -25,13 +25,28 @@ The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and 
 
 ## One command (Raspberry Pi, Linux)
 
-The easiest way. Open a terminal on the Raspberry Pi (or any Debian/Ubuntu Linux machine) and paste this one line:
+The easiest way – for a Raspberry Pi or any Debian/Ubuntu Linux machine.
+
+**1. Open a terminal on the Pi.** Either sit at the Pi and open **Terminal**, or log in from your PC: on Windows press Start, type `cmd`, press Enter, and write `ssh pi@<the-pi's-ip>` (use your own user name instead of `pi` if it is different). On a Mac, open **Terminal** and write the same.
+
+**2. Paste this one line and press Enter:**
 
 ```bash
 curl -fsSL https://koch-engineering.github.io/koch-spool/docs/install.sh | sh
 ```
 
-It does everything for you:
+**3. Type the Pi's password if it asks** (it needs `sudo` to install). Then wait 2–5 minutes – the first time takes longest, because Docker is installed too.
+
+**4. At the end it shows where to go**, for example:
+
+```text
+✔ Open KOCH Spool:  http://192.168.1.20:8095
+✔ Access code:      k7m2x9pq4a
+```
+
+Open the address in your browser and log in with the access code. Keep the code somewhere safe.
+
+The script does all of this for you:
 
 1. installs Docker if it is missing,
 2. fetches KOCH Spool into `/opt/koch-spool` and starts it,
