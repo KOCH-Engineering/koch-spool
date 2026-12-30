@@ -24,7 +24,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "7"
+VERSION = "8"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -225,6 +225,19 @@ def _key():
         return ""
 
 
+INFO_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KOCH Spool station</title><style>body{font-family:system-ui,sans-serif;color:#1f2933;background:#f4f5f7;margin:0;display:grid;place-items:center;min-height:100vh}
+.c{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem}h1{font-size:1.2rem;margin:0 0 .3rem}
+.v{display:inline-block;background:#1f2933;color:#fff;border-radius:6px;padding:.05rem .45rem;font-size:.85rem;font-family:monospace;margin-left:.3rem}
+p{margin:.5rem 0;line-height:1.45}.m{color:#6b7682;font-size:.9rem}a{color:#b8470a}</style></head><body><div class="c">
+<h1>KOCH Spool station <span class="v">v{v}</span></h1>
+<p>The station is running. It has no page of its own – it is used from the KOCH Spool Tracker app:
+<b>Settings → Printers &amp; devices → KOCH Spool station</b> shows the scale live and reads and writes NFC tags.</p>
+<p class="m">Stationen kører. Den bruges fra KOCH Spool Tracker-appen: <b>Indstillinger → Printere og udstyr → KOCH Spool-station</b>.</p>
+<p class="m"><a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags">Setup guide ↗</a></p>
+</div></body></html>"""
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "KOCHStation/" + VERSION
 
@@ -248,6 +261,13 @@ class H(BaseHTTPRequestHandler):
         return True
 
     def do_GET(self):
+        if self.path in ("/", "/index.html"):          # someone opened the station's address in a browser
+            b = INFO_PAGE.replace("{v}", VERSION).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            return self.wfile.write(b)
         if self.path == "/health":
             return self._send(200, {"ok": True, "version": VERSION})
         if not self._auth():
