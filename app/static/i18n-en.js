@@ -1,5 +1,10 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "ingen rulle valgt": "no spool chosen",
+  "{} brugt af {}": "{} used of {}",
+  "tilbage efter printet: {}": "left after the print: {}",
+  "Vælg rullen i værktøjet, så trækkes forbruget fra, når printet slutter.": "Choose the spool in the tool, and the filament is taken off when the print ends.",
+  "Trækkes fra rullerne af sig selv, når printet slutter.": "Taken off the spools by itself when the print ends.",
   "Tilføj et billede af filamentet": "Add a picture of the filament",
   "Billede": "Picture",
   "Billede af filamentet": "Picture of the filament",

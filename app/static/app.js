@@ -414,6 +414,16 @@ function serverCard(x) {
       <dt>Oppe</dt><dd>${upTxt(x.uptime_s)} <span class="muted">· appen ${upTxt(x.app_uptime_s)}</span></dd></dl>
     ${x.warnings.map((w) => `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(w)}</div>`).join("")}</div>`;
 }
+// the running print: how much it takes from each mounted spool (from the slicer's numbers in the file), so far and in all –
+// it is taken off those spools by itself when the print ends
+function jobUse(p) {
+  const g = p.grams || [], m = p.mounted || [], pr = Math.max(0, Math.min(100, p.progress || 0)) / 100;
+  const rows = g.map((x, i) => ({ tool: i + 1, g: x, sp: m.find((y) => +y.tool === i + 1) || (!(p.tools > 1) && i === 0 ? m[0] : null) })).filter((r) => r.g > 0);
+  if (!rows.length) return "";
+  return `<div class="jobuse">${rows.map((r) => `<div class="small">${p.tools > 1 ? `<b>T${r.tool}</b> ` : ""}${r.sp ? `<a href="#/spool/${r.sp.id}"><span class="kbox sm">${esc(r.sp.code)}</span></a> ` : `<span class="pill warn">${L("ingen rulle valgt")}</span> `}`
+    + L`${gr(r.g * pr)} brugt af ${gr(r.g)}` + (r.sp ? ` <span class="muted">· ${L`tilbage efter printet: ${gr(Math.max(0, (r.sp.remaining_g || 0) - r.g))}`}</span>` : "") + `</div>`).join("")}
+    <div class="small muted">${rows.some((r) => !r.sp) ? L("Vælg rullen i værktøjet, så trækkes forbruget fra, når printet slutter.") : L("Trækkes fra rullerne af sig selv, når printet slutter.")}</div></div>`;
+}
 // which spool sits in the printer (per tool on INDX): used to take filament off automatically when a print ends
 function mountedBlock(p) {
   const m = p.mounted || [], multi = (p.tools || 1) > 1;
@@ -451,7 +461,7 @@ function printerCard(p) {
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
   return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
-    ${p.ok && p.state === "PRINTING" ? L`<div class="small" style="margin-top:var(--sp-2)">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>` : ""}
+    ${p.ok && (p.state === "PRINTING" || p.state === "PAUSED") ? L`<div class="small" style="margin-top:var(--sp-2)">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>${jobUse(p)}` : ""}
     ${p.ok ? L`<div class="small muted" style="margin-top:var(--sp-1)">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}
     ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}

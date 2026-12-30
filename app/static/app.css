@@ -523,3 +523,4 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .sgrid2 > .card > .chead{min-height:2.1rem;align-items:center;margin-bottom:var(--sp-2)}   /* "Spool K001" and "Label" headings on one line across the two cards */
 .fbnoimg{width:5.5rem;height:5.5rem;border:1.5px dashed var(--line);border-radius:8px;background:#fafbfc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);padding:0;font-size:1.3rem}.fbnoimg:hover{border-color:var(--acc);color:var(--acc)}
 @media(max-width:600px){.fbnoimg{width:3.5rem;height:3.5rem;font-size:1rem}.fbnoimg .small{display:none}}
+.jobuse{margin-top:var(--sp-2);padding:var(--sp-1) var(--sp-2);background:#f7f8fa;border-radius:6px}.jobuse > div + div{margin-top:2px}
