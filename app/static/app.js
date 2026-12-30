@@ -18,7 +18,7 @@ const tagName = (t) => TAGS[t] || t.replace(/_/g, " ");
 // "contains carbon" says nothing more than "carbon fibre" – show only the more precise tag
 const shownTags = (tags) => (tags || []).filter((t) => !(t === "contains_carbon" && tags.includes("contains_carbon_fiber")));
 const LINK = { product: L("Produktside"), buy: L("Køb"), datasheet: L("Datablad"), other: L("Andet") };
-const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer") };
+const KIND = { create: L("Oprettet"), weigh: L("Vejet"), use: L("Brugt"), print: "Print", adjust: L("Rettet"), move: L("Flyttet"), dry: L("Tørret"), lend: L("Udlån"), renumber: L("Nyt nummer"), tag: L("NFC-tag") };
 const money = (v, cur) => v == null ? "" : `${Number(v).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur || "DKK"}`;
 // a material name with its explanation on hover (PLA, PETG, PC Blend, PA12-CF …)
 const mt = (type, fallback = "") => {
@@ -1005,7 +1005,7 @@ route("spool", async ([id]) => {
       <dt>Tom spole</dt><dd>${gr(s.empty_eff)}${s.empty_g != null ? L(" (rulle)") : L(" (filament)")}</dd><dt>NFC-tag</dt><dd>${esc(s.nfc_uid || "–")}</dd>
       <dt>Åbnet</dt><dd>${dday(s.opened_at)}</dd><dt>Tørret</dt><dd>${dday(s.dried_at)}</dd><dt>Pris</dt><dd>${s.price != null ? kr(s.price, s.currency) : "–"}</dd><dt>Batch</dt><dd>${esc(s.batch || "–")}</dd>${s.notes ? L`<dt>Noter</dt><dd class="snote">${esc(s.notes)}</dd>` : ""}</dl>
       <div class="row actions sm"><button id="editS">Ret rulle</button><button id="dried" title="Notér hvornår rullen sidst blev tørret">Tørret…</button>${s.led != null ? L`<button id="find">💡 Find</button>` : ""}${s.loan_to ? "" : L`<button id="lend">Lån ud</button>`}${ff ? "" : L`<button id="swapF">Skift filament</button>`}</div></div></div>
-    <div class="card labelcard"><div class="row sp chead"><b>Label</b></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
+    <div class="card labelcard"><div class="row sp chead"><b>Label</b><span id="tagBtn"></span></div><p class="small muted" style="margin-top:0">Til Brother P-touch (TZe-tape). Sådan bliver den:</p>
       <img id="lPrev" class="lprev" alt="Forhåndsvisning af labelen" src="/label/preview.png?src=${encodeURIComponent(`/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}`)}">
       <div class="row"><select id="tape">${[12, 18, 24, 36].map((t) => `<option ${t === 24 ? "selected" : ""}>${t}</option>`).join("")}</select> mm
       <a class="btn pri" id="lbl" data-print target="_blank" href="/label/spool/${s.id}.pdf?tape=${lsGet("tape") || 24}">🖨️ Print label</a></div>
@@ -1023,6 +1023,12 @@ route("spool", async ([id]) => {
       await run(() => api(`/api/filaments/${ff.id}/images`, { method: "POST", body: fd }), L("Billede gemt")); $("#dlg").close(); render(); };
     $("#fbOnline").onclick = async () => { const r = await run(() => post(`/api/filaments/${ff.id}/images/online`, {})); if (r) { toast(r.maker ? L`Billede hentet fra producenten (${r.host})` : L`Producentens side blev ikke fundet – billedet er fra ${r.host}`); $("#dlg").close(); render(); } };
   };
+  // OpenPrintTag: write this spool on the NFC tag lying on the station – the printer then knows the spool
+  stationOn().then((on) => { const el = $("#tagBtn"); if (!el) return;
+    el.innerHTML = on ? `<button class="sm" id="tagW" title="${esc(L("Læg et blankt OpenPrintTag-tag på stationen og tryk"))}">${L("📶 Skriv NFC-tag")}</button>` : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>`;
+    if ($("#tagW")) $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagW").textContent = L("Skriver …");
+      try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); } catch (e) { toast(LS(e.message), true); $("#tagW").disabled = false; $("#tagW").textContent = L("📶 Skriv NFC-tag"); } };
+  });
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
   $("#tape").value = lsGet("tape") || "24";
@@ -1067,6 +1073,17 @@ route("spool", async ([id]) => {
       lsSet("weighPack", (form.bag.checked ? "bag " : "") + (form.box.checked ? "box" : ""));
       await run(() => post(`/api/spools/${s.id}/weigh`, { gross_g: form.g.value, bag: form.bag.checked, box: form.box.checked }), L("Vejet")); render();
     });
+    // the station's scale: fill in the weight by itself while the spool lies on it (until the field is typed in)
+    if (await stationOn()) {
+      const wf = $("#dlgForm"); let typed = false; wf.g.addEventListener("input", () => (typed = true));
+      wf.g.insertAdjacentHTML("afterend", `<span class="small muted" id="wLive">${L("Læser stationens vægt …")}</span>`);
+      const tick = async () => { if (!$("#dlg").open || !$("#wLive")) return;
+        try { const r = await api("/api/station/scale"); $("#wLive").innerHTML = r.ok ? L`📡 Stationens vægt: <b>${gr(r.grams)}</b>${r.stable ? "" : " …"}` : esc(LS(r.error || ""));
+          if (r.ok && r.stable && !typed && r.grams > 0) { wf.g.value = r.grams; wf.g.dispatchEvent(new Event("input")); typed = false; } }
+        catch (e) { $("#wLive").textContent = e.message; }
+        setTimeout(tick, 1200); };
+      tick();
+    }
     const f = $("#dlgForm");
     const net = () => { const g = parseFloat(String(f.g.value).replace(",", ".")); if (!g || s.empty_eff == null) { $("#wNet").textContent = ""; return; }
       const n = g - s.empty_eff - (f.bag.checked ? +String(f.bag_g.value).replace(",", ".") || 0 : 0) - (f.box.checked ? +String(f.box_g.value).replace(",", ".") || 0 : 0);
@@ -2092,6 +2109,12 @@ const settingsPage = async () => {
     ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:var(--sp-2)">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
+  <h2>Station ved printerne</h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">En lille Raspberry Pi ved printerne med DYMO-vægt og NFC-læser (ACS ACR1552U): appen vejer ruller og skriver OpenPrintTag-tags gennem den. Installér den med én kommando – se <a href="https://koch-engineering.github.io/koch-spool/docs/install/#station-by-the-printers-scale-nfc-tags" target="_blank" rel="noopener">vejledningen ↗</a>.</p>
+    <form id="stForm"><label class="small muted" for="stUrl">Stationens adresse</label>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765" style="flex:1;min-width:0"><span style="min-width:6.5rem"></span></div>
+      <label class="small muted" for="stKey" style="display:block;margin-top:var(--sp-2)">Stationens nøgle</label>
+      <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem og test</button></div>
+      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div></form></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2474,7 +2497,24 @@ const settingsPage = async () => {
     };
   };
   brotherSettings();
+  stationSettings();
 };
+// the station next to the printers: address, key (kept on the server, never shown again) and what it sees now
+async function stationSettings() {
+  const f = $("#stForm"); if (!f) return;
+  const show = (d) => {
+    f.url.value = d.url || ""; f.key.value = "";
+    const sc = d.status?.scale, rd = d.status?.reader;
+    $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
+      : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
+      : `<span class="pill ok">${L("Forbundet")}</span> ` + L`Vægt: ${sc?.ok ? `<b>${gr(sc.grams)}</b>${sc.stable ? "" : " …"}` : `<span class="muted">${esc(LS(sc?.error || ""))}</span>`} · NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
+        + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
+  };
+  show(await api("/api/station").catch((e) => ({ configured: true, error: e.message })));
+  f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) show(d); };
+}
+let STATION = null;   // {configured} – fetched once per page view where it matters
+const stationOn = async () => { if (VERSION.demo) return false; try { STATION = STATION || await api("/api/station"); } catch { STATION = { configured: false }; } return !!STATION.configured; };
 
 // ------------------------------------------------------------------ label print queue
 async function labelBadge() {

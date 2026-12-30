@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""KOCH Spool station – a small helper next to the printers.
+
+It reads a DYMO USB scale (M5/M10/S-series, USB HID) and reads/writes OpenPrintTag NFC tags (ICODE SLIX2, ISO 15693)
+on an ACS ACR1552U reader (PC/SC). The KOCH Spool app talks to it over the network:
+
+  GET  /status            {"scale": {...}, "reader": {...}, "version": ...}
+  GET  /scale             {"ok": true, "grams": 1234.0, "stable": true}  – or {"ok": false, "error": "..."}
+  POST /tag/read          {"ok": true, "uid": "E004…", "data": "<hex of the whole user memory>"}
+  POST /tag/write         body {"data": "<hex>"} – writes it block by block and reads it back to check
+
+Every call needs the header  X-Station-Key: <key>  (the key is in /etc/koch-station.key, shown by the installer).
+Only the Python standard library and pyscard (python3-pyscard) are used.
+KOCH Spool Tracker – PolyForm Noncommercial 1.0.0 – Copyright (c) 2026 Henrik J. Koch, KOCH Engineering, Denmark
+"""
+import glob
+import hmac
+import json
+import os
+import struct
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+VERSION = "1"
+PORT = int(os.environ.get("STATION_PORT", "8765"))
+KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
+DYMO_VID = 0x0922
+BLOCK = 4
+LOCK = threading.Lock()        # one NFC operation at a time
+
+
+def log(*a):
+    print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+# ------------------------------------------------------------------ DYMO USB scale (HID, 6-byte reports)
+def parse_dymo(rep):
+    """[report id, status, unit, exponent, low, high] → grams (or None) and stable.
+    status 2 = zero, 4 = positive and stable, 5 = negative, 3 = moving, 6 = over capacity; unit 2 = g, 11 = oz."""
+    if len(rep) < 6:
+        return None, False, "short report"
+    status, unit, exp = rep[1], rep[2], struct.unpack("b", bytes([rep[3]]))[0]
+    raw = rep[4] + 256 * rep[5]
+    if status == 2:
+        return 0.0, True, None
+    if status == 6:
+        return None, False, "over capacity"
+    val = raw * (10 ** exp)
+    if status == 5:
+        val = -val
+    grams = val if unit == 2 else val * 28.349523125 if unit == 11 else None
+    if grams is None:
+        return None, False, f"unknown unit {unit}"
+    return round(grams, 1), status in (2, 4, 5), None
+
+
+def find_dymo():
+    for d in glob.glob("/sys/class/hidraw/hidraw*"):
+        try:
+            uev = open(os.path.join(d, "device", "uevent")).read()
+        except OSError:
+            continue
+        for line in uev.splitlines():
+            if line.startswith("HID_ID="):              # HID_ID=0003:00000922:00008003
+                parts = line.split("=")[1].split(":")
+                if len(parts) == 3 and int(parts[1], 16) == DYMO_VID:
+                    return "/dev/" + os.path.basename(d)
+    return None
+
+
+def read_scale(timeout=1.5):
+    dev = find_dymo()
+    if not dev:
+        return {"ok": False, "error": "Ingen DYMO-vægt fundet – er den sat i og tændt? (den slukker selv efter 3 minutter)"}
+    try:
+        fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as e:
+        return {"ok": False, "error": f"Kan ikke åbne vægten ({dev}): {e}"}
+    try:
+        end, last = time.time() + timeout, None
+        while time.time() < end:
+            try:
+                rep = os.read(fd, 64)
+            except BlockingIOError:
+                time.sleep(0.05)
+                continue
+            g, stable, err = parse_dymo(rep)
+            last = {"ok": err is None, "grams": g, "stable": stable, **({"error": err} if err else {})}
+            if stable:
+                return last
+        return last or {"ok": False, "error": "Vægten sender ikke noget – tryk på dens tænd-knap"}
+    finally:
+        os.close(fd)
+
+
+# ------------------------------------------------------------------ ACS ACR1552U, ISO 15693 tags through PC/SC
+def apdu_read(block):
+    return [0xFF, 0xB0, block & 0xFF, 0x00, BLOCK]               # Read Binary, ISO 15693 family
+
+
+def apdu_write(block, data4):
+    return [0xFF, 0xD6, block & 0xFF, 0x00, BLOCK] + list(data4)  # Update Binary, ISO 15693 family
+
+
+class Reader:
+    def _conn(self):
+        from smartcard.System import readers
+        rs = [r for r in readers() if "ACR1552" in str(r) and "SAM" not in str(r)] or readers()
+        if not rs:
+            raise RuntimeError("Ingen NFC-læser fundet – er ACR1552U sat i?")
+        c = rs[0].createConnection()
+        try:
+            c.connect()
+        except Exception as e:  # noqa: BLE001
+            raise RuntimeError("Intet tag på læseren – læg rullens tag på den") from e
+        return c, str(rs[0])
+
+    @staticmethod
+    def _tx(c, apdu, what):
+        data, sw1, sw2 = c.transmit(apdu)
+        if (sw1, sw2) != (0x90, 0x00):
+            raise RuntimeError(f"{what} fejlede (svar {sw1:02X}{sw2:02X})")
+        return bytes(data)
+
+    def info(self):
+        try:
+            from smartcard.System import readers
+            rs = [str(r) for r in readers()]
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PC/SC svarer ikke: {e}"}
+        return {"ok": bool(rs), "readers": rs, **({} if rs else {"error": "Ingen NFC-læser fundet"})}
+
+    def read(self, blocks=80):
+        with LOCK:
+            c, name = self._conn()
+            try:
+                uid = self._tx(c, [0xFF, 0xCA, 0x00, 0x00, 0x00], "Læs UID").hex().upper()
+                out = bytearray()
+                for b in range(blocks):
+                    try:
+                        out += self._tx(c, apdu_read(b), f"Læs blok {b}")
+                    except RuntimeError:
+                        if b == 0:
+                            raise
+                        break                             # end of the tag's memory
+                return {"ok": True, "uid": uid, "data": out.hex(), "reader": name}
+            finally:
+                c.disconnect()
+
+    def write(self, data):
+        if len(data) % BLOCK:
+            data = data + b"\x00" * (BLOCK - len(data) % BLOCK)
+        with LOCK:
+            c, name = self._conn()
+            try:
+                uid = self._tx(c, [0xFF, 0xCA, 0x00, 0x00, 0x00], "Læs UID").hex().upper()
+                for b in range(len(data) // BLOCK):
+                    chunk = data[b * BLOCK:(b + 1) * BLOCK]
+                    for attempt in range(3):
+                        try:
+                            self._tx(c, apdu_write(b, chunk), f"Skriv blok {b}")
+                            break
+                        except RuntimeError:
+                            if attempt == 2:
+                                raise
+                            time.sleep(0.05)
+                back = bytearray()
+                for b in range(len(data) // BLOCK):
+                    back += self._tx(c, apdu_read(b), f"Læs blok {b}")
+                if bytes(back) != bytes(data):
+                    raise RuntimeError("Tagget blev skrevet, men det læste ikke det samme tilbage – prøv igen")
+                return {"ok": True, "uid": uid, "bytes": len(data), "reader": name}
+            finally:
+                c.disconnect()
+
+
+READER = Reader()
+
+
+# ------------------------------------------------------------------ the web interface the app uses
+def _key():
+    try:
+        return open(KEY_FILE).read().strip()
+    except OSError:
+        return ""
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "KOCHStation/" + VERSION
+
+    def log_message(self, fmt, *a):
+        pass
+
+    def _send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _auth(self):
+        k = _key()
+        if not k or not hmac.compare_digest(self.headers.get("X-Station-Key", ""), k):
+            time.sleep(0.5)
+            self._send(401, {"ok": False, "error": "Forkert stationsnøgle"})
+            return False
+        return True
+
+    def do_GET(self):
+        if self.path == "/health":
+            return self._send(200, {"ok": True, "version": VERSION})
+        if not self._auth():
+            return
+        if self.path == "/scale":
+            return self._send(200, read_scale())
+        if self.path == "/status":
+            return self._send(200, {"ok": True, "version": VERSION, "scale": read_scale(0.8), "reader": READER.info()})
+        self._send(404, {"ok": False, "error": "ukendt adresse"})
+
+    def do_POST(self):
+        if not self._auth():
+            return
+        n = min(int(self.headers.get("Content-Length") or 0), 8192)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return self._send(400, {"ok": False, "error": "ugyldig JSON"})
+        try:
+            if self.path == "/tag/read":
+                return self._send(200, READER.read())
+            if self.path == "/tag/write":
+                data = bytes.fromhex(str(body.get("data") or ""))
+                if not 8 <= len(data) <= 2048:
+                    return self._send(400, {"ok": False, "error": "data mangler eller er for stor"})
+                r = READER.write(data)
+                log("wrote", r["bytes"], "bytes to", r["uid"])
+                return self._send(200, r)
+        except RuntimeError as e:
+            return self._send(200, {"ok": False, "error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            log("error:", repr(e))
+            return self._send(200, {"ok": False, "error": f"Stationsfejl: {e}"})
+        self._send(404, {"ok": False, "error": "ukendt adresse"})
+
+
+def main():
+    if not _key():
+        sys.exit(f"Stationsnøglen mangler i {KEY_FILE}")
+    log(f"KOCH Spool station {VERSION} lytter på port {PORT}")
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

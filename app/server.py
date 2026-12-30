@@ -2305,6 +2305,107 @@ def _opt_image(sid):
     return s, f, opt_tag.build(f, s, salt, code=spool_code(s["id"]))
 
 
+# ------------------------------------------------------------------ the station next to the printers (DYMO scale + NFC writer)
+# Address and key are kept on the server (the key is never sent back to the browser, nor put in a backup).
+def _station():
+    with tx() as c:
+        return {"url": (_meta(c, "station_url") or "").rstrip("/"), "key": _meta(c, "station_key") or ""}
+
+
+def _st_call(path, body=None, timeout=8):
+    st = _station()
+    if not st["url"]:
+        raise HTTPException(400, "Ingen station sat op – Indstillinger → Printere → Station")
+    req = urllib.request.Request(st["url"] + path, data=json.dumps(body).encode() if body is not None else None,
+                                 method="POST" if body is not None else "GET",
+                                 headers={"X-Station-Key": st["key"], "Content-Type": "application/json", "User-Agent": APP_NAME})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raise HTTPException(424, "Stationen afviser nøglen – ret den under Indstillinger → Printere → Station" if e.code == 401 else f"Stationen svarede HTTP {e.code}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"Kunne ikke nå stationen på {st['url']} – er den tændt? ({e})")
+
+
+@app.get("/api/station")
+def station_get():
+    st = _station()
+    out = {"configured": bool(st["url"]), "url": st["url"], "key_set": bool(st["key"])}
+    if st["url"]:
+        try:
+            out["status"] = _st_call("/status", timeout=5)
+        except HTTPException as e:
+            out["error"] = e.detail
+    return out
+
+
+@app.put("/api/station")
+def station_put(body: dict = Body(...)):
+    u = str(body.get("url") or "").strip().rstrip("/")
+    if u and not re.match(r"^https?://[^\s/]+(:\d+)?$", u):
+        raise HTTPException(400, "Skriv stationens adresse som http://192.168.1.60:8765")
+    with tx() as c:
+        _set_meta(c, "station_url", u)
+        k = str(body.get("key") or "").strip()
+        if k:
+            _set_meta(c, "station_key", k[:100])
+        elif not u:
+            _set_meta(c, "station_key", "")
+    applog("station", f"Stationen sat til {u or '(ingen)'}")
+    return station_get()
+
+
+@app.get("/api/station/scale")
+def station_scale():
+    return _st_call("/scale", timeout=4)
+
+
+@app.post("/api/spools/{sid}/tag/write")
+def spool_tag_write(sid: int):
+    """Write this spool's OpenPrintTag on the tag lying on the station, check it, and remember the tag's UID on the spool."""
+    import opt_tag
+    s, f, img = _opt_image(sid)
+    r = _st_call("/tag/write", {"data": img.hex()}, timeout=30)
+    if not r.get("ok"):
+        raise HTTPException(424, r.get("error") or "Stationen kunne ikke skrive tagget")
+    uid = str(r.get("uid") or "").upper() or None
+    with tx() as c:
+        if uid:
+            c.execute("UPDATE spools SET nfc_uid=NULL WHERE nfc_uid=? AND id<>?", (uid, sid))   # a tag re-used for another spool
+            c.execute("UPDATE spools SET nfc_uid=?, updated=? WHERE id=?", (uid, now(), sid))
+        c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (sid, now(), "tag", f"OpenPrintTag skrevet ({uid or 'ukendt UID'})"))
+    applog("station", f"{spool_code(sid)}: OpenPrintTag skrevet på tag {uid}")
+    return {"ok": True, "uid": uid, "code": spool_code(sid), "check": opt_tag.read(img)["errors"]}
+
+
+@app.post("/api/station/tag/read")
+def station_tag_read():
+    """Read the tag lying on the station and find the spool: by our K-number on it, its instance id, or the tag's UID."""
+    import opt_tag
+    r = _st_call("/tag/read", {}, timeout=20)
+    if not r.get("ok"):
+        raise HTTPException(424, r.get("error") or "Stationen kunne ikke læse tagget")
+    uid = str(r.get("uid") or "").upper()
+    info = opt_tag.read(bytes.fromhex(r.get("data") or ""))
+    sid = None
+    with tx() as c:
+        code = info.get("code") or ""
+        if re.match(r"^K\d+$", code):
+            sid = int(code[1:]) if one(c, "SELECT id FROM spools WHERE id=?", int(code[1:])) else None
+        if not sid and info["main"].get("instance_uuid"):
+            salt = _opt_salt(c)
+            for x in rows(c.execute("SELECT id FROM spools")):
+                if opt_tag.instance_uuid(salt, x["id"]) == info["main"]["instance_uuid"]:
+                    sid = x["id"]
+                    break
+        if not sid and uid:
+            hit = one(c, "SELECT id FROM spools WHERE nfc_uid=?", uid)
+            sid = hit["id"] if hit else None
+    return {"ok": True, "uid": uid, "spool_id": sid, "code": spool_code(sid) if sid else None, "main": info["main"],
+            "aux": info["aux"], "errors": info["errors"]}
+
+
 @app.get("/api/spools/{sid}/openprinttag")
 def spool_opt(sid: int):
     """What would go on the tag, read back with Prusa's own reader – so it can be checked before writing."""

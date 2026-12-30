@@ -52,6 +52,7 @@ It does not need a separate database: everything is stored in one SQLite file in
 <li><a href="#raspberry-pi-with-portainer">Raspberry Pi with Portainer</a></li>
 <li><a href="#without-docker-python">Without Docker</a></li>
 <li><a href="#after-installing-set-it-up-in-the-app">After installing: set it up in the app</a></li>
+<li><a href="#station-by-the-printers-scale-nfc-tags">Station by the printers (scale + NFC tags)</a></li>
 <li><a href="#using-it-from-the-phone-https">Using it from the phone (HTTPS)</a></li>
 <li><a href="#updating">Updating, backup and settings</a></li>
 </ul>
@@ -209,6 +210,17 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 </tbody>
 </table>
 <p>Only the <strong>access code</strong> (<code>ACCESS_CODE</code>) is set when installing – the one-command install makes one for you.</p>
+<h2 id="station-by-the-printers-scale-nfc-tags">Station by the printers (scale + NFC tags)</h2>
+<p>Optional: a small Raspberry Pi next to the printers with a <strong>DYMO USB scale</strong> (M5, M10 …) and an <strong>ACS ACR1552U</strong> NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets <strong>📶 Write NFC tag</strong>, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.</p>
+<p>The reader must support <strong>ISO 15693</strong> – ACR1552U does; ACR122U and ACR1252U do <strong>not</strong>.</p>
+<p><strong>1. Make the SD card:</strong> Raspberry Pi Imager → your Pi → <em>Raspberry Pi OS (other)</em> → <strong>Raspberry Pi OS Lite (64-bit)</strong> → in <em>Customisation</em> set a hostname (e.g. <code>koch-station</code>), a user name and password (no æ/ø/å), Wi-Fi, and switch on <strong>SSH</strong>.</p>
+<p><strong>2. Log in</strong> from your PC: <code>ssh &lt;user&gt;@koch-station</code> (Windows: Start → <code>cmd</code>).</p>
+<p><strong>3. Install with one line:</strong></p>
+<pre><code class="language-bash">curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
+</code></pre>
+<p>At the end it shows an <strong>address</strong> and a <strong>key</strong>.</p>
+<p><strong>4. In KOCH Spool:</strong> Settings → Printers → <strong>Station by the printers</strong> → paste the address and the key → <strong>Save and test</strong>. It shows the scale's weight and the reader.</p>
+<p>The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself once a day.</p>
 <h2 id="using-it-from-the-phone-https">Using it from the phone (HTTPS)</h2>
 <p>Phones and browsers only allow the <strong>camera</strong> (scanning) on pages served over <strong>HTTPS</strong>. On <code>http://&lt;ip&gt;:8095</code> everything else works, but scanning does not. Ways to get HTTPS:</p>
 <ul>

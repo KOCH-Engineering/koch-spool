@@ -19,6 +19,7 @@ The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and 
 - [Raspberry Pi with Portainer](#raspberry-pi-with-portainer)
 - [Without Docker](#without-docker-python)
 - [After installing: set it up in the app](#after-installing-set-it-up-in-the-app)
+- [Station by the printers (scale + NFC tags)](#station-by-the-printers-scale-nfc-tags)
 - [Using it from the phone (HTTPS)](#using-it-from-the-phone-https)
 - [Updating, backup and settings](#updating)
 
@@ -163,6 +164,28 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 | **Trusted people** | Stock → 👥 *Trusted people* | Add a person, send them the link, and paste theirs – then you see each other's stock. |
 
 Only the **access code** (`ACCESS_CODE`) is set when installing – the one-command install makes one for you.
+
+## Station by the printers (scale + NFC tags)
+
+Optional: a small Raspberry Pi next to the printers with a **DYMO USB scale** (M5, M10 …) and an **ACS ACR1552U** NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets **📶 Write NFC tag**, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.
+
+The reader must support **ISO 15693** – ACR1552U does; ACR122U and ACR1252U do **not**.
+
+**1. Make the SD card:** Raspberry Pi Imager → your Pi → *Raspberry Pi OS (other)* → **Raspberry Pi OS Lite (64-bit)** → in *Customisation* set a hostname (e.g. `koch-station`), a user name and password (no æ/ø/å), Wi-Fi, and switch on **SSH**.
+
+**2. Log in** from your PC: `ssh <user>@koch-station` (Windows: Start → `cmd`).
+
+**3. Install with one line:**
+
+```bash
+curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
+```
+
+At the end it shows an **address** and a **key**.
+
+**4. In KOCH Spool:** Settings → Printers → **Station by the printers** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
+
+The DYMO scale switches itself off after 3 minutes – press its power button before weighing. The station looks for a newer program by itself once a day.
 
 ## Using it from the phone (HTTPS)
 
