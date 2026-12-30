@@ -1025,9 +1025,9 @@ route("spool", async ([id]) => {
   };
   // OpenPrintTag: write this spool on the NFC tag lying on the station – the printer then knows the spool
   stationOn().then((on) => { const el = $("#tagBtn"); if (!el) return;
-    el.innerHTML = on ? `<button class="sm" id="tagW" title="${esc(L("Læg et blankt OpenPrintTag-tag på stationen og tryk"))}">${L("📶 Skriv NFC-tag")}</button>` : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>`;
+    el.innerHTML = on ? `<button class="sm" id="tagW" title="${esc(L("Læg et blankt OpenPrintTag-tag på stationen og tryk"))}">${I_NFC} ${L("Skriv NFC-tag")}</button>` : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>`;
     if ($("#tagW")) $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagW").textContent = L("Skriver …");
-      try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); } catch (e) { toast(LS(e.message), true); $("#tagW").disabled = false; $("#tagW").textContent = L("📶 Skriv NFC-tag"); } };
+      try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); } catch (e) { toast(LS(e.message), true); $("#tagW").disabled = false; $("#tagW").innerHTML = `${I_NFC} ${L("Skriv NFC-tag")}`; } };
   });
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
@@ -2500,6 +2500,10 @@ const spoolHits = (list, q) => {
 // a small line icon of a digital scale (platform + display) – used on the weigh buttons
 const I_SCALE = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M12 6v3"/><rect x="3.5" y="9" width="17" height="10" rx="2.2"/><rect x="8.5" y="12" width="7" height="3.6" rx=".7"/></svg>`;
 
+// the same thin line style for every station icon: NFC (waves from a tag) and pen (write)
+const I_NFC = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="9" height="12" rx="1.8"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6"/><path d="M18.3 6.6a7.8 7.8 0 0 1 0 10.8"/></svg>`;
+const I_PEN = `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>`;
+
 // weigh a spool: the station's scale live on the same digital display as in Settings, what changes (before → after),
 // and a second "are you sure" when the new amount is far from what the spool had
 async function weighSpool(s, after) {
@@ -2585,7 +2589,7 @@ async function stationSettings() {
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
       : `<span class="pill ok">${L("Forbundet")}</span> `
-        + (sc?.ok ? "" : L`Vægt: <span class="muted">${esc(LS(sc?.error || ""))}</span> · `) + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
+        + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
         + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
     const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
@@ -2611,9 +2615,13 @@ async function stationSettings() {
     box.innerHTML = L`<div class="sttiles">
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
       <div class="card sttile stnfc"><div class="small muted">Rullen på stationen</div>
-        <div class="row" style="margin-top:var(--sp-1);flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stRead" title="Læs tagget, der ligger på læseren – så vælges rullen selv">📶 Læs tag</button></div>
-        <div class="small" id="stNfc" style="margin:var(--sp-1) 0"></div>
-        <div class="row stwrow"><button type="button" id="stWeigh" disabled>${I_SCALE} Gem vægten</button><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div></div>
+        <div class="stgrid">
+          <span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off"><span class="kpick-list" id="stKList" hidden></span></span>
+          <button type="button" id="stRead" title="Læs tagget, der ligger på læseren – så vælges rullen selv">${I_NFC} Læs tag</button>
+          <div class="small stmsg" id="stNfc"></div>
+          <button type="button" id="stWeigh" disabled>${I_SCALE} Gem vægten</button>
+          <button type="button" id="stWrite" disabled>${I_PEN} Skriv tag</button>
+        </div></div>
       <div class="card sttile sttag" id="stTag"><div class="small muted">Vælg en rulle – eller læs dens tag – så ses her, hvad der står på tagget.</div></div></div>`;
     const tick = async () => {
       if (!document.body.contains($("#stW"))) return;
