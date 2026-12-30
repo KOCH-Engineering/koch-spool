@@ -51,6 +51,7 @@ def build():
     # links to files next to INSTALL.md point to GitHub, so they work from Pages, the app and the PDF
     md = md.replace("](docker-compose.example.yml)", "](" + BLOB + "docker-compose.example.yml)")
     md = md.replace("](install.sh)", "](" + BLOB + "install.sh)")
+    md = md.replace("](brochure/", "](../brochure/")          # pictures: INSTALL.md sits in docs/, the page in docs/install/
     md = "\n".join(("    " + l[3:]) if l.startswith("   - ") else l for l in md.splitlines())  # nested lists need 4 spaces here
     md = "\n".join(l for l in md.splitlines() if not l.startswith("[Web page]("))  # the page has its own PDF link
     lines = md.splitlines()

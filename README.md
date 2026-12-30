@@ -6,6 +6,8 @@
 
 Filamentlager til 3D-print, der holder styr på forbrug, indkøb og hvor rullerne ligger – kører som Docker-container (fx på en Raspberry Pi 5 i Portainer).
 
+<p align="center"><img src="docs/brochure/img/diagram.svg" alt="How KOCH Spool Tracker fits together" width="820"></p>
+
 ## Install / Installér
 
 **Raspberry Pi or Linux – one command** (installs Docker if needed, starts the app and updates it every hour):

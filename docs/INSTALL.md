@@ -10,6 +10,10 @@ It has to be on the same network as your printers, so the server can reach the l
 
 The ready-made image `ghcr.io/koch-engineering/koch-spool:latest` is public and is built for both **arm64** (Raspberry Pi 4/5) and **amd64** (PC, most NAS).
 
+How it fits together – only the server is needed; everything else is optional:
+
+![How KOCH Spool Tracker fits together](brochure/img/diagram.svg)
+
 - [One command (Raspberry Pi, Linux) – easiest](#one-command-raspberry-pi-linux)
 - [Quick start (any machine with Docker)](#quick-start-any-machine-with-docker)
 - [Docker Compose](#docker-compose)

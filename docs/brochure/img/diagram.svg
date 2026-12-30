@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6b7682"/></marker>
+    <marker id="aro" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e8590c"/></marker>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="1.5" stdDeviation="2" flood-color="#1f2933" flood-opacity="0.10"/></filter>
+  </defs>
+  <style>
+    .box{fill:#fff;stroke:#d5dae0;stroke-width:1.3}
+    .core{fill:#fff7f0;stroke:#e8590c;stroke-width:2}
+    .t{font-size:15px;font-weight:700;fill:#1f2933}
+    .s{font-size:11.5px;fill:#6b7682}
+    .lbl{font-size:10.5px;fill:#6b7682}
+    .lblo{font-size:10.5px;fill:#b8470a;font-weight:600}
+    .ln{stroke:#9aa4ae;stroke-width:1.5;fill:none}
+    .lno{stroke:#e8590c;stroke-width:2;fill:none}
+    .zone{fill:#f4f5f7;stroke:#c9cfd6;stroke-width:1.2;stroke-dasharray:6 5}
+    .zt{font-size:11px;font-weight:700;fill:#6b7682;letter-spacing:.08em}
+  </style>
+
+  <!-- the internet (top) -->
+  <text x="20" y="24" class="zt">THE INTERNET (OPTIONAL)</text>
+  <g filter="url(#sh)">
+    <rect x="20" y="36" width="190" height="58" rx="10" class="box"/>
+    <rect x="232" y="36" width="190" height="58" rx="10" class="box"/>
+    <rect x="444" y="36" width="190" height="58" rx="10" class="box"/>
+    <rect x="656" y="36" width="224" height="58" rx="10" class="box"/>
+  </g>
+  <text x="36" y="60" class="t">GitHub</text><text x="36" y="79" class="s">new versions, catalogue</text>
+  <text x="248" y="60" class="t">OpenRouter</text><text x="248" y="79" class="s">AI look-ups, your own key</text>
+  <text x="460" y="60" class="t">Makers &amp; shops</text><text x="460" y="79" class="s">product pages, pictures</text>
+  <text x="672" y="60" class="t">Cloudflare tunnel</text><text x="672" y="79" class="s">phone away from home, demo</text>
+
+  <!-- the workshop network -->
+  <rect x="10" y="122" width="880" height="428" rx="16" class="zone"/>
+  <text x="28" y="146" class="zt">YOUR WORKSHOP NETWORK</text>
+
+  <!-- phone / PC -->
+  <g filter="url(#sh)"><rect x="36" y="168" width="200" height="86" rx="12" class="box"/></g>
+  <text x="54" y="196" class="t">📱 Phone · 💻 PC</text>
+  <text x="54" y="216" class="s">any browser – scan, weigh,</text>
+  <text x="54" y="232" class="s">labels, stock, settings</text>
+
+  <!-- the server (core) -->
+  <g filter="url(#sh)"><rect x="322" y="168" width="256" height="148" rx="14" class="core"/></g>
+  <text x="342" y="198" class="t">KOCH Spool Tracker</text>
+  <text x="342" y="218" class="s">Docker on a Raspberry Pi, NAS or PC</text>
+  <rect x="342" y="232" width="216" height="26" rx="6" fill="#fff" stroke="#f2c9ac"/>
+  <text x="352" y="250" class="s">stock · spools K001… · locations</text>
+  <rect x="342" y="264" width="216" height="26" rx="6" fill="#fff" stroke="#f2c9ac"/>
+  <text x="352" y="282" class="s">catalogue · labels · print results</text>
+  <text x="342" y="306" class="lbl">one SQLite file – your data stays here</text>
+
+  <!-- part-db -->
+  <g filter="url(#sh)"><rect x="664" y="168" width="200" height="70" rx="12" class="box"/></g>
+  <text x="682" y="196" class="t">Part-DB</text><text x="682" y="216" class="s">import your filaments</text><text x="682" y="230" class="lbl">optional</text>
+
+  <!-- printers -->
+  <g filter="url(#sh)">
+    <rect x="36" y="378" width="200" height="104" rx="12" class="box"/>
+    <rect x="264" y="378" width="190" height="104" rx="12" class="box"/>
+  </g>
+  <text x="54" y="406" class="t">🖨️ Prusa printers</text>
+  <text x="54" y="426" class="s">CORE One, INDX …</text>
+  <text x="54" y="442" class="s">status, temperatures, grams</text>
+  <text x="54" y="458" class="s">per tool, OpenPrintTag reader</text>
+  <text x="282" y="406" class="t">🏷️ Brother P-touch</text>
+  <text x="282" y="426" class="s">PT-P900 series on the</text>
+  <text x="282" y="442" class="s">network – labels with QR</text>
+  <text x="282" y="458" class="s">and K-number</text>
+
+  <!-- station -->
+  <g filter="url(#sh)"><rect x="482" y="352" width="382" height="176" rx="14" class="core"/></g>
+  <text x="502" y="382" class="t">KOCH Spool station</text>
+  <text x="502" y="400" class="s">Raspberry Pi by the printers · Wi-Fi · optional</text>
+  <g filter="url(#sh)">
+    <rect x="502" y="416" width="164" height="94" rx="10" class="box"/>
+    <rect x="682" y="416" width="164" height="94" rx="10" class="box"/>
+  </g>
+  <text x="516" y="442" class="t" style="font-size:13.5px">⚖️ DYMO scale</text>
+  <text x="516" y="462" class="s">USB · M5 / M10</text>
+  <text x="516" y="478" class="s">weighs the spool live</text>
+  <text x="696" y="442" class="t" style="font-size:13.5px">📶 NFC reader</text>
+  <text x="696" y="462" class="s">ACS ACR1552U · USB</text>
+  <text x="696" y="478" class="s">writes OpenPrintTag</text>
+  <text x="696" y="494" class="s">with the K-number</text>
+
+  <!-- the OpenPrintTag spool -->
+  <circle cx="620" cy="296" r="0" fill="none"/>
+
+  <!-- connections -->
+  <path d="M236 211 H318" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
+  <text x="250" y="203" class="lblo">web app</text>
+
+  <path d="M578 203 H660" class="ln" marker-end="url(#ar)"/>
+  <text x="594" y="196" class="lbl">REST API</text>
+
+  <path d="M380 316 V346 H136 V374" class="ln" marker-end="url(#ar)"/>
+  <text x="150" y="340" class="lbl">PrusaLink (local) – deducts used grams</text>
+
+  <path d="M430 316 V374" class="ln" marker-end="url(#ar)"/>
+  <text x="424" y="364" class="lbl" text-anchor="end">TCP 9100</text>
+
+  <path d="M520 316 V348" class="lno" marker-end="url(#aro)"/>
+  <text x="528" y="338" class="lblo">scale · tags (own key)</text>
+
+  <!-- tag between station and printer -->
+  <path d="M482 512 H136 V486" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+  <text x="150" y="532" class="lbl">tagged spool – the printer reads its OpenPrintTag</text>
+
+  <!-- internet links -->
+  <path d="M115 94 V110 H400 V164" class="ln" marker-end="url(#ar)"/>
+  <path d="M327 94 V110" class="ln"/>
+  <path d="M539 94 V110 H470 V164" class="ln" marker-end="url(#ar)"/>
+  <path d="M768 94 V140 H560 V164" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+</svg>
