@@ -479,6 +479,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 /* demo visitors & demo settings: clear sections */
 .dsgrid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4);margin-top:var(--sp-3);align-items:start}
 @media (max-width:900px){.dsgrid{grid-template-columns:1fr 1fr}.dsgrid>div:first-child{grid-column:1/-1}}
+@media (max-width:560px){.dsgrid{grid-template-columns:1fr}}   /* phone: countries and cities under each other, names on one line */
 .dsh{font-weight:600;margin-bottom:var(--sp-1)}
 .dschart{display:flex;align-items:flex-end;gap:2px;height:64px;border-bottom:1px solid var(--line)}
 .dscol{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:3px}
@@ -489,7 +490,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .dsmini{width:100%;border-collapse:collapse;font-size:.85rem}
 .dsmini td{padding:calc(.22rem * var(--space) / .8) 0;border-bottom:1px solid var(--line);vertical-align:middle}
 .dsmini td.num{text-align:right;font-weight:600;width:2.5rem}
-.cc{display:inline-block;min-width:1.7em;text-align:center;font-size:.68rem;font-weight:700;letter-spacing:.03em;padding:.05rem .25rem;border:1px solid var(--line);border-radius:4px;color:var(--muted);vertical-align:1px}
+.cc{display:inline-block;width:2.3em;box-sizing:border-box;text-align:center;font-size:.68rem;font-weight:700;letter-spacing:.03em;padding:.05rem 0;border:1px solid var(--line);border-radius:4px;color:var(--muted);vertical-align:1px}
 .dsec{border-top:1px solid var(--line);padding-top:var(--sp-3);margin-top:var(--sp-3)}
 .dsec h4{margin:0 0 var(--sp-2);font-size:.92rem}
 #demoBox > p:first-child + form > .dsec:first-child{border-top:0;padding-top:0}
