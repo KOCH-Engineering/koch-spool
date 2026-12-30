@@ -2070,7 +2070,7 @@ const settingsPage = async () => {
     el.innerHTML = `<p class="small muted" style="margin-top:0">${L("Vis andre, hvad appen kan – med dine egne filamenter, ruller og placeringer, som de er lige nu. Uden adgangskode, kun visning: intet kan ændres, og priser, værdier, noter, udlån, nøgler, indstillinger og printeradresser vises ikke.")}</p>
       <form id="demoForm">
         <div class="dsec"><h4>${L("Adresse og adgang")}</h4>
-          <div class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.kocheng.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
+          <div class="form"><label class="f">${L("Demo-adresse")}<input name="host" value="${esc(d.host || (d.seen || []).map((x) => x.host).find((h) => /^demo\./.test(h)) || "")}" placeholder="${esc(L("skriv adressen, fx demo.ditdomæne.dk"))}" autocomplete="off" ${d.from_env ? "disabled" : ""}></label>
           <label class="f">${L("Plads til ad gangen")}<input name="max" type="number" min="1" max="100" value="${esc(d.max)}"></label></div>
           <div class="small muted" style="margin-top:var(--sp-1)">${L("Resten står i kø. Sæt fx 1 og åbn demoen i to vinduer for at se køen.")} <a href="/api/demo/queue-preview?pos=3" target="_blank" rel="noopener">${L("Se køsiden ↗")}</a></div>
           <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" name="on" ${d.on ? "checked" : ""}> ${L("Demoen er slået til")}</label>
@@ -2081,9 +2081,9 @@ const settingsPage = async () => {
       </form>
       <div class="dsec">      <details class="small muted"><summary>${L("Sådan sætter du demo-adressen op i Cloudflare")}</summary><ol style="margin:.3rem 0 0 1.1rem;padding:0">
         <li>${L("Cloudflare → Zero Trust → Networks → Tunnels → din tunnel → Public hostnames → Add a public hostname.")}</li>
-        <li>${L("Subdomain: demo, Domain: kocheng.dk, Service: samme adresse som spool.kocheng.dk bruger (fx http://koch-spool:8000).")}</li>
-        <li>${L("Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → kocheng.dk → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.")}</li>
-        <li>${L("Skriv demo.kocheng.dk her, sæt flueben og tryk Gem.")}</li></ol></details></div>`;
+        <li>${L("Subdomain: demo, Domain: dit domæne, Service: samme adresse som appens egen adresse bruger (fx http://koch-spool:8000).")}</li>
+        <li>${L("Beskyt Pi'en (valgfrit – appen har sit eget loft): Cloudflare → dit domæne → Security → Security rules → Create rule → Rate limiting rules: URI Path starts with /api/, samme IP, 100 requests per 10 seconds, Block (korteste varighed). På Free-planen kan reglen ikke vælge Hostname, så den gælder alle adresser under domænet.")}</li>
+        <li>${L("Skriv demo-adressen (fx demo.ditdomæne.dk) her, sæt flueben og tryk Gem.")}</li></ol></details></div>`;
     $("#demoForm").onsubmit = async (e) => { e.preventDefault(); const f = e.target;
       try { const r = await put("/api/demo", { on: f.on.checked, ...(d.from_env ? {} : { host: f.host.value }), ...(f.pcat ? { partdb_cat: f.pcat.value, partdb_cat_name: f.pcat.value ? f.pcat.selectedOptions[0].textContent : "" } : {}), max: +f.max.value || 10 }); demoShow(r.on && r.url ? `<span class="pill ok">${L("Slået til")}</span> ${esc(r.url)}` : `<span class="pill">${L("Slået fra")}</span>`); }
       catch (err) { demoShow(`<div class="issue warn">${esc(LS(err.message))}</div>`); } };
@@ -2122,8 +2122,8 @@ const settingsPage = async () => {
       ${st.visitors.robots ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`🤖 Link-robotter de sidste 30 dage: ${st.visitors.robots} – fx Facebook, der henter preview-billedet. De tælles ikke med som besøgende og frigiver deres plads efter få sekunder.`}</div>` : ""}
       ${st.log.length ? `<details class="small" style="margin-top:var(--sp-3)"><summary>${L`Besøgslog (seneste ${st.log.length})`}</summary><table class="dslog"><tr><th>${L("Dato")}</th><th>${L("Tid")}</th><th>${L("Sted")}</th><th>${L("Varighed")}</th><th>${L("Sider")}</th><th>${L("Klik")}</th></tr>
         ${st.log.map((v) => `<tr><td>${esc(v.day)}</td><td>${new Date(v.first * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}</td><td>${cc(v.country)} ${v.city ? `${esc(v.city)}, ` : ""}${esc(cname(v.country))}</td><td>${v.bot ? `<span class="pill">🤖 ${L("robot")}</span> ` : ""}${v.live && !v.bot ? `<span class="pill ok">${L("nu")}</span> ` : ""}${v.minutes} min</td><td>${v.pages}</td><td>${v.hits}</td></tr>`).join("")}</table></details>` : ""}
-      ${st.log.length && st.log.every((v) => v.country === "??") ? `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → kocheng.dk → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.")}</div>` : ""}
-      ${st.log.some((v) => v.country !== "??") && !st.log.some((v) => v.city) ? `<div class="issue small" style="margin-top:var(--sp-2)">${L("Vil du også se byen? Slå det til: Cloudflare → kocheng.dk → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.")}</div>` : ""}
+      ${st.log.length && st.log.every((v) => v.country === "??") ? `<div class="issue warn small" style="margin-top:var(--sp-2)">${L("Cloudflare sender ikke landet med endnu. Slå det til: Cloudflare → dit domæne → Network → IP Geolocation: On (eller Rules → Settings → Managed Transforms → Add visitor location headers). Nye besøg får derefter et land.")}</div>` : ""}
+      ${st.log.some((v) => v.country !== "??") && !st.log.some((v) => v.city) ? `<div class="issue small" style="margin-top:var(--sp-2)">${L("Vil du også se byen? Slå det til: Cloudflare → dit domæne → Rules → Settings → Managed Transforms → Add visitor location headers. Nye besøg får derefter en by.")}</div>` : ""}
       <div class="small muted" style="margin-top:var(--sp-2)">${L("Land og by kommer fra Cloudflare. Der gemmes ingen IP-adresser – kun en tilfældig besøgs-id pr. dag.")}</div>`;
   };
   statsShow(); const statsT = setInterval(statsShow, 30000);

@@ -767,7 +767,7 @@ def demo_save(body: dict = Body(...)):
         if "host" in body:
             h = re.sub(r"^https?://", "", str(body.get("host") or "").strip().lower()).split("/")[0]
             if h and not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", h):
-                raise HTTPException(400, "Skriv en adresse som demo.kocheng.dk")
+                raise HTTPException(400, "Skriv en adresse som demo.ditdomæne.dk")
             _set_meta(c, "demo_host", h)
         if "max" in body:
             try:
@@ -782,7 +782,7 @@ def demo_save(body: dict = Body(...)):
             _set_meta(c, "demo_partdb_cat_name", str(body.get("partdb_cat_name") or "").strip()[:200])
             _demo_pdb.clear()
         if body.get("on") and not (os.environ.get("DEMO_HOST") or _meta(c, "demo_host")):
-            raise HTTPException(400, "Skriv demo-adressen (fx demo.kocheng.dk), før demoen slås til")
+            raise HTTPException(400, "Skriv demo-adressen (fx demo.ditdomæne.dk), før demoen slås til")
     _demo_cache.clear()
     applog("demo", f"Demo {'slået til' if _demo_conf()['on'] else 'slået fra'} ({_demo_conf()['host'] or 'ingen adresse'})")
     return demo_settings()
@@ -1158,7 +1158,7 @@ def portainer_save(body: dict = Body(...)):
                 u = "https://" + u                       # "portainer.kocheng.dk" → https://portainer.kocheng.dk
             u = re.sub(r"(https?://[^/\s]+).*$", r"\1", u)  # only the address: no path such as /#!/home
             if u and not re.match(r"^https?://[^\s/:]+(:\d+)?$", u):
-                raise HTTPException(400, "Adressen skal være fx https://192.168.1.10:9443 eller portainer.kocheng.dk")
+                raise HTTPException(400, "Adressen skal være fx https://192.168.1.10:9443 eller portainer.ditdomæne.dk")
             _set_meta(c, "portainer_url", u)
         if body.get("token"):
             t = str(body["token"]).strip()
