@@ -2508,17 +2508,17 @@ const tagTable = (r) => {
     [L("K-nummer"), code ? `<b class="kcode">${esc(code)}</b>` : `<span class="muted">${L("intet")}</span>`],
     [L("Filament"), `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" ") || "–")}`, 2],
     [L("Materiale"), esc([a.material_type, a.material_class].filter(Boolean).join(" · ") || "")],
+    [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
+    [L("Plade"), rng("min_bed_temperature", "max_bed_temperature", "°C")],
     [L("Ny rulle"), has("nominal_netto_full_weight") ? esc(a.nominal_netto_full_weight) + " g" : ""],
     [L("Brugt"), has("consumed_weight") ? esc(a.consumed_weight) + " g" : ""],
     [L("Tom spole"), has("empty_container_weight") ? esc(a.empty_container_weight) + " g" : ""],
     [L("Diameter"), has("filament_diameter") ? esc(a.filament_diameter) + " mm" : ""],
-    [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
-    [L("Plade"), rng("min_bed_temperature", "max_bed_temperature", "°C")],
     ["EAN", has("gtin") ? esc(a.gtin) : ""],
     [L("Rullens id"), has("instance_uuid") ? `<span title="${esc(a.instance_uuid)}">${esc(String(a.instance_uuid).slice(0, 8))}…</span>` : ""],
   ].filter(([, v]) => v);
   const errs = (r.errors || []).length ? `<div class="warn small tagerr">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
-  return `<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span>${k}</span><b>${v}</b></div>`).join("")}</div>${errs}`;
+  return `<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span class="tl">${k}</span><b>${v}</b></div>`).join("")}</div>${errs}`;
 };
 // spools matching what is typed: the K-number first, then names – at most a handful
 const spoolHits = (list, q) => {

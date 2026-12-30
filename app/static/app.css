@@ -542,7 +542,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .sttiles .sttile{min-height:10.5rem}
 .tagcells{display:grid;grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr));gap:var(--sp-1) var(--sp-3);margin-top:var(--sp-1)}
 .tagcells>div{display:flex;flex-direction:column;min-width:0}.tagcells .w2{grid-column:span 2}
-.tagcells span{font-size:.72rem;color:var(--muted)}.tagcells b{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tagcells .tl{font-size:.72rem;color:var(--muted)}.tagcells b{font-size:.86rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tagerr{margin-top:var(--sp-1)}
 .kpick{position:relative;display:inline-block}
 .kpick-list{position:absolute;z-index:20;top:calc(100% + 2px);left:0;width:22rem;max-width:80vw;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.12);padding:.2rem;display:flex;flex-direction:column}
