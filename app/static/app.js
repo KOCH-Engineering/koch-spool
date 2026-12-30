@@ -2499,20 +2499,34 @@ const settingsPage = async () => {
   stationSettings();
 };
 // the station next to the printers: address, key (kept on the server, never shown again) and what it sees now
-// what is (or will be) on an OpenPrintTag tag, as a small table: the standard's fields with plain names
-const TAGF = [["brand_name", "Mærke"], ["material_name", "Navn"], ["material_type", "Materiale"], ["primary_color", "Farve"],
-  ["nominal_netto_full_weight", "Filament (ny rulle)", "g"], ["actual_netto_full_weight", "Filament (målt)", "g"], ["empty_container_weight", "Tom spole", "g"],
-  ["consumed_weight", "Brugt", "g"], ["min_print_temperature", "Dyse min", "°C"], ["max_print_temperature", "Dyse maks", "°C"],
-  ["min_bed_temperature", "Plade min", "°C"], ["max_bed_temperature", "Plade maks", "°C"], ["filament_diameter", "Diameter", "mm"],
-  ["density", "Densitet", "g/cm³"], ["gtin", "EAN"], ["material_class", "Klasse"], ["instance_uuid", "Rullens id"]];
+// what is (or will be) on an OpenPrintTag tag: compact cells in a fixed-size box, the standard's fields with plain names
 const tagTable = (r) => {
-  const all = { ...(r.main || {}), ...(r.aux || {}) }, done = new Set(["general_purpose_range_user", "65400"]);
-  const val = (k, v, u) => k === "primary_color" ? `${sw(v)} ${esc(v)}` : esc(Array.isArray(v) ? v.join(", ") : typeof v === "object" && v ? JSON.stringify(v) : v) + (u ? " " + u : "");
-  const rowsH = [[L("K-nummer"), r.tag_code || r.code ? `<b class="kcode">${esc(r.tag_code || r.code)}</b>` : `<span class="muted">${L("intet")}</span>`]];
-  for (const [k, lab, u] of TAGF) if (all[k] != null && all[k] !== "") { rowsH.push([L(lab), val(k, all[k], u)]); done.add(k); }
-  for (const k of Object.keys(all)) if (!done.has(k) && all[k] != null && all[k] !== "") rowsH.push([esc(k), val(k, all[k])]);
-  const errs = (r.errors || []).length ? `<div class="warn small" style="margin-top:var(--sp-1)">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
-  return `<dl class="kv small tagkv">${rowsH.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>${errs}`;
+  const a = { ...(r.main || {}), ...(r.aux || {}) }, has = (k) => a[k] != null && a[k] !== "";
+  const rng = (lo, hi, u) => has(lo) || has(hi) ? `${esc(has(lo) ? a[lo] : "?")}${has(hi) && a[hi] !== a[lo] ? "–" + esc(a[hi]) : ""} ${u}` : "";
+  const code = r.tag_code || r.code;
+  const cells = [
+    [L("K-nummer"), code ? `<b class="kcode">${esc(code)}</b>` : `<span class="muted">${L("intet")}</span>`],
+    [L("Filament"), `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" ") || "–")}`, 2],
+    [L("Materiale"), esc([a.material_type, a.material_class].filter(Boolean).join(" · ") || "")],
+    [L("Ny rulle"), has("nominal_netto_full_weight") ? esc(a.nominal_netto_full_weight) + " g" : ""],
+    [L("Brugt"), has("consumed_weight") ? esc(a.consumed_weight) + " g" : ""],
+    [L("Tom spole"), has("empty_container_weight") ? esc(a.empty_container_weight) + " g" : ""],
+    [L("Diameter"), has("filament_diameter") ? esc(a.filament_diameter) + " mm" : ""],
+    [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
+    [L("Plade"), rng("min_bed_temperature", "max_bed_temperature", "°C")],
+    ["EAN", has("gtin") ? esc(a.gtin) : ""],
+    [L("Rullens id"), has("instance_uuid") ? `<span title="${esc(a.instance_uuid)}">${esc(String(a.instance_uuid).slice(0, 8))}…</span>` : ""],
+  ].filter(([, v]) => v);
+  const errs = (r.errors || []).length ? `<div class="warn small tagerr">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
+  return `<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span>${k}</span><b>${v}</b></div>`).join("")}</div>${errs}`;
+};
+// spools matching what is typed: the K-number first, then names – at most a handful
+const spoolHits = (list, q) => {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const n = /^k?0*(\d+)$/.exec(q);
+  const name = (x) => [x.filament?.brand, x.filament?.name, x.filament?.type].filter(Boolean).join(" ").toLowerCase();
+  const hits = list.filter((x) => (n && String(x.id).startsWith(n[1])) || name(x).includes(q) || x.code.toLowerCase().includes(q));
+  return hits.sort((x, y) => (n ? (x.id === +n[1] ? -1 : y.id === +n[1] ? 1 : 0) : 0)).slice(0, 7);
 };
 // the station's weight as a seven-segment display: whole grams, right-aligned over faint "8888" segments
 const lcdG = (r) => r && r.ok && r.grams != null ? String(Math.round(r.grams)).slice(-5) : "----";
@@ -2535,7 +2549,7 @@ async function stationSettings() {
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u">g</span></div><div class="small" id="stWs">&nbsp;</div></div>
       <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
         <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
-        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><input id="stK" list="stKList" placeholder="fx K029" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:9rem;text-transform:uppercase"><datalist id="stKList"></datalist><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div>
+        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div>
         <div class="small" id="stNfc" style="margin-top:var(--sp-2)"></div></div>
       <div class="card sttile sttag" id="stTag"><div class="small muted">Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.</div></div></div>`;
     const tick = async () => {
@@ -2551,16 +2565,26 @@ async function stationSettings() {
     const msg = (h) => { $("#stNfc").innerHTML = h; };
     // the spools to choose from, and what would go on the tag for the chosen one (read back with Prusa's own reader)
     let SP = [];
-    api("/api/spools").then((l) => { SP = l; $("#stKList").innerHTML = l.map((x) => `<option value="${esc(x.code)}">${esc([x.filament?.brand, x.filament?.name].filter(Boolean).join(" "))}</option>`).join(""); }).catch(() => {});
+    api("/api/spools").then((l) => { SP = l; }).catch(() => {});
     let pick = null, seq = 0;
     const findK = (v) => { const n = /^K?0*(\d+)$/i.exec(v.trim()); return n ? SP.find((x) => x.id === +n[1]) : null; };
     const showTag = (title, r) => { $("#stTag").innerHTML = `<div class="small muted">${title}</div>` + tagTable(r); };
-    $("#stK").oninput = async () => {
+    const list = $("#stKList");
+    const choose = (x) => { $("#stK").value = x.code; list.hidden = true; $("#stK").oninput(null, true); };
+    $("#stK").onblur = () => setTimeout(() => { list.hidden = true; }, 150);
+    $("#stK").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const h = spoolHits(SP, $("#stK").value); if (h.length) choose(h[0]); } if (e.key === "Escape") list.hidden = true; };
+    $("#stK").oninput = async (e, chosen) => {
+      if (!chosen) {
+        const h = spoolHits(SP, $("#stK").value);
+        list.innerHTML = h.map((x) => `<button type="button" data-k="${x.id}">${sw(x.filament?.color)}<b class="kcode">${esc(x.code)}</b><span>${esc([x.filament?.brand, x.filament?.name].filter(Boolean).join(" "))}</span><i>${gr(x.remaining_g)}</i></button>`).join("");
+        list.hidden = !h.length || (h.length === 1 && h[0].code.toLowerCase() === $("#stK").value.trim().toLowerCase());
+        list.querySelectorAll("[data-k]").forEach((b) => { b.onmousedown = (ev) => { ev.preventDefault(); choose(SP.find((x) => x.id === +b.dataset.k)); }; });
+      }
       const v = $("#stK").value, sp = findK(v), my = ++seq;
       pick = sp || null; $("#stWrite").disabled = !sp;
       if (!v.trim()) { $("#stTag").innerHTML = `<div class="small muted">${L("Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.")}</div>`; return; }
-      if (!sp) { $("#stTag").innerHTML = `<div class="small muted">${L("Ingen rulle med det nummer endnu – vælg i listen")}</div>`; return; }
-      try { const r = await api(`/api/spools/${sp.id}/openprinttag`); if (my === seq) showTag(L`Bliver skrevet på tagget for <b class="kcode">${esc(sp.code)}</b>`, r); }
+      if (!sp) { $("#stTag").innerHTML = `<div class="small muted">${L("Vælg en rulle i listen – eller skriv dens K-nummer")}</div>`; return; }
+      try { const r = await api(`/api/spools/${sp.id}/openprinttag`); if (my === seq) showTag(L("Følgende bliver skrevet på tagget"), r); }
       catch (e) { if (my === seq) $("#stTag").innerHTML = `<div class="warn small">${esc(LS(e.message))}</div>`; }
     };
     $("#stRead").onclick = async () => {
