@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "13"
+VERSION = "14"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -93,6 +93,17 @@ def find_dymo():
 
 _SCALE_PREV: dict = {}
 _LAST_APP: dict = {}
+LANG_FILE = "/opt/koch-station/lang"
+
+
+def _app_lang():
+    """The language the app uses – it tells the station with every call; kept in a file so a restart remembers it."""
+    if not _LAST_APP.get("lang"):
+        try:
+            _LAST_APP["lang"] = open(LANG_FILE).read().strip()
+        except OSError:
+            _LAST_APP["lang"] = "en"
+    return _LAST_APP["lang"]
 
 
 def read_scale(timeout=1.5):
@@ -297,14 +308,19 @@ class H(BaseHTTPRequestHandler):
             self._send(401, {"ok": False, "error": "Forkert stationsnøgle"})
             return False
         _LAST_APP.update(t=time.time(), ip=self.client_address[0])   # the app (the server) reached us with the right key
-        if self.headers.get("X-App-Lang") in ("da", "en"):
-            _LAST_APP["lang"] = self.headers["X-App-Lang"]              # … and told us its language
+        lang = self.headers.get("X-App-Lang")
+        if lang in ("da", "en") and lang != _app_lang():
+            _LAST_APP["lang"] = lang                                    # … and told us its language: kept across restarts
+            try:
+                with open(LANG_FILE, "w") as f:
+                    f.write(lang)
+            except OSError:
+                pass
         return True
 
     def do_GET(self):
         if self.path in ("/", "/index.html"):          # someone opened the station's address in a browser
-            # the app's language (it tells the station each time it calls); before the app has called: the browser's
-            da = _LAST_APP["lang"] == "da" if _LAST_APP.get("lang") else "da" in (self.headers.get("Accept-Language") or "").lower()[:5]
+            da = _app_lang() == "da"                    # one rule: the language set in the app (English until the app has called)
             lang = "da" if da else "en"
             dev = _rows(_devices(), lang)
             b = (INFO_DA if da else INFO_PAGE).replace("{v}", VERSION).replace("{devices}", dev).replace("{lang}", lang).encode()
