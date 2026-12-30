@@ -746,23 +746,26 @@ def demo_partdb():
     and a public catalogue picture only – no ids, prices, stock, links or Part-DB pictures, and nothing can be imported."""
     with tx() as c:
         cat, last = _meta(c, "demo_partdb_cat") or "", _meta(c, "partdb_cat") or ""
+        cname = (_meta(c, "demo_partdb_cat_name") or "").split("→")[-1].strip()   # "Materialer → Filament" → "Filament"
     if not cat or not PARTDB_URL or not PARTDB_TOKEN:
         return {"on": False, "items": []}
     hit = _demo_pdb.get(cat)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
+    failed = False
     try:
         r = partdb_preview(category=cat)
     except HTTPException:
-        r = {"items": []}
+        r, failed = {"items": []}, True
     finally:
         with tx() as c:                       # the owner's own import page keeps the category they last used
             _set_meta(c, "partdb_cat", last)
     items = [it for it in r.get("items", []) if it.get("filament_like")][:5]
-    out = {"on": True, "items": [{"name": it.get("name") or "", "brand": it.get("brand") or "", "type": it.get("type") or "",
+    out = {"on": True, "category": cname, "items": [{"name": it.get("name") or "", "brand": it.get("brand") or "", "type": it.get("type") or "",
                                   "photo": ((it.get("catalog") or {}).get("photos") or [""])[0] if it.get("catalog") else "",
                                   "in_catalog": bool(it.get("catalog"))} for it in items]}
-    _demo_pdb[cat] = (time.time(), out)
+    if not failed:                            # a failed fetch is tried again next time, not kept for 10 minutes
+        _demo_pdb[cat] = (time.time(), out)
     return out
 
 

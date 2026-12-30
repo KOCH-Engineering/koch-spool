@@ -2042,7 +2042,7 @@ async function demoStatus() {
     <h2>${L("3D-printere")}</h2><div class="grid wide">${ps.map((p) => `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${p.ok ? `<span class="pill ok">${esc(LS(p.state || L("Klar")))}</span>` : `<span class="pill down">${L("Slukket eller offline")}</span>`}</div><div class="small muted">${esc(p.model || "")}${p.tools > 1 ? ` · ${p.tools} ${L("værktøjer")}` : ""}</div></div>`).join("") || `<div class="card muted">${L("Ingen printere.")}</div>`}</div>`;
   api("/api/demo/partdb").then((r) => {
     if (!r.on || !r.items.length || !$("#demoPdb")) return;
-    $("#demoPdb").innerHTML = `<h2>${L("Fra Part-DB")}</h2><p class="small muted" style="margin-top:-.3rem">${L("Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.")}</p>
+    $("#demoPdb").innerHTML = `<h2>${L("Fra Part-DB")}${r.category ? ` <span class="pill">${esc(r.category)}</span>` : ""}</h2><p class="small muted" style="margin-top:-.3rem">${L("Appen kan læse filamenter fra Part-DB og importere dem med katalogdata. Her er et lille udsnit – i demoen kan intet importeres.")}</p>
       <div class="list">${r.items.map((it) => `<div class="row" style="align-items:center;gap:.6rem;padding:.3rem 0">${it.photo ? `<img src="${esc(it.photo)}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:6px">` : `<span style="width:40px"></span>`}<span><b>${esc(it.brand)}</b> ${esc(it.name)}</span>${it.type ? `<span class="pill">${esc(it.type)}</span>` : ""}${it.in_catalog ? `<span class="pill ok">${L("fundet i kataloget")}</span>` : ""}</div>`).join("")}</div>`;
   }).catch(() => {});
 }
