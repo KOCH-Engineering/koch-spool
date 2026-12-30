@@ -8,6 +8,7 @@ import koch_station as ks
 def test_dymo_reports():
     assert ks.parse_dymo(bytes([3, 4, 2, 0, 0xD2, 0x04]))[:2] == (1234.0, True)      # 1234 g, stable
     assert ks.parse_dymo(bytes([3, 2, 2, 0, 0, 0]))[:2] == (0.0, True)                # zero
+    assert ks.parse_dymo(bytes([3, 4, 2, 0xFF, 206, 0]))[:2] == (206.0, True)         # DYMO M5 in grams: exponent -1 is ignored
     assert ks.parse_dymo(bytes([3, 3, 2, 0, 10, 0]))[:2] == (10.0, False)              # still moving
     g, _, _ = ks.parse_dymo(bytes([3, 4, 11, 0xFF, 100, 0]))                            # 10.0 oz
     assert abs(g - 283.5) < 0.1

@@ -23,7 +23,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1"
+VERSION = "2"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -47,10 +47,17 @@ def parse_dymo(rep):
         return 0.0, True, None
     if status == 6:
         return None, False, "over capacity"
-    val = raw * (10 ** exp)
+    # DYMO scales send exponent -1 (0xFF) in both modes, but it only applies to ounces (tenths of an oz):
+    # in gram mode the number is whole grams (206 g arrives as 206 with exponent -1).
+    if unit == 2:
+        val = float(raw)
+    elif unit == 11:
+        val = raw * (10 ** exp) * 28.349523125
+    else:
+        return None, False, f"unknown unit {unit}"
     if status == 5:
         val = -val
-    grams = val if unit == 2 else val * 28.349523125 if unit == 11 else None
+    grams = val
     if grams is None:
         return None, False, f"unknown unit {unit}"
     return round(grams, 1), status in (2, 4, 5), None
