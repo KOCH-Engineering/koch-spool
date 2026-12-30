@@ -2529,7 +2529,13 @@ const spoolHits = (list, q) => {
   return hits.sort((x, y) => (n ? (x.id === +n[1] ? -1 : y.id === +n[1] ? 1 : 0) : 0)).slice(0, 7);
 };
 // the station's weight as a seven-segment display: whole grams, right-aligned over faint "8888" segments
-const lcdG = (r) => r && r.ok && r.grams != null ? String(Math.round(r.grams)).slice(-5) : "----";
+// shown in the unit the scale itself is set to (g, kg, oz or lb) – the app still stores grams
+const lcdG = (r) => {
+  if (!r || !r.ok || r.grams == null) return "----";
+  const u = r.unit || "g", v = r.value != null ? r.value : r.grams;
+  return u === "g" ? String(Math.round(v)) : u === "kg" ? Number(v).toFixed(3) : Number(v).toFixed(u === "lb" ? 2 : 1);
+};
+const lcdU = (r) => (r && r.unit) || "g";
 async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
@@ -2546,7 +2552,7 @@ async function stationSettings() {
     const box = $("#stLive"); if (!box) return;
     if (!d.configured || d.error || !d.status) { box.innerHTML = ""; return; }
     box.innerHTML = L`<div class="sttiles">
-      <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u">g</span></div><div class="small" id="stWs">&nbsp;</div></div>
+      <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
       <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
         <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
         <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div>
@@ -2556,7 +2562,7 @@ async function stationSettings() {
       if (!document.body.contains($("#stW"))) return;
       try {   // a moving scale sends numbers on the way: show only settled weights, keep the last one meanwhile
         const r = await api("/api/station/scale");
-        if (!r.ok || r.stable) $("#stW").textContent = lcdG(r);
+        if (!r.ok || r.stable) { $("#stW").textContent = lcdG(r); $("#stU").textContent = lcdU(r); }
         $("#stWs").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || "");
       } catch {}
       setTimeout(tick, 1500);

@@ -23,7 +23,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "3"
+VERSION = "4"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -36,33 +36,36 @@ def log(*a):
 
 
 # ------------------------------------------------------------------ DYMO USB scale (HID, 6-byte reports)
-def parse_dymo(rep):
-    """[report id, status, unit, exponent, low, high] → grams (or None) and stable.
-    status 2 = zero, 4 = positive and stable, 5 = negative, 3 = moving, 6 = over capacity; unit 2 = g, 11 = oz."""
+UNITS = {2: ("g", 1.0), 3: ("kg", 1000.0), 11: ("oz", 28.349523125), 12: ("lb", 453.59237)}
+
+
+def parse_dymo_full(rep):
+    """[report id, status, unit, exponent, low, high] → {grams, stable, unit, value} or {error}.
+    status 2 = zero, 4 = positive and stable, 5 = negative, 3 = moving, 6 = over capacity;
+    unit 2 = g, 3 = kg, 11 = oz, 12 = lb – 'value' is what the scale's own display shows, in its unit."""
     if len(rep) < 6:
-        return None, False, "short report"
+        return {"error": "short report"}
     if rep[0] != 3:                                     # only report 3 is a weight; the scale also sends other reports
-        return None, False, "skip"
+        return {"error": "skip"}
     status, unit, exp = rep[1], rep[2], struct.unpack("b", bytes([rep[3]]))[0]
     raw = rep[4] + 256 * rep[5]
-    if status == 2:
-        return 0.0, True, None
+    if unit not in UNITS:
+        return {"error": f"unknown unit {unit}"}
+    name, per = UNITS[unit]
     if status == 6:
-        return None, False, "over capacity"
-    # DYMO scales send exponent -1 (0xFF) in both modes, but it only applies to ounces (tenths of an oz):
-    # in gram mode the number is whole grams (206 g arrives as 206 with exponent -1).
-    if unit == 2:
-        val = float(raw)
-    elif unit == 11:
-        val = raw * (10 ** exp) * 28.349523125
-    else:
-        return None, False, f"unknown unit {unit}"
+        return {"error": "over capacity", "unit": name}
+    # DYMO scales send exponent -1 (0xFF) in every mode, but in gram mode the number is whole grams
+    # (206 g arrives as 206 with exponent -1); in oz/lb mode it is tenths.
+    value = 0.0 if status == 2 else float(raw) if unit == 2 else raw * (10 ** exp)
     if status == 5:
-        val = -val
-    grams = val
-    if grams is None:
-        return None, False, f"unknown unit {unit}"
-    return round(grams, 1), status in (2, 4, 5), None
+        value = -value
+    return {"grams": round(value * per, 1), "stable": status in (2, 4, 5), "unit": name, "value": round(value, 2)}
+
+
+def parse_dymo(rep):
+    """→ grams (or None), stable, error – kept for the tests and older callers."""
+    r = parse_dymo_full(rep)
+    return r.get("grams"), r.get("stable", False), r.get("error")
 
 
 def find_dymo():
@@ -77,6 +80,9 @@ def find_dymo():
                 if len(parts) == 3 and int(parts[1], 16) == DYMO_VID:
                     return "/dev/" + os.path.basename(d)
     return None
+
+
+_SCALE_PREV: dict = {}
 
 
 def read_scale(timeout=1.5):
@@ -95,12 +101,25 @@ def read_scale(timeout=1.5):
             except BlockingIOError:
                 time.sleep(0.05)
                 continue
-            g, stable, err = parse_dymo(rep)
+            r = parse_dymo_full(rep)
+            err, g = r.get("error"), r.get("grams")
             if err == "skip" or (g is not None and abs(g) > 50000):   # not a weight, or a garbled one: wait for the next
                 continue
-            last = {"ok": err is None, "grams": g, "stable": stable, **({"error": err} if err else {})}
-            if stable:
-                return last
+            cur = {"ok": err is None, **{k: v for k, v in r.items() if k != "error"}, **({"error": err} if err else {})}
+            # settled = two reports in a row with the same reading (a single odd report is never passed on as settled)
+            if cur.get("stable") and last and last.get("_maybe") and last.get("grams") == g and last.get("unit") == cur.get("unit"):
+                _SCALE_PREV["r"] = cur
+                return cur
+            if cur.get("stable"):
+                cur = {**cur, "stable": False, "_maybe": True}
+            last = cur
+        if last and last.get("_maybe"):
+            last.pop("_maybe")                                 # only one report came: settled if it matches the last call's
+            p = _SCALE_PREV.get("r") or {}
+            last["stable"] = p.get("grams") == last.get("grams") and p.get("unit") == last.get("unit")
+        if last:
+            _SCALE_PREV["r"] = last
+        return last or {"ok": False, "error": "Vægten sender ikke noget – tryk på dens tænd-knap"}
         return last or {"ok": False, "error": "Vægten sender ikke noget – tryk på dens tænd-knap"}
     finally:
         os.close(fd)

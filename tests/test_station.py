@@ -14,6 +14,10 @@ def test_dymo_reports():
     assert abs(g - 283.5) < 0.1
     assert ks.parse_dymo(bytes([3, 6, 2, 0, 0, 0]))[2] == "over capacity"
     assert ks.parse_dymo(bytes([4, 4, 2, 0xFF, 0x34, 0x12]))[2] == "skip"              # not a weight report
+    r = ks.parse_dymo_full(bytes([3, 4, 12, 0xFF, 5, 0]))                                # 0.5 lb on the display
+    assert (r["unit"], r["value"], r["grams"]) == ("lb", 0.5, 226.8)
+    r = ks.parse_dymo_full(bytes([3, 4, 11, 0xFF, 72, 0]))                               # 7.2 oz
+    assert (r["unit"], r["value"]) == ("oz", 7.2)
 
 
 class FakeTag:

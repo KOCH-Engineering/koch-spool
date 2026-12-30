@@ -534,6 +534,7 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .stscale .lcd{position:relative;display:flex;align-items:baseline;justify-content:flex-end;gap:.35rem;font-family:"DSEG7",ui-monospace,monospace;font-weight:700;font-size:2.6rem;line-height:1.1;padding:.15rem .1rem}
 .stscale .lcd .digs{position:relative;display:inline-block;text-align:right}
 .stscale .lcd .ghost{position:absolute;right:0;top:0;color:#2a323c}
+.stscale .lcd .u{min-width:1.4rem}
 .stscale .lcd .dig{position:relative;color:#ff8a3d;text-shadow:0 0 .35rem rgba(255,138,61,.45)}
 .stscale .lcd .u{font-family:Inter,system-ui,sans-serif;font-size:1.1rem;font-weight:700;color:#ff8a3d}
 .sttiles .stnfc{flex:0 1 20rem}
