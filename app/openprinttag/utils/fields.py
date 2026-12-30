@@ -1,6 +1,6 @@
 import yaml
 import os
-import numpy
+import _floats as numpy  # KOCH Spool: no numpy needed, see _floats.py
 import uuid
 import sys
 import typing
