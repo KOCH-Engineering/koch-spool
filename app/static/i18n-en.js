@@ -1,6 +1,6 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
-  "~Part-DB-adressen ({}) svarer med en login-side i stedet for Part-DB{}": "The Part-DB address ({}) answers with a login page instead of Part-DB{}",
+  "~Part-DB-adressen ({}) svarer med en login-side i stedet for Part-DB {}": "The Part-DB address ({}) answers with a login page instead of Part-DB {}",
   "sæt PARTDB_URL i stakken til den interne adresse, fx http://192.168.1.10:8080": "set PARTDB_URL in the stack to the internal address, e.g. http://192.168.1.10:8080",
   "Installér den selv ↗": "Install it yourself ↗",
   "klik": "clicks",
