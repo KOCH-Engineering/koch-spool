@@ -552,5 +552,9 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 #stK::placeholder{text-transform:none}
 @media (max-width:600px){.sttiles .sttile{min-height:0;flex:1 1 100%;max-width:none}}
 @media (max-width:600px){.sttiles .sttag{min-height:0}}
-.sttiles .stscale{min-height:0;align-self:flex-start}
-.sttiles .stnfc{align-self:flex-start}.sttiles .sttag{min-height:10.85rem}
+/* the three boxes share one height (set by the tag box, which must not jump); the content of each fills it:
+   weight centred between its label and "stable", NFC: read at the top, write at the bottom, messages between */
+.sttiles .sttag{min-height:10.85rem}
+.sttiles .stscale{justify-content:space-between}
+.sttiles .stnfc{display:flex;flex-direction:column}
+.sttiles .stnfc .stwrow{margin-top:auto}

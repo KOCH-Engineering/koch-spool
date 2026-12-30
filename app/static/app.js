@@ -2506,7 +2506,7 @@ const tagTable = (r) => {
   const code = r.tag_code || r.code;
   const cells = [
     [L("K-nummer"), code ? `<b class="kcode">${esc(code)}</b>` : `<span class="muted">${L("intet")}</span>`],
-    [L("Filament"), `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" ") || "–")}`, 2],
+    [L("Filament"), has("brand_name") || has("material_name") ? `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" "))}` : "", 2],
     [L("Materiale"), esc([a.material_type, a.material_class].filter(Boolean).join(" · ") || "")],
     [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
     [L("Plade"), rng("min_bed_temperature", "max_bed_temperature", "°C")],
@@ -2564,8 +2564,8 @@ async function stationSettings() {
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
       <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
         <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
-        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div>
-        <div class="small" id="stNfc" style="margin-top:var(--sp-2)"></div></div>
+        <div class="small" id="stNfc" style="margin:var(--sp-1) 0"></div>
+        <div class="row stwrow" style="flex-wrap:nowrap"><span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off" style="width:11rem"><span class="kpick-list" id="stKList" hidden></span></span><button type="button" id="stWrite" disabled>✍️ Skriv tag</button></div></div>
       <div class="card sttile sttag" id="stTag"><div class="small muted">Skriv et K-nummer – så ses her, hvad der bliver skrevet på tagget. Eller tryk Læs tag.</div></div></div>`;
     const tick = async () => {
       if (!document.body.contains($("#stW"))) return;
