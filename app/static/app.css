@@ -259,7 +259,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .fi .muted{margin-right:.2rem}
 .fbbtn{display:flex;gap:calc(.4rem * var(--space) / .8);margin-left:auto}
 .sph1{margin:.2rem 0 .7rem}
-.sgrid2{display:grid;gap:calc(.8rem * var(--space) / .8);align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sgrid2{display:grid;gap:calc(.8rem * var(--space) / .8);align-items:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
 .sgrid2 .facts .actions{margin:.8rem 0 0;gap:calc(.35rem * var(--space) / .8);flex-wrap:wrap}.sgrid2 .facts .actions button{padding:.35rem .7rem;font-size:.9rem}
 .sgrid2 .labelcard{grid-column:auto}
 @media(max-width:800px){.sgrid2{grid-template-columns:1fr}.fbbtn{margin-left:0}}
@@ -459,7 +459,7 @@ html.demo label:has(#locTape), html.demo .tapenote { display: none !important; }
 /* cards: a two-column grid that stacks on narrow screens, and cards stacked on top of each other always get --sp-3 between them */
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:var(--sp-3)}
 .card + .card{margin-top:var(--sp-3)}
-.grid > .card, .grid2 > .card, .list > .card, .srows > .card{margin-top:0}
+.grid > .card, .grid2 > .card, .list > .card, .srows > .card, .sgrid2 > .card{margin-top:0}
 /* demo visitors */
 .dstiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-2)}
 .dstile{border:1px solid var(--line);border-radius:8px;padding:var(--sp-2);display:flex;flex-direction:column;align-items:center}
@@ -520,3 +520,4 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .mright{display:flex;flex-direction:column;align-items:flex-end;white-space:nowrap}
 @media (max-width:600px){.tblcard{display:none}.mlist{display:block}.hbtns .btn{padding:.3rem .65rem;font-size:.85rem}.hbtns{flex-wrap:nowrap}}
 .nopic{width:40px;height:40px;border-radius:6px;background:#eef0f3;display:inline-flex;align-items:center;justify-content:center;font-size:1.1rem;flex:none}   /* no catalogue picture */
+.sgrid2 > .card > .chead{min-height:2.1rem;align-items:center;margin-bottom:var(--sp-2)}   /* "Spool K001" and "Label" headings on one line across the two cards */
