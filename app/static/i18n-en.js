@@ -47,6 +47,7 @@ window.I18N_EN = {
   "Vej": "Weigh",
   "Printere og udstyr": "Printers & devices",
   "nyeste version": "latest version",
+  "forbundet": "connected", "NFC-læser": "NFC reader", "ingen NFC-læser": "no NFC reader",
   "Stationen opdaterede sig ikke. Kør installationslinjen på stationen én gang (ssh ind på den) – så opdaterer den sig selv fremover:": "The station did not update. Run the install line on the station once (ssh into it) – then it updates itself from then on:",
   "vægten er slukket": "the scale is off",
   "tryk på vægtens tænd-knap": "press the scale's power button",

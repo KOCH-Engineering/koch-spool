@@ -2599,6 +2599,8 @@ const lcdU = (r) => {
   if (r && r.ok && r.grams) { lsSet("scaleUnit", u); if (u === "g" && Math.abs(r.value != null ? r.value : r.grams) >= 1000) u = "kg"; return u; }
   return lsGet("scaleUnit") || "g";
 };
+// the NFC reader's state, in the spool box next to Read tag / Write tag
+const rdLine = (rd) => rd?.ok ? `<span class="dot ok"></span>${esc(L("NFC-læser"))}` : `<span class="dot bad"></span><span title="${esc(LS(rd?.error || ""))}">${esc(L("ingen NFC-læser"))}</span>`;
 // the line under the display: one or two words; the station's full message is in the tooltip
 const lcdMsg = (el, r) => {
   const e = r.ok ? "" : String(r.error || "");
@@ -2607,6 +2609,7 @@ const lcdMsg = (el, r) => {
     : /capacity|kapacitet/i.test(e) ? L("for tungt") : L("ingen vægt");
   el.title = r.ok ? "" : LS(e);
 };
+let STRD = null;   // the station's NFC reader, as last reported – shown in the spool box, which uses it
 async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
@@ -2614,14 +2617,17 @@ async function stationSettings() {
     f.key.placeholder = d.key_set ? L("•••••• gemt") : L("indsæt nøglen, installationen viste");
     f.key.title = d.key_set ? L("Nøglen er gemt og vises aldrig igen. Lad feltet stå tomt for at beholde den.") : "";
     const sc = d.status?.scale, rd = d.status?.reader;
+    // under the fields: only what concerns the settings themselves (not set up, can't be reached, key missing);
+    // that the station answers goes by its name, and what the NFC reader does goes in the box that uses it
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
-      : `<span class="pill ok">${L("Forbundet")}</span> `
-        + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
-        + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
+      : d.key_set ? "" : `<span class="warn">${L("nøglen mangler")}</span>`;
+    $("#stInfo").hidden = !$("#stInfo").innerHTML;
+    STRD = rd;
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
     const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
-    $("#stVer").innerHTML = !d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`
+    $("#stVer").innerHTML = (!d.configured ? "" : d.status ? `<span class="pill ok">${L("forbundet")}</span> ` : `<span class="pill bad">${L("svarer ikke")}</span> `)
+      + (!d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`)
       + (newer ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>`
         : d.latest ? ` <span class="pill ok">${L("nyeste version")}</span>` : "");
     const ub = $("#stUpd");
@@ -2642,7 +2648,7 @@ async function stationSettings() {
     if (!d.configured || d.error || !d.status) { box.innerHTML = ""; return; }
     box.innerHTML = L`<div class="sttiles">
       <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u" id="stU">${lcdU(d.status.scale)}</span></div><div class="small" id="stWs">&nbsp;</div></div>
-      <div class="card sttile stnfc"><div class="small muted">Rullen på stationen</div>
+      <div class="card sttile stnfc"><div class="row sp small"><span class="muted">Rullen på stationen</span><span class="rdst">${rdLine(STRD)}</span></div>
         <div class="stgrid">
           <span class="kpick"><input id="stK" placeholder="fx K029 eller navn" title="rullens K-nummer – eller søg på navn" autocomplete="off"><span class="kpick-list" id="stKList" hidden></span></span>
           <button type="button" id="stRead" title="Læs tagget, der ligger på læseren – så vælges rullen selv">${I_NFC} Læs tag</button>

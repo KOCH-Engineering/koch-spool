@@ -575,3 +575,5 @@ h2 .pill,h2 button{font-weight:400}
 @media (max-width:600px){.tagwrap{flex-direction:column}}
 @media (max-width:600px){.sttiles .stnfc{flex:1 1 100%;max-width:none}}
 .ico{flex:0 0 auto}.icok{vertical-align:-.2em}
+.rdst{display:inline-flex;align-items:center;gap:.35rem;color:var(--muted)}.rdst .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.rdst .dot.bad{background:var(--err)}
+.pill.bad{background:#fde8ef;color:var(--err)}
