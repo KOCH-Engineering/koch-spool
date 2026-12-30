@@ -49,16 +49,19 @@ WantedBy=multi-user.target
 EOF
 # a newer station program: looked for every hour (and when the app asks). The steps live in a small script
 # (inline in the unit, systemd ate the quotes and the update never ran)
-$SUDO tee /opt/koch-station/update.sh >/dev/null <<EOF
+# (the station program keeps this script up to date itself; this is the first copy)
+$SUDO tee /opt/koch-station/update.sh >/dev/null <<'EOF'
 #!/bin/sh
-# fetch the newest station program; restart the station only if it changed
 cd /opt/koch-station || exit 1
-curl -fsSL "$SRC?t=\$(date +%s)" -o new.py || { echo "download failed"; exit 1; }
+REPO=KOCH-Engineering/koch-spool
+SHA=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/main" 2>/dev/null)
+case "$SHA" in *[!0-9a-f]*|"") SHA=main ;; esac
+curl -fsSL "https://raw.githubusercontent.com/$REPO/$SHA/station/koch_station.py" -o new.py || { echo "download failed"; exit 1; }
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' new.py || { rm -f new.py; echo "damaged download"; exit 1; }
-if cmp -s new.py koch_station.py; then rm -f new.py; echo "already the newest"; exit 0; fi
+if cmp -s new.py koch_station.py; then rm -f new.py; echo "already the newest ($SHA)"; exit 0; fi
 mv new.py koch_station.py
 systemctl restart koch-station
-echo "updated"
+echo "updated ($SHA)"
 EOF
 $SUDO chmod 755 /opt/koch-station/update.sh
 $SUDO tee /etc/systemd/system/koch-station-update.service >/dev/null <<EOF

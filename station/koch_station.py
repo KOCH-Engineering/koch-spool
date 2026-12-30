@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "9"
+VERSION = "10"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -326,7 +326,37 @@ class H(BaseHTTPRequestHandler):
         self._send(404, {"ok": False, "error": "ukendt adresse"})
 
 
+# the updater the hourly timer (and the app's Update button) runs. The station keeps it up to date itself, so a better
+# updater reaches stations without a new install. It asks GitHub for the newest commit and fetches the program from
+# exactly that commit – GitHub's plain 'main' address is cached for up to 5 minutes, whatever is added to it.
+UPDATE_SH = r"""#!/bin/sh
+# fetch the newest KOCH Spool station program; restart the station only if it changed
+cd /opt/koch-station || exit 1
+REPO=KOCH-Engineering/koch-spool
+SHA=$(curl -fsS -H "Accept: application/vnd.github.sha" "https://api.github.com/repos/$REPO/commits/main" 2>/dev/null)
+case "$SHA" in *[!0-9a-f]*|"") SHA=main ;; esac
+curl -fsSL "https://raw.githubusercontent.com/$REPO/$SHA/station/koch_station.py" -o new.py || { echo "download failed"; exit 1; }
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' new.py || { rm -f new.py; echo "damaged download"; exit 1; }
+if cmp -s new.py koch_station.py; then rm -f new.py; echo "already the newest ($SHA)"; exit 0; fi
+mv new.py koch_station.py
+systemctl restart koch-station
+echo "updated ($SHA)"
+"""
+
+
+def _refresh_updater(path="/opt/koch-station/update.sh"):
+    try:
+        if os.path.exists(os.path.dirname(path)) and (not os.path.exists(path) or open(path).read() != UPDATE_SH):
+            with open(path, "w") as f:
+                f.write(UPDATE_SH)
+            os.chmod(path, 0o755)
+            log("the updater was brought up to date")
+    except OSError as e:
+        log(f"could not update the updater: {e}")
+
+
 def main():
+    _refresh_updater()
     if not _key():
         sys.exit(f"Stationsnøglen mangler i {KEY_FILE}")
     log(f"KOCH Spool station {VERSION} lytter på port {PORT}")
