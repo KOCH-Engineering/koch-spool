@@ -2110,10 +2110,10 @@ const settingsPage = async () => {
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2>KOCH Spool-station</h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">En lille Raspberry Pi ved printerne med DYMO-vægt og NFC-læser (ACS ACR1552U): appen vejer ruller og skriver OpenPrintTag-tags gennem den. Installér den med én kommando – se <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">vejledningen ↗</a>.</p>
-    <form id="stForm" class="row"><label class="f" style="width:16rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
-      <label class="f" style="width:21rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
-      <button class="ctl">Gem og test</button></form>
-      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div></div>
+    <form id="stForm" class="row"><label class="f" style="width:13.2rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
+      <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
+      <button class="pri ctl">Gem og test</button></form>
+      <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div><div id="stLive"></div></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2499,20 +2499,57 @@ const settingsPage = async () => {
   stationSettings();
 };
 // the station next to the printers: address, key (kept on the server, never shown again) and what it sees now
+// the station's weight as a seven-segment display: whole grams, right-aligned over faint "8888" segments
+const lcdG = (r) => r && r.ok && r.grams != null ? String(Math.round(r.grams)).slice(-5) : "----";
 async function stationSettings() {
   const f = $("#stForm"); if (!f) return;
   const show = (d) => {
     f.url.value = d.url || ""; f.key.value = "";
-    f.key.placeholder = d.key_set ? L("•••••••• gemt – skriv for at skifte") : L("indsæt nøglen, installationen viste");
+    f.key.placeholder = d.key_set ? L("•••••• gemt") : L("indsæt nøglen, installationen viste");
     f.key.title = d.key_set ? L("Nøglen er gemt og vises aldrig igen. Lad feltet stå tomt for at beholde den.") : "";
     const sc = d.status?.scale, rd = d.status?.reader;
     $("#stInfo").innerHTML = !d.configured ? L`<span class="muted">Ikke sat op.</span>`
       : d.error ? `<div class="issue warn">${esc(LS(d.error))}</div>`
-      : `<span class="pill ok">${L("Forbundet")}</span> ` + L`Vægt: ${sc?.ok ? `<b>${gr(sc.grams)}</b>${sc.stable ? "" : " …"}` : `<span class="muted">${esc(LS(sc?.error || ""))}</span>`} · NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
+      : `<span class="pill ok">${L("Forbundet")}</span> ` + (sc?.ok ? "" : L`Vægt: <span class="muted">${esc(LS(sc?.error || ""))}</span> · `) + L`NFC-læser: ${rd?.ok ? esc((rd.readers || [])[0] || "OK") : `<span class="muted">${esc(LS(rd?.error || ""))}</span>`}`
         + (d.key_set ? "" : ` · <span class="warn">${L("nøglen mangler")}</span>`);
   };
-  show(await api("/api/station").catch((e) => ({ configured: true, error: e.message })));
-  f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) show(d); };
+  const live = (d) => {
+    const box = $("#stLive"); if (!box) return;
+    if (!d.configured || d.error || !d.status) { box.innerHTML = ""; return; }
+    box.innerHTML = L`<div class="sttiles">
+      <div class="card sttile stscale"><div class="small">Vægten nu</div><div class="lcd"><span class="digs"><span class="ghost">8888</span><span class="dig" id="stW">${lcdG(d.status.scale)}</span></span><span class="u">g</span></div><div class="small" id="stWs">&nbsp;</div></div>
+      <div class="card sttile stnfc"><div class="small muted">NFC-tag på stationen</div>
+        <div class="row" style="margin-top:var(--sp-1)"><button type="button" id="stRead">📶 Læs tag</button></div>
+        <div class="row" style="margin-top:var(--sp-2);flex-wrap:nowrap"><input id="stK" placeholder="fx K029" title="rullens K-nummer" autocomplete="off" style="width:9rem;text-transform:uppercase"><button type="button" id="stWrite">✍️ Skriv tag</button></div>
+        <div class="small" id="stNfc" style="margin-top:var(--sp-2)"></div></div></div>`;
+    const tick = async () => {
+      if (!document.body.contains($("#stW"))) return;
+      try { const r = await api("/api/station/scale"); $("#stW").textContent = lcdG(r); $("#stWs").textContent = r.ok ? (r.stable ? L("stabil") : L("bevæger sig …")) : LS(r.error || ""); } catch {}
+      setTimeout(tick, 1500);
+    };
+    setTimeout(tick, 1500);
+    const msg = (h) => { $("#stNfc").innerHTML = h; };
+    $("#stRead").onclick = async () => {
+      msg(L`<span class="muted">Læser … læg tagget på læseren</span>`);
+      try {
+        const r = await post("/api/station/tag/read", {});
+        const m = r.main || {};
+        msg(r.code ? L`Tagget hører til <a href="#/spool/${r.spool_id}"><b class="kcode">${esc(r.code)}</b></a> ${esc([m.brand_name, m.material_name].filter(Boolean).join(" "))}`
+          : L`Tagget kender appen ikke${m.brand_name ? ": " + esc([m.brand_name, m.material_name].filter(Boolean).join(" ")) : ""} <span class="muted">(UID ${esc(r.uid || "?")})</span>`);
+      } catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
+    };
+    $("#stWrite").onclick = async () => {
+      const k = $("#stK").value.trim().toUpperCase(), n = /^K?(\d+)$/.exec(k);
+      if (!n) { msg(`<span class="warn">${L("Skriv rullens K-nummer, fx K029")}</span>`); $("#stK").focus(); return; }
+      msg(L`<span class="muted">Skriver … lad tagget ligge på læseren</span>`); $("#stWrite").disabled = true;
+      try { const r = await post(`/api/spools/${+n[1]}/tag/write`, {}); msg(L`✓ Tagget er skrevet til <a href="#/spool/${+n[1]}"><b class="kcode">${esc(r.code)}</b></a>`); }
+      catch (e) { msg(`<span class="warn">${esc(LS(e.message))}</span>`); }
+      $("#stWrite").disabled = false;
+    };
+  };
+  const d0 = await api("/api/station").catch((e) => ({ configured: true, error: e.message }));
+  show(d0); live(d0);
+  f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) { show(d); live(d); } };
 }
 let STATION = null;   // {configured} – fetched once per page view where it matters
 const stationOn = async () => { if (VERSION.demo) return false; try { STATION = STATION || await api("/api/station"); } catch { STATION = { configured: false }; } return !!STATION.configured; };

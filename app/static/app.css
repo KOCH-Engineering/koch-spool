@@ -524,3 +524,17 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 .fbnoimg{width:5.5rem;height:5.5rem;border:1.5px dashed var(--line);border-radius:8px;background:#fafbfc;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--muted);padding:0;font-size:1.3rem}.fbnoimg:hover{border-color:var(--acc);color:var(--acc)}
 @media(max-width:600px){.fbnoimg{width:3.5rem;height:3.5rem;font-size:1rem}.fbnoimg .small{display:none}}
 .jobuse{margin-top:var(--sp-2);padding:var(--sp-1) var(--sp-2);background:#f7f8fa;border-radius:6px}.jobuse > div + div{margin-top:2px}
+
+/* KOCH Spool station: live weight as big as a K-number, NFC buttons beside it */
+.sttiles{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3);align-items:stretch}
+.sttiles .sttile{margin:0;min-width:13.2rem}
+/* DSEG7 Classic (seven-segment digits) – SIL OFL 1.1, see fonts/DSEG-OFL.txt */
+@font-face { font-family: "DSEG7"; src: url("/static/fonts/dseg7-classic-bold.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+.stscale{background:#1b2027;border-color:#1b2027;color:#9aa4ae;display:flex;flex-direction:column;gap:var(--sp-1)}
+.stscale .lcd{position:relative;display:flex;align-items:baseline;justify-content:flex-end;gap:.35rem;font-family:"DSEG7",ui-monospace,monospace;font-weight:700;font-size:2.6rem;line-height:1.1;padding:.15rem .1rem}
+.stscale .lcd .digs{position:relative;display:inline-block;text-align:right}
+.stscale .lcd .ghost{position:absolute;right:0;top:0;color:#2a323c}
+.stscale .lcd .dig{position:relative;color:#ff8a3d;text-shadow:0 0 .35rem rgba(255,138,61,.45)}
+.stscale .lcd .u{font-family:Inter,system-ui,sans-serif;font-size:1.1rem;font-weight:700;color:#ff8a3d}
+.sttiles .stnfc{flex:1;max-width:28rem}
+#stK::placeholder{text-transform:none}

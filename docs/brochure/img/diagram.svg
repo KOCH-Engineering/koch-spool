@@ -100,7 +100,7 @@
   <path d="M430 316 V374" class="ln" marker-end="url(#ar)"/>
   <text x="424" y="364" class="lbl" text-anchor="end">TCP 9100</text>
 
-  <path d="M520 316 V348" class="lno" marker-end="url(#aro)"/>
+  <path d="M520 320 V348" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
   <text x="528" y="338" class="lblo">scale · tags (own key)</text>
 
   <!-- tag between station and printer -->
