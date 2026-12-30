@@ -2555,10 +2555,15 @@ async function weighSpool(s, after) {
 // shown in the unit the scale itself is set to (g, kg, oz or lb) – the app still stores grams
 const lcdG = (r) => {
   if (!r || !r.ok || r.grams == null) return "----";
-  const u = r.unit || "g", v = r.value != null ? r.value : r.grams;
+  const u = r.grams ? (r.unit || "g") : lcdU(r), v = r.grams ? (r.value != null ? r.value : r.grams) : 0;
   return u === "g" ? String(Math.round(v)) : u === "kg" ? Number(v).toFixed(3) : Number(v).toFixed(u === "lb" ? 2 : 1);
 };
-const lcdU = (r) => (r && r.unit) || "g";
+// the unit: what the scale reports while something lies on it; at zero keep the last one (the scale may say oz at zero)
+const lcdU = (r) => {
+  const u = (r && r.unit) || "g";
+  if (r && r.ok && r.grams) { lsSet("scaleUnit", u); return u; }
+  return lsGet("scaleUnit") || u;
+};
 // the line under the display: one or two words; the station's full message is in the tooltip
 const lcdMsg = (el, r) => {
   const e = r.ok ? "" : String(r.error || "");

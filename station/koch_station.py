@@ -24,7 +24,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "5"
+VERSION = "6"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -37,6 +37,7 @@ def log(*a):
 
 
 # ------------------------------------------------------------------ DYMO USB scale (HID, 6-byte reports)
+_LAST_UNIT: dict = {}
 UNITS = {2: ("g", 1.0), 3: ("kg", 1000.0), 11: ("oz", 28.349523125), 12: ("lb", 453.59237)}
 
 
@@ -53,6 +54,12 @@ def parse_dymo_full(rep):
     if unit not in UNITS:
         return {"error": f"unknown unit {unit}"}
     name, per = UNITS[unit]
+    if status == 2 and _LAST_UNIT.get("u"):
+        # at zero (e.g. right after switching on) the scale may report another unit than its display shows –
+        # keep the unit of the last real weighing
+        name, per = _LAST_UNIT["u"]
+    elif status in (3, 4, 5):
+        _LAST_UNIT["u"] = (name, per)
     if status == 6:
         return {"error": "over capacity", "unit": name}
     # DYMO scales send exponent -1 (0xFF) in every mode, but in gram mode the number is whole grams

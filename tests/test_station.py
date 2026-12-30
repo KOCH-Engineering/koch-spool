@@ -18,6 +18,8 @@ def test_dymo_reports():
     assert (r["unit"], r["value"], r["grams"]) == ("lb", 0.5, 226.8)
     r = ks.parse_dymo_full(bytes([3, 4, 11, 0xFF, 72, 0]))                               # 7.2 oz
     assert (r["unit"], r["value"]) == ("oz", 7.2)
+    ks.parse_dymo_full(bytes([3, 4, 2, 0xFF, 204, 0]))                                  # weighed in grams …
+    assert ks.parse_dymo_full(bytes([3, 2, 11, 0xFF, 0, 0]))["unit"] == "g"             # … zero reported as oz keeps grams
 
 
 class FakeTag:
