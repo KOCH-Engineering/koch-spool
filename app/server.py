@@ -3615,9 +3615,9 @@ def share_page(tok: str):
     """Someone opened a share link in a browser: say what it is and where it goes – nothing of the stock is shown."""
     da = ui_lang() == "da"
     txt = ("Dette er et delings-link til KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
-           "Lager → Betroede → + Ny betroet → »Personens link«." if da else
+           "Indstillinger → Deling → + Ny betroet → »Personens link«." if da else
            "This is a KOCH Spool Tracker share link. Copy the whole address from the address bar and paste it into your own app: "
-           "Stock → Trusted people → + New trusted person → “Their link”.")
+           "Settings → Sharing → + New trusted person → “Their link”.")
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
 <body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
 <div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
@@ -3741,9 +3741,9 @@ def pool_invite_page(code: str):
     """The invitation opened in a browser: say what it is – nothing of the pool is shown."""
     da = ui_lang() == "da"
     txt = ("Dette er en invitation til en fælles pool i KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
-           "Lager → Betroede → Fælles pool → »Gå med i en pool«. Din app ringer selv ud – du behøver ingen åbne porte." if da else
+           "Indstillinger → Deling → Fælles pool → »Gå med i en pool«. Din app ringer selv ud – du behøver ingen åbne porte." if da else
            "This is an invitation to a shared pool in KOCH Spool Tracker. Copy the whole address from the address bar and paste it into your own app: "
-           "Stock → Trusted people → Shared pool → “Join a pool”. Your app calls out by itself – you need no open ports.")
+           "Settings → Sharing → Shared pool → “Join a pool”. Your app calls out by itself – you need no open ports.")
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
 <body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
 <div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
