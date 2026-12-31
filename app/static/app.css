@@ -666,3 +666,6 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
    (iPhone Safari otherwise sizes a portrait video by its own shape, whatever the video's own CSS says) */
 @media(max-width:700px){#sCam{height:30vh;min-height:180px;max-height:260px;overflow:hidden;border-radius:10px;background:#111}
   #sCam #sVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0}}
+
+/* print file names: one line, cut with … – the full name is in the tooltip */
+.fname{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;overflow-wrap:normal}
