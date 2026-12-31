@@ -2308,7 +2308,7 @@ def _opt_image(sid):
     return s, f, opt_tag.build(f, s, salt, code=spool_code(s["id"]))
 
 
-# ------------------------------------------------------------------ the station next to the printers (DYMO scale + NFC writer)
+# ------------------------------------------------------------------ the station (DYMO scale + NFC writer)
 # Address and key are kept on the server (the key is never sent back to the browser, nor put in a backup).
 def _station():
     with tx() as c:

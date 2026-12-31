@@ -1,5 +1,5 @@
 #!/bin/sh
-# KOCH Spool station – install on a Raspberry Pi next to the printers (Raspberry Pi OS Lite):
+# KOCH Spool station – install on a Raspberry Pi (Raspberry Pi OS Lite):
 #
 #   curl -fsSL https://koch-engineering.github.io/koch-spool/docs/station.sh | sh
 #

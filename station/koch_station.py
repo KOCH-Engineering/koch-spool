@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""KOCH Spool station – a small helper next to the printers.
+"""KOCH Spool station – a small helper with a scale and an NFC reader.
 
 It reads a DYMO USB scale (M5/M10/S-series, USB HID) and reads/writes OpenPrintTag NFC tags (ICODE SLIX2, ISO 15693)
 on an ACS ACR1552U reader (PC/SC). The KOCH Spool app talks to it over the network:

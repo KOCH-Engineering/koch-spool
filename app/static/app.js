@@ -2207,7 +2207,7 @@ const settingsPage = async () => {
     ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:var(--sp-2)">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
-  <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin:0 0 var(--sp-2)">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
+  <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin:0 0 var(--sp-2)">En Raspberry Pi med DYMO-vægt og NFC-læser – stil den, hvor det passer dig · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
     <div class="small stsetup" id="stSetup" hidden></div>
     <form id="stForm" class="row"><label class="f" style="width:13.2rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
@@ -2604,7 +2604,7 @@ const settingsPage = async () => {
   brotherSettings();
   stationSettings();
 };
-// the station next to the printers: address, key (kept on the server, never shown again) and what it sees now
+// the station (a Raspberry Pi with the scale and the NFC reader): address, key (kept on the server, never shown again) and what it sees now
 // what is (or will be) on an OpenPrintTag tag: compact cells in a fixed-size box, the standard's fields with plain names
 const tagTable = (r) => {
   const a = { ...(r.main || {}), ...(r.aux || {}) }, has = (k) => a[k] != null && a[k] !== "";
@@ -2756,7 +2756,7 @@ async function stationSettings() {
     $("#stVer").innerHTML = (!d.configured ? "" : d.status ? stPill(true, L("forbundet")) + " " : stPill(false, L("svarer ikke")) + " ")
       + (!d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`)
       + (newer ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>`
-        : d.latest ? ` <span class="pill ok">${L("nyeste version")}</span>` : "");
+        : d.latest ? ` ${stPill(true, L("nyeste version"))}` : "");
     const ub = $("#stUpd");
     if (ub) ub.onclick = async () => {
       ub.disabled = true; ub.textContent = L("Opdaterer …");

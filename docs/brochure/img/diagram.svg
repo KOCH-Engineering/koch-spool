@@ -78,7 +78,7 @@
   <!-- station -->
   <g filter="url(#sh)"><rect x="482" y="352" width="382" height="176" rx="14" class="core"/></g>
   <text x="502" y="382" class="t">KOCH Spool station</text>
-  <text x="502" y="400" class="s">optional · a Raspberry Pi by the printers, on Wi-Fi or cable</text>
+  <text x="502" y="400" class="s">optional · a Raspberry Pi where you like, on Wi-Fi or cable</text>
   <g filter="url(#sh)">
     <rect x="502" y="416" width="164" height="94" rx="10" class="box"/>
     <rect x="682" y="416" width="164" height="94" rx="10" class="box"/>

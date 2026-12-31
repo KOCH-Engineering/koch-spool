@@ -236,7 +236,7 @@ The picture gets your text and the technical facts below it: version, page, lang
 
 ## KOCH Spool station (scale + NFC tags)
 
-Optional: a small Raspberry Pi next to the printers with a **DYMO USB scale** (M5, M10 …) and an **ACS ACR1552U** NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets **📶 Write NFC tag**, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.
+Optional: a small Raspberry Pi – wherever suits you – with a **DYMO USB scale** (M5, M10 …) and an **ACS ACR1552U** NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets **📶 Write NFC tag**, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.
 
 ### What to buy
 
