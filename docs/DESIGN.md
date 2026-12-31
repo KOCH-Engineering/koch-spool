@@ -60,3 +60,9 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 ## Før en ændring afleveres
 
 Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justering efter reglerne ovenfor.
+
+## Rækker med knapper
+
+- **Én opbygning for alle rækker og kort med handlinger:** navn og status (✓/✕-mærke) til venstre, knapperne til højre **på samme linje**, alle i samme størrelse (`sm`). Svar, fejl og hjælpetekst står på linjen **under** – aldrig en knap alene på sin egen linje under rækken.
+- Rækker over hinanden har samme højde og samme afstand (`--sp-*`), så knapperne står lige under hinanden.
+
