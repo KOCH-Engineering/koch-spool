@@ -43,7 +43,7 @@ const IC = {
   printer3d: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 7.5h18"/><path d="M10 7.5h4v2.5l-1 1.2h-2l-1-1.2z"/><path d="M6.5 17.5h11"/><path d="M10 17.5v-3h4v3"/></svg>`,
   phone: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14" /> <path d="M11 4h2" /> <path d="M12 17v.01" /></svg>`,
   laptop: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 19l18 0" /> <path d="M5 7a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -8" /></svg>`,
-  label: `<svg class="ico icok" viewBox="0 0 40 24" width="1.85em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="37" height="16" rx="3"/><text x="20" y="16.2" text-anchor="middle" font-family="B612 Mono, ui-monospace, monospace" font-weight="700" font-size="10.5" fill="currentColor" stroke="none" letter-spacing=".3">K001</text></svg>`,
+  label: `<svg class="ico icok" viewBox="0 0 40 24" width="1.85em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="37" height="16" rx="3"/><text x="20" y="16.2" text-anchor="middle" font-family="Helvetica, Arial, Liberation Sans, sans-serif" font-weight="700" font-size="11" fill="currentColor" stroke="none">K001</text></svg>`,
 };
 const IC_EMOJI = [["📷", "scan"], ["🖨️", "printer"], ["🖨", "printer"], ["📶", "nfc"], ["⚖️", "scale"], ["✍️", "pen"], ["🔖", "label"]];
 function iconize(root) {
@@ -1192,6 +1192,7 @@ route("catalog", async (_, q) => {
   app.innerHTML = L`<div class="row sp"><h1>Katalog</h1><span class="muted small">${VERSION.catalog ? (VERSION.catalog.opt || VERSION.catalog.count).toLocaleString(LOCALE) + L(" filamenter fra OpenPrintTag-databasen · ") + esc(VERSION.catalog.built) + (VERSION.catalog.shops ? L` · ${VERSION.catalog.shops.toLocaleString(LOCALE)} fra butikker` : "") : ""}</span></div>
     <div class="row" style="margin-bottom:.8rem"><input id="cq" placeholder="Søg, fx prusament petg galaxy" value="${esc(q.q || "")}" style="flex:1;min-width:200px">
       <select id="ct"></select><select id="cb"></select>
+      <select id="cs" title="Rækkefølge"><option value="type">Sortér: materiale</option><option value="name">Sortér: navn</option><option value="brand">Sortér: mærke</option><option value="most">Sortér: mest på lager</option><option value="least">Sortér: mindst på lager</option></select>
       <div class="tabs seg" id="cScope"><a href="#" data-sc="mine">${L`På lager (${stockF.length})`}</a><a href="#" data-sc="all">${L`Hele kataloget (${(VERSION.catalog && (VERSION.catalog.opt || VERSION.catalog.count) || 0).toLocaleString(LOCALE)})`}</a></div></div>
     <div id="cres" class="muted">Søg efter et filament – eller scan EAN-koden fra æsken i feltet øverst.</div>`;
   const fillSel = (keepT, keepB) => {
@@ -1201,6 +1202,8 @@ route("catalog", async (_, q) => {
     $$("#cScope a").forEach((a) => a.classList.toggle("on", a.dataset.sc === scope));
   };
   fillSel(q.type || "", q.brand || "");
+  $("#cs").value = lsGet("catSort") || "type";
+  $("#cs").onchange = () => { lsSet("catSort", $("#cs").value); doSearch(); };
   const doSearch = async () => {
     const qq = $("#cq").value.trim(), t = $("#ct").value, b = $("#cb").value;
     history.replaceState(null, "", `#/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}${scope === "all" ? "&scope=all" : ""}`);
@@ -1212,6 +1215,11 @@ route("catalog", async (_, q) => {
     const [r, own0] = await Promise.all([mine ? { total: 0, items: [] } : api(`/api/catalog?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}&brand=${encodeURIComponent(b)}&limit=60`),
       mine ? stockF : api(`/api/filaments?q=${encodeURIComponent(qq)}&type=${encodeURIComponent(t)}`).catch(() => [])]);
     const own = own0.filter(mine ? match : (f) => !b || (f.brand || "").toLowerCase() === b.toLowerCase());
+    // the order of your own filaments: chosen in the toolbar, remembered
+    const cs = $("#cs").value, nm = (f) => `${f.brand || ""} ${f.name || ""}`.toLowerCase();
+    const byKey = { type: (x, y) => (x.type || "").localeCompare(y.type || "") || nm(x).localeCompare(nm(y)), name: (x, y) => (x.name || "").localeCompare(y.name || ""),
+      brand: (x, y) => nm(x).localeCompare(nm(y)), most: (x, y) => (y.remaining_g || 0) - (x.remaining_g || 0), least: (x, y) => (x.remaining_g || 0) - (y.remaining_g || 0) };
+    own.sort(byKey[cs] || byKey.type);
     // catalogue rows you already own are marked and come first, so "do I have it?" is answered right here
     const ownBy = {}; own0.forEach((f) => { if (f.catalog_slug) ownBy[f.catalog_slug] = f; });
     r.items.sort((x, y) => (ownBy[y.slug] ? 1 : 0) - (ownBy[x.slug] ? 1 : 0));
@@ -2183,7 +2191,7 @@ const settingsPage = async () => {
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>${L("Afstand")}</b><div class="row" style="align-items:center;gap:var(--sp-2)"><div class="tabs seg" id="spSeg">${[["0.65", L("Tæt")], ["0.8", L("Normal")], ["1", L("Luftig")]].map(([v, n]) => `<a href="#" data-sp="${v}">${n}</a>`).join("")}</div><span class="small muted">${L("Luften mellem kort, rækker og overskrifter i hele appen")}</span></div></div><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
   <h2>Opdatering</h2><div class="card" id="ptCard"><div class="small muted">…</div></div>
-  <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div><b>KOCH Spool Tracker</b> – forbrug, indkøb og placering af dine filamentruller</div></div>
+  <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div>Forbrug, indkøb og placering af dine ruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div></div>
   </section>`;

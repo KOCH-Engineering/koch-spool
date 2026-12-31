@@ -102,23 +102,23 @@
   <text x="277" y="226" class="sm" text-anchor="middle">clicks, scans →</text>
   <text x="277" y="237" class="sm" text-anchor="middle">← pages, data</text>
 
-  <path d="M578 203 H660" class="ln" marker-end="url(#ar)"/>
+  <path d="M580 203 H662" class="ln" marker-start="url(#ar)"/>
   <text x="594" y="196" class="lbl">REST API</text>
   <text x="619" y="218" class="sm" text-anchor="middle">← your filaments</text>
   <text x="619" y="229" class="sm" text-anchor="middle">(read only)</text>
 
-  <path d="M380 316 V346 H136 V374" class="ln" marker-end="url(#ar)"/>
+  <path d="M380 318 V346 H136 V376" class="ln" marker-start="url(#ar)"/>
   <text x="150" y="340" class="lbl">PrusaLink (local) – deducts used grams</text>
-  <text x="150" y="362" class="sm">← status, job, grams per tool (read only)</text>
+  <text x="150" y="362" class="sm">↑ status, job, grams per tool (read only)</text>
 
-  <path d="M430 316 V374" class="ln" marker-end="url(#ar)"/>
+  <path d="M430 320 V374" class="ln" marker-end="url(#ar)" marker-start="url(#ar)"/>
   <text x="436" y="352" class="lbl">TCP 9100</text>
-  <text x="436" y="363" class="sm">labels →</text>
-  <text x="436" y="373" class="sm">← tape</text>
+  <text x="436" y="363" class="sm">↓ labels</text>
+  <text x="436" y="373" class="sm">↑ tape</text>
 
   <path d="M520 320 V348" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
   <text x="528" y="330" class="lblo">scale · tags (own key)</text>
-  <text x="528" y="343" class="sm">write tag, language → · ← weight, tag read, version</text>
+  <text x="528" y="343" class="sm">↓ write tag, language · ↑ weight, tag read, version</text>
 
   <!-- tag between station and printer -->
   <path d="M482 512 H136 V486" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
