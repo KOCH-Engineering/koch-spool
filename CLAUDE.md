@@ -37,3 +37,8 @@ Anything that only works for one setup must be settable in the app (with clear h
 ## K-numre er et låst brand
 
 - Et K-nummer (K001 …) vises **altid** som den indrammede K001-boks (`kcode(code, size)` → `.kbox`), samme skrift, ramme og margen som på labelen. Aldrig løs tekst, egen skrifttype, farvet ramme eller en boks rundt om boksen. Henrik har sagt det mange gange – tjek hver ny side, der viser et K-nummer. Se docs/DESIGN.md › K-numre.
+
+## Spørg før du ændrer en aftalt løsning
+
+- Er noget aftalt med Henrik (placering, udseende, en regel i DESIGN.md), så **spørg ham først**, før du ændrer det – også når du mener, at din nye løsning er bedre. Fortæl kort, hvad du vil ændre og hvorfor, og vent på et ja. Han vil være med i beslutningerne.
+

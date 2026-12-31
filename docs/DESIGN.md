@@ -70,7 +70,7 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 
 ## Ny version-baren
 
-- Baren (blå: bygges · gul: klar) **svæver nederst på skærmen**. Den dækker aldrig en sides overskrift eller knapper, den skubber aldrig siden, når den kommer, skifter eller går, og siden tegnes ikke om, når den skifter (det, man skriver, bliver stående). Siden får kun luft i bunden, så bundlinjen ikke skjules.
+- Baren (blå: bygges · gul: klar) **svæver nederst på skærmen** – ens på alle skærme. Bundlinjen gentager den ikke. Den dækker aldrig en sides overskrift eller knapper, den skubber aldrig siden, når den kommer, skifter eller går, og siden tegnes ikke om, når den skifter (det, man skriver, bliver stående). Siden får kun luft i bunden, så bundlinjen ikke skjules.
 
 ## Tabeller
 

@@ -3004,9 +3004,10 @@ function updBanner() {
   updPlace();
 }
 function updPlace() {
-  // the bar sits at the bottom of the screen: it never covers a page's title or buttons, and never pushes anything –
-  // the page only gets room at the very end, so the footer is not hidden behind it
+  // the bar sits at the bottom of the screen, the same on every screen size: it never covers a page's title or buttons and never
+  // pushes anything – the page only gets room at the very end, so the footer is not hidden behind it
   const el = $("#updBar"); if (!el) return;
+  el.classList.toggle("atbottom", !el.hidden);
   document.body.style.paddingBottom = el.hidden ? "" : el.offsetHeight + 16 + "px";
 }
 addEventListener("resize", updPlace);
@@ -3145,7 +3146,7 @@ async function reportsCard(el) {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span>version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
+  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span>version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? "" : VERSION.building ? "" : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
   // the footer may wrap, but never with a "·" at the start of a line: the dot stays with the word before it
   $("#foot").innerHTML = $("#foot").innerHTML.replace(/ · /g, "\u00a0· ").replace(/ %/g, "\u00a0%");
   // the dot stays at the end of the line before; the server line breaks as one piece, never right before a dot
