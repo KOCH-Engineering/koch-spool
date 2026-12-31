@@ -29,6 +29,7 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 ## K-numre
 
 - K-numre er et brand: **samme runde skrift overalt** – Varela Round (SIL OFL, en gratis VAG Rounded-lignende skrift, som logoet) i appen, på labels og i K001-ikonet, gjort lidt kraftigere med en tynd kontur.
+- **Udseendet er låst:** et K-nummer vises altid i sin sorte ramme med samme lille margen hele vejen rundt, som på labelen – aldrig som løs tekst, aldrig i en anden skrift, farve eller ramme. I appen laves det kun med `kcode(code, size)` (størrelser `sm`, `lg`, `xl`), som giver `.kbox`. Overskrift/forklaring står uden for rammen, ikke inde i den.
 
 ## Tilstande
 

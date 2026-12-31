@@ -33,3 +33,7 @@ Anything that only works for one setup must be settable in the app (with clear h
 ## Before you push
 
 `python -m pytest -q tests` must pass (it also runs in GitHub Actions before every image build).
+
+## K-numre er et låst brand
+
+- Et K-nummer (K001 …) vises **altid** som den indrammede K001-boks (`kcode(code, size)` → `.kbox`), samme skrift, ramme og margen som på labelen. Aldrig løs tekst, egen skrifttype, farvet ramme eller en boks rundt om boksen. Henrik har sagt det mange gange – tjek hver ny side, der viser et K-nummer. Se docs/DESIGN.md › K-numre.

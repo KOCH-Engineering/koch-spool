@@ -60,7 +60,8 @@ new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("DOMContentLoaded", () => iconize(document.body));
 
-const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc">${esc(c)}</span>` : esc(c); };   // one rounded face for the whole K-number
+// a K-number is a brand: always the framed K001 look (same face, frame and margin as on the label) – sizes sm / lg / xl
+const kcode = (code, size = "") => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kbox${size ? " " + size : ""}">${esc(c)}</span>` : esc(c); };
 let VERSION = {}, SYS = null, STN = null;   // STN: the KOCH Spool station, shown in the footer as a device of its own
 
 function toast(msg, err = false) {
@@ -266,7 +267,7 @@ route("trusted", async () => {
       <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div></div>
     <div class="card" style="margin-top:var(--sp-3)"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
     <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:var(--sp-3)" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
-      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? L` · sidst ${dt(t.seen)}` : L(" · har ikke kigget endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}</div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
+      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}</div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
       <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:var(--sp-3)">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>`;
   const reload = () => render();
   $("#tAdd").onclick = () => trustedDialog(null, reload);
@@ -285,11 +286,11 @@ route("trusted", async () => {
     for (const [id, st] of Object.entries(stocks)) {
       const el = $(`[data-ts="${id}"]`);
       if (!el) continue;
-      if (st.error) { el.innerHTML = `<span style="color:var(--err)">${esc(st.error)}</span>`; continue; }
+      if (st.error) { el.innerHTML = `${stPill(false, L("dit link virker ikke"))} <span style="color:var(--err)">${esc(st.error)}</span>`; continue; }
       const rows = st.items.filter((it) => !words.length || words.every((w) => [it.brand, it.name, it.type, ...(it.locations || [])].join(" ").toLowerCase().includes(w)));
       el.classList.toggle("muted", !rows.length);
       el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${mt(it.type, "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
-        <div class="muted" style="margin-top:var(--sp-1)">${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : L("Lageret er tomt.");
+        <div class="muted" style="margin-top:var(--sp-1)">${stPill(true, L("dit link virker"))} ${L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : `${stPill(true, L("dit link virker"))} ${L("Lageret er tomt.")}`;
     }
   };
   $("#tQ").oninput = draw;
@@ -508,7 +509,7 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><div class="row" style="align-items:center;gap:var(--sp-3)"><h1>Oversigt</h1><a id="ovDemo" class="small" href="#/settings?tab=deling" hidden></a></div><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? L`<a href="#/scan" class="card nextk"><div class="small muted">Næste rulle får ID</div><div class="k">${kcode(nx.code)}</div></a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
+  ${nx.code ? L`<div class="small muted nextk-lbl">Næste rulle får ID</div><a href="#/scan" class="nextk" title="${L("Scan rullen ind")}">${kcode(nx.code, "xl")}</a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   <h2>Lager</h2>${(() => {
     // one compact card: the total on one line, then one row per material with a bar for its share
@@ -1647,7 +1648,7 @@ route("scan", async () => {
   app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
     <label class="f" style="flex:1;min-width:0;margin:0">Rum<select id="sRoom"><option value="">(alle)</option>${rs.map((r) => `<option value="${r.id}" ${String(r.id) === room ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></label>
     <label class="f" style="flex:1;min-width:0;margin:0">Placering<select id="sLoc"></select></label></div>
-    <div class="small muted" style="margin-top:var(--sp-2)">Næste nye rulle får ID <b id="sNext" class="kcode" style="color:var(--ink);font-size:1.05rem;letter-spacing:.04em">…</b> – skriv det på rullen</div></div>
+    <div class="small muted" style="margin-top:var(--sp-2)">Næste nye rulle får ID <span id="sNext">…</span> – skriv det på rullen</div></div>
   <div class="card" style="margin-top:var(--sp-2);padding:.5rem">
     <div id="sCam" style="position:relative;display:none"><video id="sVid" class="camview" playsinline muted></video>
       <div class="ocrbox" title="Hold K-nummeret inden for rammen"></div><div class="camhint">QR- og stregkoder læses i hele billedet – hold koden skarp og tæt på</div></div>
@@ -1702,7 +1703,7 @@ route("scan", async () => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
-      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: <b class="kcode" style="font-size:1.6rem;letter-spacing:.05em">${kcode(out.code)}</b> ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🔖 Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
+      res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: ${kcode(out.code, "lg")} ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🔖 Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;

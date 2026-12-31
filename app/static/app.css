@@ -111,7 +111,7 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 @media(max-width:700px){.camview{height:min(75vw,420px);object-fit:cover}}
 .ocrbox{position:absolute;left:15%;right:15%;top:30%;bottom:30%;border:2px dashed rgba(255,255,255,.85);border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,.18);pointer-events:none}
 #foot{display:flex;flex-wrap:wrap;gap:0 .35rem;align-items:center}#foot .fv,#foot .fs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}#foot .sysline{color:inherit}
-.nextk{display:inline-block;padding:.45rem .9rem .5rem;border:2px solid var(--acc);background:#fff7f0;color:inherit;margin:0;text-decoration:none}.nextk-help{margin:.3rem 0 1rem}.nextk:hover{text-decoration:none;background:#fff0e6}.nextk .k{font-size:2.6rem;font-weight:800;letter-spacing:.06em;line-height:1.1;color:var(--ink)}
+.nextk{display:inline-block;padding:0;color:inherit;margin:0;text-decoration:none}.nextk-help{margin:.3rem 0 1rem}.nextk:hover{text-decoration:none}.nextk:hover .kbox{border-color:var(--acc)}.nextk-lbl{margin-bottom:var(--sp-1)}.nextk .k{font-size:2.6rem;font-weight:800;letter-spacing:.06em;line-height:1.1;color:var(--ink)}
 .ocrcell{position:relative;padding:2px;border:1px solid var(--line);border-radius:6px;background:#fff}.ocrcell img{width:34px;height:34px;display:block}.ocrcell span{position:absolute;right:2px;bottom:0;font-size:.65rem;color:var(--acc2);font-weight:700}.ocrcell.off{opacity:.25;outline:2px solid var(--err)}
 .lprev{display:block;width:100%;max-width:300px;height:auto;margin:.3rem 0 .6rem;border:1px solid #c9ced4;border-radius:4px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}.lprev.sm{max-width:220px;margin:.35rem 0 0}
 .labelcard{grid-column:span 2}.labelcard .lprev{max-width:420px}@media(max-width:700px){.labelcard{grid-column:auto}}
@@ -605,3 +605,6 @@ h2 .pill,h2 button{font-weight:400}
 .kbox,.kbox.lg,.kbox.sm,.nextk .k,.kc{font-family:"Varela Round",Helvetica,Arial,sans-serif;font-weight:400;-webkit-text-stroke:.045em currentColor;paint-order:stroke fill;letter-spacing:.02em}
 /* the K-number frame: the same small margin all round, in every size (also on the label: _draw_spool_label) */
 .kbox,.kbox.lg,.kbox.sm{padding:.2em .2em .2em .22em;text-box:trim-both cap alphabetic}
+
+/* the next K-number on the dashboard: the framed brand look, just bigger */
+.kbox.xl{font-size:2.4rem;border-width:3px;border-radius:9px}

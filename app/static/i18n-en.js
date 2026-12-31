@@ -1,5 +1,11 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "linket virker · hentet {}": "link works · fetched {}",
+  "Personens app har hentet dit lager med nøglen": "Their app has fetched your stock with the key",
+  "· har ikke hentet endnu": "· hasn't fetched yet",
+  "dit link virker": "your link works",
+  "dit link virker ikke": "your link doesn't work",
+
   "Ingen DYMO-vægt fundet – er den sat i og tændt? (den slukker selv efter 3 minutter)": "No DYMO scale found – is it plugged in and switched on? (it switches itself off after 3 minutes)",
   "Ingen NFC-læser fundet": "No NFC reader found",
   "Ingen NFC-læser fundet – er ACR1552U sat i?": "No NFC reader found – is the ACR1552U plugged in?",
