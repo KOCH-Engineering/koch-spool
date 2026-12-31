@@ -181,10 +181,10 @@ Friends who also run KOCH Spool Tracker can see each other's filament: brand, na
 2. Type **your own name** in *My name, as the others see it* (e.g. `Henrik`). Optionally your e-mail, to get a copy of each invitation.
 3. Tick what you share: *Share number of spools*, *Share locations* (off by default).
 4. In the row below, type your friend's **name** (the short name you want in your lists, e.g. `Kim`) and **e-mail**, and press **✉️ Send invitation**.
-5. With a **sender mail** set up (below), the app sends the mail itself and shows *✓ mail sent 13:30*. Without one, use *Copy link* or *Share…* (the phone's share menu: text message, Messenger, mail …), or *Open in mail program*.
+5. A new tab opens with the mail **ready-written in Gmail** (or Outlook – switch with the small *Outlook?* link). Press **Send** there. Nothing to set up, no mail program. Or press *Copy invitation* and paste the text into a mail, a text message or Messenger. With a **sender mail** set up (optional, below), the app sends the mail itself and shows *✓ mail sent 13:30*.
 6. Your friend now shows as *invited · waiting for a yes*. You can *Send again*, *Copy link* or delete the invitation with ✕.
 
-**Sender mail (so the app sends invitations itself).** Settings → Sharing → *Sender mail*: your mail provider's **SMTP server**, **port** (usually `587`, or `465`), **user name** (often your e-mail address) and the mail account's **password**, and optionally the *From* address. Press **Save and send a test mail** – a test mail goes to your own e-mail at once, so you know it works. The password stays on the server: it is never shown again and is not in backups. With Gmail you need an *app password* (Google account → Security → App passwords) instead of your normal password.
+**Sender mail – optional (so the app sends invitations itself).** Settings → Sharing → *Sender mail*: your mail provider's **SMTP server**, **port** (usually `587`, or `465`), **user name** (often your e-mail address) and the mail account's **password**, and optionally the *From* address. Press **Save and send a test mail** – a test mail goes to your own e-mail at once, so you know it works. The password stays on the server: it is never shown again and is not in backups. With Gmail you need an *app password* (Google account → Security → App passwords) instead of your normal password.
 
 **Your friend (the one who is invited):**
 

@@ -1,5 +1,16 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "✉️ Send med Gmail": "✉️ Send with Gmail",
+  "✉️ Send med Outlook": "✉️ Send with Outlook",
+  "Skift mellem Gmail og Outlook": "Switch between Gmail and Outlook",
+  "Kopierer hele invitationen som tekst – sæt den ind i en mail, sms eller Messenger": "Copies the whole invitation as text – paste it into a mail, text message or Messenger",
+  "📋 Kopiér invitation": "📋 Copy invitation",
+  "Mailen er klar i Gmail i en ny fane – tryk Send": "The mail is ready in Gmail in a new tab – press Send",
+  "Mailen er klar i Outlook i en ny fane – tryk Send": "The mail is ready in Outlook in a new tab – press Send",
+  "Invitationen er lavet – tryk »Kopiér invitation«, og send den": "The invitation is made – press “Copy invitation” and send it",
+  "valgfri – uden den åbner invitationen færdigskrevet i Gmail eller Outlook": "optional – without it the invitation opens ready-written in Gmail or Outlook",
+  "Sæt op, så appen sender selv …": "Set up, so the app sends by itself …",
+
   "fx smtp.gmail.com": "e.g. smtp.gmail.com",
   "Afsender-e-mail (Fra)": "Sender e-mail (From)",
   "~Mailserveren er et navn som smtp.gmail.com – ikke en e-mail. Din e-mail skal stå i Brugernavn": "The mail server is a name like smtp.gmail.com – not an e-mail. Your e-mail goes in User name",

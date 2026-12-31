@@ -298,6 +298,14 @@ Best regards
 ${who}`;
   return `mailto:${encodeURIComponent(inv.email || "")}?${myEmail ? `cc=${encodeURIComponent(myEmail)}&` : ""}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
+// the same invitation as a ready mail in Gmail or Outlook on the web – no mail program, no set-up: you only press Send
+function inviteText(inv, me) { const m = poolMail(inv, me, ""); const q = new URLSearchParams(m.split("?")[1]); return { to: inv.email || "", subject: q.get("subject") || "", body: q.get("body") || "" }; }
+function webMail(via, inv, me) {
+  const t = inviteText(inv, me);
+  if (via === "outlook") return `https://outlook.live.com/mail/0/deeplink/compose?${new URLSearchParams({ to: t.to, subject: t.subject, body: t.body })}`;
+  return `https://mail.google.com/mail/?${new URLSearchParams({ view: "cm", fs: "1", to: t.to, su: t.subject, body: t.body })}`;
+}
+const mailVia = () => lsGet("mailVia") || "gmail";
 async function sharingSetup(root) {
   if (!root) return;
   const paint = () => sharingSetup(root);
@@ -316,9 +324,9 @@ async function sharingSetup(root) {
       <label class="f" style="flex:2;min-width:14rem;margin:0">E-mail<input name="email" type="email" placeholder="${esc(L("navn@eksempel.dk"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <button class="pri">✉️ Send invitation</button></form><div id="pNew"></div></div>
     ${people.map((m) => `<div class="card row sp"><div><b>${esc(m.name)}</b> ${recent(m.seen) ? stPill(true, L`I deler · opdateret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke delt endnu"))} ${m.seen ? `<a class="small" href="#/stock?who=all">${L("Se lageret →")}</a>` : ""}</div><button class="sm" data-pdel="${m.id}" title="${esc(L("Stop delingen med personen"))}">✕</button></div>`).join("")}
-    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> ${i.sent ? stPill(true, L`mail sendt ${dt(i.sent)}`) : ""} <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email && sm.ready ? `<button class="sm" data-psend="${esc(i.code)}">${i.sent ? L("✉️ Send igen") : L("✉️ Send mail")}</button>` : i.email ? `<a class="btn sm" href="${poolMail(i, d.me, d.me_email)}" title="${esc(L("Åbner dit mailprogram – eller sæt en afsendermail op nedenfor, så sender appen selv"))}">${L("✉️ Åbn i mailprogram")}</a>` : ""}${navigator.share ? `<button class="sm" data-pshare="${esc(i.code)}">${L("Del…")}</button>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
-    <div class="card" id="smCard"><div class="row sp"><div><b>${L("Afsendermail")}</b> ${sm.ready ? stPill(true, L`sender fra ${sm.from}`) : stPill(false, L("ikke sat op – invitationer åbnes i dit mailprogram"))}</div>${sm.ready ? `<button type="button" class="sm" id="smEdit">${L("Ret")}</button>` : ""}</div>
-      <form id="smF" class="form" style="margin-top:var(--sp-2)" ${sm.ready ? "hidden" : ""}><p class="small muted full" style="margin:0">${L("Så sender appen selv invitationerne gennem din egen mailkonto – uden mailprogram. Oplysningerne finder du hos din mailudbyder (søg efter »SMTP«). Adgangskoden bliver på serveren og vises aldrig igen.")}</p>
+    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> ${i.sent ? stPill(true, L`mail sendt ${dt(i.sent)}`) : ""} <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email && sm.ready ? `<button class="sm" data-psend="${esc(i.code)}">${i.sent ? L("✉️ Send igen") : L("✉️ Send mail")}</button>` : i.email ? `<a class="btn sm pri" target="_blank" rel="noopener" data-via="${mailVia()}" href="${esc(webMail(mailVia(), i, d.me))}">${mailVia() === "outlook" ? L("✉️ Send med Outlook") : L("✉️ Send med Gmail")}</a><a href="#" class="small" data-swvia="1" title="${esc(L("Skift mellem Gmail og Outlook"))}">${mailVia() === "outlook" ? "Gmail?" : "Outlook?"}</a>` : ""}<button class="sm" data-ptext="${esc(i.code)}" title="${esc(L("Kopierer hele invitationen som tekst – sæt den ind i en mail, sms eller Messenger"))}">${L("📋 Kopiér invitation")}</button>${navigator.share ? `<button class="sm" data-pshare="${esc(i.code)}">${L("Del…")}</button>` : ""}<button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
+    <div class="card" id="smCard"><div class="row sp"><div><b>${L("Afsendermail")}</b> ${sm.ready ? stPill(true, L`sender fra ${sm.from}`) : `<span class="small muted">${L("valgfri – uden den åbner invitationen færdigskrevet i Gmail eller Outlook")}</span>`}</div>${sm.ready ? `<button type="button" class="sm" id="smEdit">${L("Ret")}</button>` : ""}</div>
+      ${sm.ready ? "" : `<button type="button" class="sm" id="smOpen" style="margin-top:var(--sp-1)">${L("Sæt op, så appen sender selv …")}</button>`}<form id="smF" class="form" style="margin-top:var(--sp-2)" hidden><p class="small muted full" style="margin:0">${L("Så sender appen selv invitationerne gennem din egen mailkonto – uden mailprogram. Oplysningerne finder du hos din mailudbyder (søg efter »SMTP«). Adgangskoden bliver på serveren og vises aldrig igen.")}</p>
         <label class="f">${L("Mailserver (SMTP)")}<input name="host" value="${esc(sm.host || "")}" placeholder="${esc(L("fx smtp.gmail.com"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
         <label class="f" style="max-width:7rem">${L("Port")}<input name="port" value="${esc(sm.port || 587)}" inputmode="numeric"></label>
         <label class="f">${L("Brugernavn")}<input name="user" value="${esc(sm.user || "")}" placeholder="${esc(L("ofte din e-mail"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
@@ -339,18 +347,22 @@ async function sharingSetup(root) {
   if (f) f.onsubmit = async (e) => {
     e.preventDefault();
     if (!$("#tMe").value.trim()) { toast(L("Skriv først dit eget navn – det er det, den anden ser"), true); $("#tMe").focus(); return; }
-    let r; try { r = await run(() => post("/api/pool/invite", { name: f.name.value, email: f.email.value })); } catch { return; }
+    const tab = !sm.ready && f.email.value.trim() ? window.open("about:blank", "_blank") : null;   // opened now, filled when the invitation exists
+    let r; try { r = await run(() => post("/api/pool/invite", { name: f.name.value, email: f.email.value })); } catch { if (tab) tab.close(); return; }
+    if (tab) { tab.location.href = webMail(mailVia(), r, $("#tMe").value.trim()); }
     // the mail program opens with everything filled in; the app can't see it being sent
     await paint();
     if (r.sent) toast(L`Invitationen er sendt til ${r.email}`);
     else if (r.send_error) toast(L`Kunne ikke sende mailen: ${LS(r.send_error)}`, true);
-    else toast(r.email ? L`Invitationen til ${r.name} er klar – sæt en afsendermail op nedenfor, så sender appen selv. Eller brug »Kopiér link« / »Del…«` : L("Invitationen er lavet – kopiér linket, og send det"));
+    else toast(tab ? (mailVia() === "outlook" ? L("Mailen er klar i Outlook i en ny fane – tryk Send") : L("Mailen er klar i Gmail i en ny fane – tryk Send")) : L("Invitationen er lavet – tryk »Kopiér invitation«, og send den"));
   };
   const lv = $("#pLeave");
   if (lv) lv.onclick = async () => { if (await confirmDlg(L("Stop delingen? I ser ikke længere hinandens lager – en ny invitation sætter det op igen."), L("Ja, stop"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
   $$("[data-pdel]", root).forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Stop delingen med personen? I ser ikke længere hinandens lager."), L("Ja, stop"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Gemt")); paint(); } }));
   $$("[data-pidel]", root).forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); paint(); }));
   $$("[data-pcopy]", root).forEach((b) => (b.onclick = () => copyText(b.dataset.pcopy)));
+  $$("[data-swvia]", root).forEach((a) => (a.onclick = (e) => { e.preventDefault(); lsSet("mailVia", mailVia() === "outlook" ? "gmail" : "outlook"); paint(); }));
+  $$("[data-ptext]", root).forEach((b) => (b.onclick = () => { const i = pool.invites.find((x) => x.code === b.dataset.ptext), t = inviteText(i, d.me); copyText(`${t.subject}\n\n${t.body}`); }));
   $$("[data-psend]", root).forEach((b) => (b.onclick = async () => { b.disabled = true; try { await run(() => post(`/api/pool/invite/${b.dataset.psend}/send`), L("Mailen er sendt")); } catch {} paint(); }));
   $$("[data-pshare]", root).forEach((b) => (b.onclick = async () => {
     const i = pool.invites.find((x) => x.code === b.dataset.pshare);
@@ -359,6 +371,7 @@ async function sharingSetup(root) {
   // sender mail: saved, then a test mail to yourself at once – so you know it works before an invitation depends on it
   const smF = $("#smF");
   if ($("#smEdit")) $("#smEdit").onclick = () => { smF.hidden = false; $("#smEdit").hidden = true; smF.host.focus(); };
+  if ($("#smOpen")) $("#smOpen").onclick = () => { smF.hidden = false; $("#smOpen").hidden = true; smF.host.focus(); };
   if (smF) smF.onsubmit = async (e) => {
     e.preventDefault();
     const msg = $("#smMsg"); msg.innerHTML = L("Gemmer og sender testmail …");
