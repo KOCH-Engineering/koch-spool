@@ -311,7 +311,7 @@ async function sharingSetup(root) {
       <label class="f" style="flex:2;min-width:14rem;margin:0">E-mail<input name="email" type="email" placeholder="${esc(L("navn@eksempel.dk"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <button class="pri">✉️ Send invitation</button></form><div id="pNew"></div></div>
     ${people.map((m) => `<div class="card row sp"><div><b>${esc(m.name)}</b> ${recent(m.seen) ? stPill(true, L`I deler · opdateret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke delt endnu"))} ${m.seen ? `<a class="small" href="#/stock?who=all">${L("Se lageret →")}</a>` : ""}</div><button class="sm" data-pdel="${m.id}" title="${esc(L("Stop delingen med personen"))}">✕</button></div>`).join("")}
-    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email ? `<a class="btn sm" href="${poolMail(i, d.me, d.me_email)}">${L("✉️ Send igen")}</a>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
+    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email ? `<a class="btn sm${i.created > Date.now() / 1000 - 120 ? " pri" : ""}" href="${poolMail(i, d.me, d.me_email)}">${L("✉️ Send mail")}</a>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
     ${d.items.length ? L`<h2>Betroede – direkte links</h2><p class="small muted" style="margin-top:0">Den gamle måde: et link hver vej, og begge apps skal kunne nås udefra. De bliver ved med at virke – nye deler du med »Send invitation« ovenfor.</p>
       ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
       <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button></div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
@@ -326,9 +326,10 @@ async function sharingSetup(root) {
     if (!$("#tMe").value.trim()) { toast(L("Skriv først dit eget navn – det er det, den anden ser"), true); $("#tMe").focus(); return; }
     let r; try { r = await run(() => post("/api/pool/invite", { name: f.name.value, email: f.email.value })); } catch { return; }
     // the mail program opens with everything filled in; the app can't see it being sent
-    if (r.email) location.href = poolMail(r, $("#tMe").value.trim(), d.me_email);
+    // open the mail the same way a click on a mail link does (a script setting location.href after a server call can be blocked)
+    if (r.email) { const a = Object.assign(document.createElement("a"), { href: poolMail(r, $("#tMe").value.trim(), d.me_email) }); document.body.append(a); a.click(); a.remove(); }
     await paint();
-    toast(r.email ? (d.me_email ? L`Mailen er åbnet i dit mailprogram – tryk Send. Du får en kopi på ${d.me_email}` : L("Mailen er åbnet i dit mailprogram – tryk Send")) : L("Invitationen er lavet – kopiér linket, og send det"));
+    toast(r.email ? L`Invitationen til ${r.name} er klar – åbnede mailprogrammet ikke, så tryk »✉️ Send mail« ved ${r.name}` : L("Invitationen er lavet – kopiér linket, og send det"));
   };
   const lv = $("#pLeave");
   if (lv) lv.onclick = async () => { if (await confirmDlg(L("Stop delingen? I ser ikke længere hinandens lager – en ny invitation sætter det op igen."), L("Ja, stop"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
@@ -2758,15 +2759,16 @@ async function stationSettings() {
     // what is plugged into the station – each device by its own name, with its own state
     $("#stDevs").hidden = !d.status;
     if (d.status) {
-      const dev = (ok, name, txt, tip) => `<span class="stdev"><b>${esc(name)}</b> ${stPill(ok, txt, tip)}</span>`;
-      $("#stDevs").innerHTML = dev(sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? "" : LS(sc?.error || ""))
-        + dev(rd?.ok, L("NFC-læser"), rd?.ok ? (rd.readers || [])[0] || L("tilsluttet") : L("ikke fundet"), rd?.ok ? "" : LS(rd?.error || ""));
+      // one small box per device inside the station's box – like the block diagram: the station holds the scale and the reader
+      const dev = (ic, ok, name, txt, sub) => `<div class="stdev"><div class="row" style="gap:.4rem;flex-wrap:nowrap">${ic}<b>${esc(name)}</b></div><div>${stPill(ok, txt)}</div>${sub ? `<div class="small muted">${esc(sub)}</div>` : ""}</div>`;
+      $("#stDevs").innerHTML = dev(IC.scale, sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? (sc.unit ? L`viser i ${sc.unit}` : "") : LS(sc?.error || L("Tænd vægten på knappen")))
+        + dev(IC.nfc, rd?.ok, L("NFC-læser"), rd?.ok ? L("tilsluttet") : L("ikke fundet"), rd?.ok ? (rd.readers || [])[0] || "" : LS(rd?.error || L("Sæt læseren i stationens USB")));
     }
     if ($("#stEdit")) $("#stEdit").onclick = (e) => { e.preventDefault(); f.hidden = false; $("#stSetup").hidden = true; f.url.focus(); };
     STRD = rd;
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
     const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
-    $("#stVer").innerHTML = (!d.configured ? "" : d.status ? `<span class="pill ok">${L("forbundet")}</span> ` : `<span class="pill bad">${L("svarer ikke")}</span> `)
+    $("#stVer").innerHTML = (!d.configured ? "" : d.status ? stPill(true, L("forbundet")) + " " : stPill(false, L("svarer ikke")) + " ")
       + (!d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`)
       + (newer ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>`
         : d.latest ? ` <span class="pill ok">${L("nyeste version")}</span>` : "");

@@ -1,5 +1,12 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "✉️ Send mail": "✉️ Send mail",
+  "Invitationen til {} er klar – åbnede mailprogrammet ikke, så tryk »✉️ Send mail« ved {}": "The invitation for {} is ready – if your mail program didn't open, press “✉️ Send mail” next to {}",
+
+  "viser i {}": "shows {}",
+  "Tænd vægten på knappen": "Switch the scale on with its button",
+  "Sæt læseren i stationens USB": "Plug the reader into the station's USB",
+
   "Del med andre": "Share with others",
   "Skriv navn og e-mail på en, der også har KOCH Spool Tracker. Personen klikker på linket i mailen og trykker »Ja, del« – så ser I begge hinandens lager under Lagerstatus. Delt: filament (brand, navn, materiale, farve) og gram – og hvis du vælger det, antal ruller og placering. Aldrig priser. Den anden behøver hverken åbne porte eller Cloudflare.": "Type the name and e-mail of someone who also has KOCH Spool Tracker. They click the link in the mail and press “Yes, share” – then you both see each other's stock under Stock. Shared: filament (brand, name, material, colour) and grams – and, if you choose, the number of spools and where they are. Never prices. The other person needs neither open ports nor Cloudflare.",
   "Mit navn, som de andre ser": "My name, as the others see it",
