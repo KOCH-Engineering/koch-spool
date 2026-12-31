@@ -625,3 +625,7 @@ h2 .pill,h2 button{font-weight:400}
 /* the new-version bar floats over the page (top set by updPlace) – it never moves the page when it comes, changes or goes */
 #updBar.updbar{position:fixed;left:50%;transform:translateX(-50%);margin:0;z-index:60;box-shadow:0 4px 14px rgba(0,0,0,.12)}
 @media (max-width:700px){#updBar.updbar{bottom:max(.6rem,env(safe-area-inset-bottom));width:calc(100% - 1.2rem)}}
+/* small K-number boxes (tables, lists): at ~14px a fraction of an em rounds down to 2px of air on Windows –
+   so the air is given in whole pixels as well, never less than 3px round the letters */
+.kbox.sm{font-size:.95em;padding:max(3px,.26em) max(3px,.26em) max(3px,.26em) max(3.5px,.28em);-webkit-text-stroke:.035em currentColor}
+.kbox{padding:max(3px,.2em) max(3px,.2em) max(3px,.2em) max(3.5px,.22em)}
