@@ -68,3 +68,7 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 - **Én opbygning for alle rækker og kort med handlinger:** navn og status (✓/✕-mærke) til venstre, knapperne til højre **på samme linje**, alle i samme størrelse (`sm`). Svar, fejl og hjælpetekst står på linjen **under** – aldrig en knap alene på sin egen linje under rækken.
 - Rækker over hinanden har samme højde og samme afstand (`--sp-*`), så knapperne står lige under hinanden.
 
+## Ny version-baren
+
+- Baren (blå: bygges · gul: klar) **svæver over siden** lige under menuen – på telefon nederst på skærmen. Den skubber aldrig siden ned, når den kommer, skifter eller går, og siden tegnes ikke om, når den skifter (det, man skriver, bliver stående).
+

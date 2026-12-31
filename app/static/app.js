@@ -2981,7 +2981,15 @@ function updBanner() {
   // the change itself is in the tooltip, so the bar stays one short line
   el.title = (VERSION.building && VERSION.pending_msg ? VERSION.pending_msg + "\n\n" : "") + (list ? L("På vej:\n") + list : "") + (VERSION.update ? "\n\n" + L("Eller tryk Pull and redeploy på stakken i Portainer.") : "");
   el.hidden = false;
+  updPlace();
 }
+// the bar floats just under the menu, over the page – it never pushes the page down when it appears, changes or goes
+function updPlace() {
+  const el = $("#updBar"), h = $("header.top"); if (!el || !h) return;
+  // on a phone the menu scrolls away and takes two lines: there the bar sits at the bottom of the screen instead
+  el.style.top = innerWidth <= 700 ? "auto" : Math.max(6, Math.round(h.getBoundingClientRect().bottom - el.offsetHeight / 2)) + "px";
+}
+addEventListener("resize", updPlace); addEventListener("scroll", updPlace, { passive: true });
 // ------------------------------------------------------------------ "Report a problem": a picture of the page with arrows, rings and text,
 // the person's own words and the technical facts – saved as one PNG to send on. Nothing leaves the browser by itself.
 function loadH2C() {
@@ -3153,11 +3161,10 @@ async function boot() {
     try {
       const v = await api("/api/version");
       if (VERSION.sha && v.sha && v.sha !== VERSION.sha && !document.querySelector("dialog[open]") && !location.hash.startsWith("#/scan")) { location.reload(); return; }
-      const changed = v.update !== VERSION.update || v.building !== VERSION.building || v.pending !== VERSION.pending;
       VERSION = v; try { SYS = await api("/api/system"); } catch {}
       await stn();
       footer();
-      if (changed && !location.hash.startsWith("#/scan")) render();
+      // the bar changes by itself (footer → updBanner); the page is not drawn again, so nothing moves and nothing typed is lost
     } catch {}
   }, 30000);
 }
