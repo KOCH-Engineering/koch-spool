@@ -6194,7 +6194,8 @@ def export():
 # ------------------------------------------------------------------ static app
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-cache"})
+    # never kept by a browser or a proxy/CDN in between (Cloudflare): the page names the versioned files to load
+    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-store", "CDN-Cache-Control": "no-store", "Cloudflare-CDN-Cache-Control": "no-store"})
 
 
 
@@ -6807,6 +6808,15 @@ async def mcp_keyed(request: Request, key: str):
 @app.api_route("/mcp", methods=["GET", "POST", "DELETE"])
 async def mcp_bearer(request: Request):
     return await _mcp(request, (request.headers.get("authorization") or "").removeprefix("Bearer ").strip())
+
+
+@app.middleware("http")
+async def _static_revalidate(request, call_next):
+    # app files: the browser must ask each time (a quick 304 when unchanged) – an old app.js/app.css is never used by mistake
+    r = await call_next(request)
+    if request.url.path.startswith("/static/") and "cache-control" not in r.headers:
+        r.headers["Cache-Control"] = "no-cache"
+    return r
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

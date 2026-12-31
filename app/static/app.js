@@ -64,7 +64,9 @@ document.addEventListener("DOMContentLoaded", () => iconize(document.body));
 
 // a K-number is a brand: always the framed K001 look (same face, frame and margin as on the label) – sizes sm / lg / xl
 const kcode = (code, size = "") => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kbox${size ? " " + size : ""}">${esc(c)}</span>` : esc(c); };
-let VERSION = {}, SYS = null, STN = null;   // STN: the KOCH Spool station, shown in the footer as a device of its own
+let VERSION = {}, SYS = null, STN = null;
+// the version of the code this browser is running – baked into the page at build time (the server may already run a newer one)
+const CODE_SHA = (document.querySelector('meta[name="app-sha"]') || {}).content || "";   // STN: the KOCH Spool station, shown in the footer as a device of its own
 
 function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "on" + (err ? " err" : "");
@@ -3195,6 +3197,11 @@ function footer() {
 document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest(".replink"); if (a) { e.preventDefault(); reportProblem(); } });
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
+  // the page is older than the server (a cached page, or a tab opened before an update): load the new one once, past any cache
+  if (CODE_SHA && !CODE_SHA.startsWith("__") && VERSION.sha && VERSION.sha !== CODE_SHA && sessionStorage.getItem("ksReload") !== VERSION.sha) {
+    sessionStorage.setItem("ksReload", VERSION.sha); location.replace("/?v=" + VERSION.sha.slice(0, 7) + location.hash); return;
+  }
+  if (CODE_SHA && !CODE_SHA.startsWith("__")) VERSION = { ...VERSION, running: CODE_SHA };
   // on the demo address: tell the server so (a cookie), even if the tunnel does not pass the address on
   if (VERSION.demo_host && location.hostname.toLowerCase() === VERSION.demo_host && !VERSION.demo) {
     if (!sessionStorage.getItem("ksdemo-tried")) { sessionStorage.setItem("ksdemo-tried", "1"); document.cookie = "ksdemoview=1; path=/; max-age=86400; samesite=lax" + (location.protocol === "https:" ? "; secure" : ""); location.reload(); return; }
@@ -3235,8 +3242,10 @@ async function boot() {
   setInterval(async () => {
     try {
       const v = await api("/api/version");
-      if (VERSION.sha && v.sha && v.sha !== VERSION.sha && !document.querySelector("dialog[open]") && !location.hash.startsWith("#/scan")) { location.reload(); return; }
-      VERSION = v; try { SYS = await api("/api/system"); } catch {}
+      // a new version is running on the server: reload – but not in the middle of something (an open dialog, the camera on, a scan result open)
+      const busy = document.querySelector("dialog[open]") || (location.hash.startsWith("#/scan") && (scanner || document.querySelector("#sRes.sheet")));
+      if (VERSION.sha && v.sha && v.sha !== VERSION.sha) { if (!busy) { location.replace("/?v=" + v.sha.slice(0, 7) + location.hash); return; } }
+      else VERSION = { ...v, running: VERSION.running }; try { SYS = await api("/api/system"); } catch {}
       await stn();
       footer();
       // the bar changes by itself (footer → updBanner); the page is not drawn again, so nothing moves and nothing typed is lost
