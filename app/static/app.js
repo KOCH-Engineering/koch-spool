@@ -2760,8 +2760,8 @@ async function stationSettings() {
     $("#stDevs").hidden = !d.status;
     if (d.status) {
       // one small box per device inside the station's box – like the block diagram: the station holds the scale and the reader
-      const dev = (ic, ok, name, txt, sub) => `<div class="stdev"><div class="row" style="gap:.4rem;flex-wrap:nowrap">${ic}<b>${esc(name)}</b></div><div>${stPill(ok, txt)}</div>${sub ? `<div class="small muted">${esc(sub)}</div>` : ""}</div>`;
-      $("#stDevs").innerHTML = dev(IC.scale, sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? (sc.unit ? L`viser i ${sc.unit}` : "") : LS(sc?.error || L("Tænd vægten på knappen")))
+      const dev = (ic, ok, name, txt, sub) => `<div class="stdev"><div class="row sp" style="gap:.4rem;flex-wrap:nowrap"><span class="row" style="gap:.4rem;flex-wrap:nowrap">${ic}<b>${esc(name)}</b></span>${stPill(ok, txt)}</div><div class="small muted">${esc(sub || "–")}</div></div>`;
+      $("#stDevs").innerHTML = dev(IC.scale, sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? (sc.grams != null ? L`på vægten nu: ${gr(sc.grams)}` : L("klar")) : LS(sc?.error || L("Tænd vægten på knappen")))
         + dev(IC.nfc, rd?.ok, L("NFC-læser"), rd?.ok ? L("tilsluttet") : L("ikke fundet"), rd?.ok ? (rd.readers || [])[0] || "" : LS(rd?.error || L("Sæt læseren i stationens USB")));
     }
     if ($("#stEdit")) $("#stEdit").onclick = (e) => { e.preventDefault(); f.hidden = false; $("#stSetup").hidden = true; f.url.focus(); };

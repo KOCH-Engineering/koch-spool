@@ -3,7 +3,7 @@ window.I18N_EN = {
   "✉️ Send mail": "✉️ Send mail",
   "Invitationen til {} er klar – åbnede mailprogrammet ikke, så tryk »✉️ Send mail« ved {}": "The invitation for {} is ready – if your mail program didn't open, press “✉️ Send mail” next to {}",
 
-  "viser i {}": "shows {}",
+  "på vægten nu: {}": "on the scale now: {}",
   "Tænd vægten på knappen": "Switch the scale on with its button",
   "Sæt læseren i stationens USB": "Plug the reader into the station's USB",
 
