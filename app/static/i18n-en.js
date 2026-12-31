@@ -1,5 +1,18 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Gmail: brug en app-adgangskode (16 bogstaver, mellemrummene er ligegyldige) – lav den her:": "Gmail: use an app password (16 letters, the spaces don't matter) – make one here:",
+  "ikke gemt": "not saved",
+  "gemt": "saved",
+  "testmailen virker ikke": "the test mail doesn't work",
+
+  "Så sender appen selv invitationerne fra din egen mail – uden mailprogram. Adgangskoden bliver på serveren og vises aldrig igen.": "Then the app sends the invitations itself from your own mail – no mail program. The password stays on the server and is never shown again.",
+  "Din mail:": "Your mail:",
+  "Anden": "Other",
+  "Din e-mail": "Your e-mail",
+  "Gmail: brug en <b>app-adgangskode</b> (16 bogstaver) – lav den på <a>myaccount.google.com/apppasswords</a>. Mellemrummene er ligegyldige.": "Gmail: use an <b>app password</b> (16 letters) – make one at <a>myaccount.google.com/apppasswords</a>. The spaces don't matter.",
+  "Outlook: brug din Microsoft-adgangskode – eller en app-adgangskode, hvis du har totrinsbekræftelse.": "Outlook: use your Microsoft password – or an app password if you have two-step verification.",
+  "Skriv din udbyders SMTP-server og port (søg efter »SMTP« hos udbyderen).": "Type your provider's SMTP server and port (search for “SMTP” at your provider).",
+
   "Udfyld for:": "Fill in for:",
 
   "sat forkert op – bruges ikke": "set up wrongly – not used",
