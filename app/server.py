@@ -4587,7 +4587,7 @@ def _draw_spool_label(cv, s, f, request, tape, length):
             pad, base = sz * 0.22, y + unit * w * 0.22
             cw = stringWidth(code, KFONT, sz)
             cv.setLineWidth(max(0.5, sz * 0.06))
-            cap, vpad = sz * (0.70 if KFONT != "Helvetica-Bold" else 0.72), sz * 0.17   # the K's height above the baseline: same air above and below
+            cap, vpad = sz * (0.70 if KFONT != "Helvetica-Bold" else 0.72), sz * 0.21   # the K's height above the baseline: the same air all round
             cv.roundRect(x, base - vpad, cw + 2 * pad, cap + 2 * vpad, sz * 0.12, stroke=1, fill=0)
             _draw_k(cv, x + pad, base, code, sz)
             if typ:

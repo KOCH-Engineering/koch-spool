@@ -287,8 +287,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .kbox,.kbox.lg,.kbox.sm{font-family:Helvetica,Arial,"Liberation Sans",sans-serif;font-weight:700;letter-spacing:0;line-height:1;color:#000;background:#fff;
   border:max(1px,.06em) solid #000;border-radius:.12em;padding:.17em .22em;text-box:trim-both cap alphabetic;display:inline-block}
 .kbox.lg{font-size:1.75rem}.kbox.sm{font-size:.9em}
-.kbox.lg{padding:5px .22em}
-.kbox.sm{padding:2px .22em}
 .aistats .aitab td:first-child{white-space:nowrap;width:auto}
 .tapesw{display:inline-block;padding:0 .3rem;border:1px solid #0003;border-radius:3px;font-weight:700;font-size:.85em;line-height:1.3;vertical-align:1px}
 #foot .sysline .dot{margin-right:.4em;vertical-align:.08em}#foot .sysline:hover{text-decoration:underline}
@@ -605,3 +603,5 @@ h2 .pill,h2 button{font-weight:400}
 @font-face { font-family: "Varela Round"; src: url("/static/fonts/varela-round-400.woff2") format("woff2"); font-display: swap; }
 /* K-numbers are a brand: one rounded face everywhere (the logo's VAG Rounded look) – boxes, big numbers, inline codes */
 .kbox,.kbox.lg,.kbox.sm,.nextk .k,.kc{font-family:"Varela Round",Helvetica,Arial,sans-serif;font-weight:400;-webkit-text-stroke:.045em currentColor;paint-order:stroke fill;letter-spacing:.02em}
+/* the K-number frame: the same small margin all round, in every size (also on the label: _draw_spool_label) */
+.kbox,.kbox.lg,.kbox.sm{padding:.2em .2em .2em .22em;text-box:trim-both cap alphabetic}

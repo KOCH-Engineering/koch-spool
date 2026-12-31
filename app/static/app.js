@@ -1376,12 +1376,13 @@ route("locations", async () => {
       <rect x="188.2" y="27.0" width="7.6" height="13.0" fill="#ef6c00"/><rect x="188.2" y="27.0" width="7.6" height="13.0" fill="url(#lhWind)"/><rect x="186.0" y="23.5" width="2.2" height="20" rx="1" fill="#4a5561"/><rect x="195.8" y="23.5" width="2.2" height="20" rx="1" fill="#4a5561"/>
       <rect x="183" y="45.5" width="18" height="5.5" rx="1" fill="#fff" stroke="#e8590c" stroke-width="1"/>
       <!-- names with arrows -->
-      <text x="6" y="30" class="lt loc">${esc(L("Placering"))}</text><text x="6" y="42" class="lt sub loc">Box 1</text>
-      <path d="M62 34C110 0 150 4 178 26" fill="none" stroke="#e8590c" stroke-width="1.3" marker-end="url(#lhAr)"/>
+      <!-- names with arrows, top to bottom in the same order as the words beside: room, area, location -->
+      <text x="6" y="30" class="lt room">${esc(L("Rum"))}</text><text x="6" y="42" class="lt sub room">${esc(L("Kontor"))}</text>
+      <path d="M44 33C64 33 78 30 92 30" fill="none" stroke="#6b7682" stroke-width="1.3" marker-end="url(#lhAr)"/>
       <text x="6" y="82" class="lt area">${esc(L("Område"))}</text><text x="6" y="94" class="lt sub">${esc(L("Reol 2"))}</text>
       <path d="M52 86C90 86 118 74 126 55" fill="none" stroke="#1f2933" stroke-width="1.3" marker-end="url(#lhAr)"/>
-      <text x="6" y="134" class="lt room">${esc(L("Rum"))}</text><text x="6" y="146" class="lt sub room">${esc(L("Kontor"))}</text>
-      <path d="M40 138C70 140 88 120 104 112" fill="none" stroke="#6b7682" stroke-width="1.3" marker-end="url(#lhAr)"/>
+      <text x="6" y="134" class="lt loc">${esc(L("Placering"))}</text><text x="6" y="146" class="lt sub loc">Box 1</text>
+      <path d="M62 138C140 140 190 110 192 54" fill="none" stroke="#e8590c" stroke-width="1.3" marker-end="url(#lhAr)"/>
     </svg>
     <div class="lhtxt"><div><b>${L("Rum")}</b> ${L("– fx Kontor, Gang, Lager.")}</div>
       <div><b>${L("Område")}</b> <span class="muted">${L("(valgfrit)")}</span> ${L("– noget, der rummer flere placeringer: en reol med hylder, et skab, gulvet.")}</div>
