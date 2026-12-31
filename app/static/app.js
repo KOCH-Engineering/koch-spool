@@ -204,7 +204,7 @@ ${who} vil gerne dele sit filamentlager med dig i KOCH Spool Tracker, så du kan
 
 Sådan gør du:
 1. Åbn din KOCH Spool Tracker → Lager → Betroede → + Ny betroet
-2. Skriv mit navn, og indsæt hele linjen herunder i feltet "Personens link":
+2. Skriv mit navn, og kopiér linket herunder ind i feltet "Personens link":
 
 ${t.link}
 

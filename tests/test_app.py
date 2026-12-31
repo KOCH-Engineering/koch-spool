@@ -808,3 +808,14 @@ def test_base_url_is_own_address_when_not_demo(srv):
         assert s.base_url(R) == "https://spool.example.com"
     finally:
         s.PUBLIC_URL = old
+
+
+# ---------------- a share link is one plain web address; the older address|key form still works
+def test_share_link_forms(srv):
+    s, c = srv
+    k = "A" * 32
+    assert s._parse_link(f"https://spool.example.com/share/{k}") == ("https://spool.example.com", k)
+    assert s._parse_link(f" <https://spool.example.com/share/{k}/> ") == ("https://spool.example.com", k)
+    assert s._parse_link(f"https://spool.example.com|{k}") == ("https://spool.example.com", k)
+    r = c.get(f"/share/{k}")
+    assert r.status_code == 200 and "KOCH Spool" in r.text and k not in r.text

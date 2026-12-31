@@ -7,7 +7,7 @@ checks, label PDFs and an API for the NFC/scale station.
 import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
-from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse, HTMLResponse
 import mimetypes
 mimetypes.add_type("application/wasm", ".wasm")   # the barcode reader (zxing-wasm) is streamed only with the right type
 from fastapi.staticfiles import StaticFiles
@@ -3511,7 +3511,7 @@ _trusted_cache: dict = {}
 
 
 def _share_link(request, t):
-    return f"{base_url(request)}|{t['token']}"
+    return f"{base_url(request)}/share/{t['token']}"     # one plain web address: clickable, and pasted whole
 
 
 def _trusted_out(request, t):
@@ -3546,13 +3546,19 @@ def trusted_invited(tid: int):
 
 
 def _parse_link(link):
-    link = str(link or "").strip()
-    if "|" not in link:
-        raise HTTPException(400, "Linket skal se sådan ud: https://adresse|nøgle")
-    url, tok = link.rsplit("|", 1)
+    """A share link: https://address/share/KEY (one plain web address – clickable in a mail, pasted whole),
+    or the older form https://address|KEY."""
+    link = str(link or "").strip().strip("<>").strip()
+    m = re.match(r"^(https?://[^\s|]+?)/share/([A-Za-z0-9_\-]{20,100})/?$", link)
+    if m:
+        url, tok = m.group(1), m.group(2)
+    elif "|" in link:
+        url, tok = link.rsplit("|", 1)
+    else:
+        raise HTTPException(400, "Indsæt hele linket fra mailen – det ser sådan ud: https://adresse/share/…")
     url = _norm_url(url)
     if not re.match(r"^https?://[^\s/]+", url) or not re.fullmatch(r"[A-Za-z0-9_\-]{20,100}", tok.strip()):
-        raise HTTPException(400, "Linket skal se sådan ud: https://adresse|nøgle")
+        raise HTTPException(400, "Indsæt hele linket fra mailen – det ser sådan ud: https://adresse/share/…")
     return url, tok.strip()
 
 
@@ -3598,6 +3604,20 @@ def trusted_delete(tid: int):
         c.execute("DELETE FROM trusted WHERE id=?", (tid,))
     _trusted_cache.pop(tid, None)
     return {"ok": True}
+
+
+@app.get("/share/{tok}")
+def share_page(tok: str):
+    """Someone opened a share link in a browser: say what it is and where it goes – nothing of the stock is shown."""
+    da = ui_lang() == "da"
+    txt = ("Dette er et delings-link til KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
+           "Lager → Betroede → + Ny betroet → »Personens link«." if da else
+           "This is a KOCH Spool Tracker share link. Copy the whole address from the address bar and paste it into your own app: "
+           "Stock → Trusted people → + New trusted person → “Their link”.")
+    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
+<body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
+<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
+<p style="line-height:1.5">{txt}</p></div></body>""")
 
 
 @app.get("/api/shared/stock")
