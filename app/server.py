@@ -5111,7 +5111,9 @@ def _spool_label_plan(s, f, tape):
 
     def plan(name_lines):
         lines = [("Helvetica-Bold", t, 1.15) for t in name_lines] + [code_line] + extra
-        unit = (H - 2 * m) / sum(w for _, _, w in lines)
+        # the same sizes on every label of a tape width: room is always made for a two-line name, so a short name
+        # doesn't blow up the K-number (a one-line name is centred in the height instead)
+        unit = (H - 2 * m) / (2 * 1.15 + 1.6 + sum(w for _, _, w in extra))
         sizes = [min(unit * w * 0.8, 13 * w / 1.35) for _, _, w in lines]
         small = [sz for (_, _, w), sz in zip(lines, sizes) if w == 1.0]
         if small:
@@ -5135,7 +5137,8 @@ def _spool_label_plan(s, f, tape):
             best = two
     lines, sizes, unit, width = best
     length_mm = (0.8 * mm + width + 2 * mm + q + 0.8 * mm) / mm      # the printer adds its own margin in the ends
-    return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "length_mm": max(25.0, min(150.0, length_mm))}
+    spare = (H - 2 * m) - unit * sum(w for _, _, w in lines)
+    return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "top": spare / 2, "length_mm": max(25.0, min(150.0, length_mm))}
 
 
 def _draw_spool_label(cv, s, f, request, tape, length):
@@ -5149,7 +5152,7 @@ def _draw_spool_label(cv, s, f, request, tape, length):
     cv.setFillColorRGB(0, 0, 0)
     # (no colour box: the tape printer only prints black, so it came out as an empty frame)
     x, maxw = 0.8 * mm, W - 1.6 * mm - q - 2 * mm
-    y = H - m
+    y = H - m - pl.get("top", 0)
     for (font, text, w), sz in zip(pl["lines"], pl["sizes"]):
         y -= unit * w
         if font != "CODE":
