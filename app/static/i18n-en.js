@@ -47,7 +47,7 @@ window.I18N_EN = {
   "Vej": "Weigh",
   "Printere og udstyr": "Printers & devices",
   "nyeste version": "latest version",
-  "Bruges på rullens side": "Used on the spool's page", "og på Scan": "and on Scan", "NFC-tag": "NFC tag",
+  "NFC-tag": "NFC tag",
   "Læs tagget, der ligger på stationens NFC-læser, og åbn rullen": "Read the tag on the station's NFC reader and open the spool",
   "OpenPrintTag – printeren læser rullen herfra": "OpenPrintTag – the printer reads the spool from it",
   "Læs tagget": "Read the tag", "Med en KOCH Spool-station skrives tagget herfra.": "With a KOCH Spool station the tag is written from here.",

@@ -2137,8 +2137,7 @@ const settingsPage = async () => {
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
       <button class="pri ctl">Gem og test</button></form>
       <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div>
-      <div class="stdevs" id="stDevs" hidden></div>
-      <p class="small muted" id="stOpen" hidden style="margin:var(--sp-2) 0 0"></p></div>
+      <div class="stdevs" id="stDevs" hidden></div></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted" style="margin:0 0 var(--sp-2)">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2660,8 +2659,6 @@ async function stationSettings() {
     f.hidden = !!ok;
     $("#stSetup").hidden = !ok;
     $("#stSetup").innerHTML = ok ? L`<span class="muted">Adresse</span> ${esc(d.url)} · <span class="muted">nøgle gemt</span> · <a href="#" id="stEdit">Ret</a>` : "";
-    $("#stOpen").hidden = !ok;
-    $("#stOpen").innerHTML = `${L("Bruges på rullens side")}: <b>${L("Vej")}</b> · <b>${L("NFC-tag")}</b> – ${L("og på Scan")}: <b>${L("Læs tag")}</b>`;
     // what is plugged into the station – each device by its own name, with its own state
     $("#stDevs").hidden = !d.status;
     if (d.status) {
