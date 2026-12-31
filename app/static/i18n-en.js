@@ -1,5 +1,9 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Tjekker dit link…": "Checking your link…",
+  "Se lageret →": "See the stock →",
+  "Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden, og du kan trække det tilbage når som helst. Kan I ikke nå hinanden direkte, så brug en fælles pool nedenfor. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.": "People you trust can see your filament stock – and you can see theirs. Each gets their own link with a key; your servers fetch directly from each other, and you can take it back at any time. If you can't reach each other directly, use a shared pool below. Shared: filament (brand, name, material, colour) and grams left – and, if you choose, the number of spools and where they are. Never prices.",
+
   "~Poolen svarede HTTP {}": "The pool answered HTTP {}",
 
   "Til dem, der ikke kan nå hinanden direkte – fx bag en router uden åbne porte. Én app er vært; de andre ringer selv ud til den hvert 15. minut og behøver hverken åbne porte eller Cloudflare. Værten kan se alt i poolen.": "For people who can't reach each other directly – e.g. behind a router with no open ports. One app is the host; the others call out to it by themselves every 15 minutes and need neither open ports nor Cloudflare. The host can see everything in the pool.",

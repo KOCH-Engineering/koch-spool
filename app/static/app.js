@@ -260,51 +260,47 @@ function trustedDialog(t, done) {
   });
   if (t.id) $("#tDel").onclick = async () => { if (await confirmDlg(L`Slet ${t.name}? Personens link til dit lager holder op med at virke.`)) { await run(() => del(`/api/trusted/${t.id}`), L("Slettet")); $("#dlg").close(); done(); } };
 }
-route("trusted", async () => {
+// the Trusted page moved: setting up sharing is under Settings → Sharing, looking at friends' stock is on Stock
+route("trusted", async () => { location.replace("#/settings?tab=deling"); });
+
+// Settings → Sharing: my name, trusted people (links both ways) and the shared pool – the set-up; the stock itself is on Stock (👤 tabs)
+async function sharingSetup(root) {
+  if (!root) return;
+  const paint = () => sharingSetup(root);
   const d = await api("/api/trusted");
-  app.innerHTML = L`<p class="small"><a href="#/stock">← Lagerstatus</a></p><div class="row sp"><h1>Betroede</h1><button class="pri" id="tAdd">+ Ny betroet</button></div>
-    <p class="small muted">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden, og du kan trække det tilbage når som helst. Kan I ikke nå hinanden direkte, så brug en fælles pool nederst. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
+  root.innerHTML = L`<h2>Betroede</h2>
+    <p class="small muted" style="margin-top:0">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden, og du kan trække det tilbage når som helst. Kan I ikke nå hinanden direkte, så brug en fælles pool nedenfor. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
     <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div></div>
-    <div class="card" style="margin-top:var(--sp-3)"><input id="tQ" placeholder="Hvem har …? fx petg sort" style="width:100%"></div>
-    <div id="pList"></div>
-    <div id="tList">${d.items.map((t) => L`<div class="card" style="margin-top:var(--sp-3)" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
+    ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
       <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}</div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
-      <div class="tstock small muted" data-ts="${t.id}">${t.following ? L("Henter lageret…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card muted" style="margin-top:var(--sp-3)">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}</div>
-    <div class="card" id="poolCard" style="margin-top:var(--sp-3)"></div>`;
-  const reload = () => render();
-  $("#tAdd").onclick = () => trustedDialog(null, reload);
+      <div class="small muted" data-ts="${t.id}">${t.following ? L("Tjekker dit link…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card small muted">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}
+    <div class="row" style="margin-top:var(--sp-2)"><button class="pri" id="tAdd">+ Ny betroet</button></div>
+    <h2>Fælles pool</h2><div class="card" id="poolCard"></div>`;
+  $("#tAdd").onclick = () => trustedDialog(null, paint);
   $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
-  $("#tMeMail").onchange = async (e) => { await run(() => put("/api/trusted/me", { email: e.target.value }), L("Gemt")); render(); };
-  $$("[data-tmail]").forEach((a) => (a.onclick = () => {
+  $("#tMeMail").onchange = async (e) => { await run(() => put("/api/trusted/me", { email: e.target.value }), L("Gemt")); paint(); };
+  $$("[data-tmail]", root).forEach((a) => (a.onclick = () => {
     // the mail program opens; the app can't see it being sent – so it says what to look for
     setTimeout(async () => { try { await post(`/api/trusted/${a.dataset.tmail}/invited`); } catch {} ;
-      toast(d.me_email ? L`Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på ${d.me_email}` : L("Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi")); render(); }, 300);
+      toast(d.me_email ? L`Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på ${d.me_email}` : L("Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi")); paint(); }, 300);
   }));
-  $$("[data-tedit]").forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), reload)));
-  $$("[data-tcopy]").forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
-  const stocks = {};
-  const draw = () => {
-    const words = $("#tQ").value.toLowerCase().split(/\s+/).filter(Boolean);
-    for (const [id, st] of Object.entries(stocks)) {
-      const el = $(`[data-ts="${id}"]`);
-      if (!el) continue;
-      if (st.error) { el.innerHTML = `${stPill(false, L("dit link virker ikke"))} <span style="color:var(--err)">${esc(st.error)}</span>`; continue; }
-      const rows = st.items.filter((it) => !words.length || words.every((w) => [it.brand, it.name, it.type, ...(it.locations || [])].join(" ").toLowerCase().includes(w)));
-      el.classList.toggle("muted", !rows.length);
-      el.innerHTML = rows.length ? `<table><tbody>${rows.map((it) => `<tr><td>${sw(it.color)}</td><td><b>${esc(it.brand)} ${esc(it.name)}</b> <span class="muted">${mt(it.type, "")}</span>${it.locations ? `<div class="muted">${it.locations.map(esc).join(", ")}</div>` : ""}</td><td style="text-align:right;white-space:nowrap">${gr(it.grams)}${it.spools != null ? `<div class="muted">${it.spools === 1 ? L("1 rulle") : L`${it.spools} ruller`}</div>` : ""}</td></tr>`).join("")}</tbody></table>
-        <div class="muted" style="margin-top:var(--sp-1)">${st.pool ? L`opdateret ${dt(st.fetched)}` : stPill(true, L("dit link virker")) + " " + L`${esc(st.owner)} · hentet ${dt(st.fetched)}`}</div>` : words.length ? L("Intet, der passer.") : `${st.pool ? "" : stPill(true, L("dit link virker")) + " "}${L("Lageret er tomt.")}`;
-    }
-  };
-  $("#tQ").oninput = draw;
+  $$("[data-tedit]", root).forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), paint)));
+  $$("[data-tcopy]", root).forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
+  // my link to them: does it work? The stock itself is shown on Stock
+  d.items.filter((t) => t.following).forEach(async (t) => {
+    const el = $(`[data-ts="${t.id}"]`, root); if (!el) return;
+    try { const st = await api(`/api/trusted/${t.id}/stock`); el.innerHTML = `${stPill(true, L("dit link virker"))} ${st.items.length === 1 ? L("1 filament") : L`${st.items.length} filamenter`} · <a href="#/stock?who=${t.id}">${L("Se lageret →")}</a>`; }
+    catch (e) { el.innerHTML = `${stPill(false, L("dit link virker ikke"))} <span style="color:var(--err)">${esc(e.message)}</span>`; }
+  });
   // the shared pool: one app is the host, the others only call out to it – for people who can't reach each other directly
   const pool = await api("/api/pool").catch(() => null);
   const pc = $("#poolCard");
   const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
-  const poolHelp = L`<p class="small muted" style="margin:var(--sp-1) 0 var(--sp-2)">Til dem, der ikke kan nå hinanden direkte – fx bag en router uden åbne porte. Én app er vært; de andre ringer selv ud til den hvert 15. minut og behøver hverken åbne porte eller Cloudflare. Værten kan se alt i poolen.</p>`;
+  const poolHelp = L`<p class="small muted" style="margin:0 0 var(--sp-2)">Til dem, der ikke kan nå hinanden direkte – fx bag en router uden åbne porte. Én app er vært; de andre ringer selv ud til den hvert 15. minut og behøver hverken åbne porte eller Cloudflare. Værten kan se alt i poolen.</p>`;
   if (!pool) pc.hidden = true;
   else if (pool.host) {
-    pc.innerHTML = L`<div class="row sp"><h3 style="margin:0">Fælles pool ${stPill(true, L("din app er vært"))}</h3><button class="sm" id="pInv">+ Invitér</button></div>${poolHelp}
+    pc.innerHTML = L`<div class="row sp"><div>${stPill(true, L("din app er vært"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pInv">+ Invitér</button></div>${poolHelp}
       <div id="pNew"></div>
       ${pool.members.length ? `<table class="small"><tbody>${pool.members.map((m) => `<tr><td><b>${esc(m.name)}</b></td><td>${recent(m.seen) ? stPill(true, L`synkroniseret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke synkroniseret endnu"))}</td><td style="text-align:right"><button class="sm" data-pdel="${m.id}" title="${esc(L("Fjern fra poolen"))}">✕</button></td></tr>`).join("")}</tbody></table>` : L`<div class="small muted">Ingen medlemmer endnu – tryk »+ Invitér«, og send linket.</div>`}
       ${pool.invites.length ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ubrugte invitationer (gælder i 7 dage):")} ${pool.invites.map((i) => `<span class="row" style="display:inline-flex;gap:.3rem;margin-right:.6rem"><code>${esc(i.code)}</code>${i.name ? esc(i.name) : ""}<button class="sm" data-pcopy="${esc(i.link)}">📋</button><button class="sm" data-pidel="${esc(i.code)}">✕</button></span>`).join("")}</div>` : ""}
@@ -314,36 +310,29 @@ route("trusted", async () => {
       $("#pNew").innerHTML = L`<div class="card" style="background:#f8f9fa;margin:0 0 var(--sp-2)"><div class="small muted">Send dette link til den, du inviterer – det virker for én person, i 7 dage:</div><div class="row" style="margin-top:var(--sp-1)"><span class="mcpurl" id="pLink">${esc(r.link)}</span><button class="sm" id="pCopy">📋 Kopiér</button></div><div class="small muted" style="margin-top:var(--sp-1)">Koden alene: <code>${esc(r.code)}</code></div></div>`;
       $("#pCopy").onclick = () => copyText(r.link);
     };
-    $("#pOff").onclick = async () => { if (await confirmDlg(L("Stop med at være vært? Medlemmerne kan ikke længere synkronisere."), L("Ja, stop"))) { await run(() => put("/api/pool", { host: false }), L("Gemt")); render(); } };
-    $$("[data-pdel]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Fjern personen fra poolen? Nøglen holder op med at virke."), L("Ja, fjern"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Fjernet")); render(); } }));
-    $$("[data-pidel]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); render(); }));
+    $("#pOff").onclick = async () => { if (await confirmDlg(L("Stop med at være vært? Medlemmerne kan ikke længere synkronisere."), L("Ja, stop"))) { await run(() => put("/api/pool", { host: false }), L("Gemt")); paint(); } };
+    $$("[data-pdel]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Fjern personen fra poolen? Nøglen holder op med at virke."), L("Ja, fjern"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Fjernet")); paint(); } }));
+    $$("[data-pidel]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); paint(); }));
     $$("[data-pcopy]").forEach((b) => (b.onclick = () => copyText(b.dataset.pcopy)));
   } else if (pool.member) {
     const ok = pool.last_ok && !pool.last_err;
-    pc.innerHTML = L`<div class="row sp"><h3 style="margin:0">Fælles pool ${ok ? stPill(true, L`med i »${pool.joined_title}« · synkroniseret ${dt(pool.last_ok)}`) : stPill(false, L("synkroniserer ikke"))}</h3><button class="sm" id="pLeave">Forlad poolen</button></div>
+    pc.innerHTML = L`<div class="row sp"><div>${ok ? stPill(true, L`med i »${pool.joined_title}« · synkroniseret ${dt(pool.last_ok)}`) : stPill(false, L("synkroniserer ikke"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pLeave">Forlad poolen</button></div>
       ${pool.last_err ? `<div class="small" style="color:var(--err);margin-top:var(--sp-1)">${esc(LS(pool.last_err))}</div>` : ""}
       <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool.locations ? "checked" : ""}>Del placering</label></div>`;
-    $("#pLeave").onclick = async () => { if (await confirmDlg(L("Forlad poolen? Du skal have en ny invitation for at komme med igen."), L("Ja, forlad"))) { await run(() => del("/api/pool/connect"), L("Gemt")); render(); } };
+    $("#pLeave").onclick = async () => { if (await confirmDlg(L("Forlad poolen? Du skal have en ny invitation for at komme med igen."), L("Ja, forlad"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
     $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
     $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));
   } else {
-    pc.innerHTML = L`<h3 style="margin:0">Fælles pool</h3>${poolHelp}
+    pc.innerHTML = L`${poolHelp}
       <div class="row" style="align-items:flex-end;gap:.6rem"><label class="f" style="flex:1;min-width:16rem;margin:0">Gå med i en pool – indsæt invitationslinket<input id="pJoin" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><button class="pri" id="pJoinB">Gå med</button></div>
       <div class="row small" style="margin-top:var(--sp-2)"><span class="muted">${L("eller")}</span> <button class="sm" id="pHost">Gør min app til vært for en pool</button></div>`;
     $("#pJoinB").onclick = async () => {
       if (!d.me) { toast(L("Skriv først dit navn øverst – det er det, de andre i poolen ser"), true); $("#tMe").focus(); return; }
-      try { await run(() => post("/api/pool/connect", { link: $("#pJoin").value }), L("Du er med i poolen")); render(); } catch {}
+      try { await run(() => post("/api/pool/connect", { link: $("#pJoin").value }), L("Du er med i poolen")); paint(); } catch {}
     };
-    $("#pHost").onclick = async () => { await run(() => put("/api/pool", { host: true }), L("Din app er vært")); render(); };
+    $("#pHost").onclick = async () => { await run(() => put("/api/pool", { host: true }), L("Din app er vært")); paint(); };
   }
-  const poolSt = pool && (pool.host || pool.member) ? await api("/api/pool/stock").catch((e) => ({ error: e.message, members: [] })) : null;
-  if (poolSt) {
-    $("#pList").innerHTML = (poolSt.members || []).map((m, i) => L`<div class="card" style="margin-top:var(--sp-3)"><div class="row sp"><h3 style="margin:0">${esc(m.name)}</h3><span class="small muted">${m.host ? L("vært for poolen") : L("via poolen")}</span></div><div class="tstock small muted" data-ts="p${i}"></div></div>`).join("");
-    (poolSt.members || []).forEach((m, i) => (stocks["p" + i] = { owner: m.name, fetched: m.synced, items: m.items, pool: true }));
-  }
-  await Promise.all(d.items.filter((t) => t.following).map(async (t) => { try { stocks[t.id] = await api(`/api/trusted/${t.id}/stock`); } catch (e) { stocks[t.id] = { error: e.message }; } }));
-  draw();
-});
+}
 
 // ------------------------------------------------------------------ material combinations: support / release layers and materials that bond, for multi-material prints
 const PAIR_REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
@@ -1973,7 +1962,9 @@ route("stock", async (_, q) => {
   const [d, tr, pl] = await Promise.all([api("/api/stock"), VERSION.demo ? null : api("/api/trusted").catch(() => null), VERSION.demo ? null : api("/api/pool/stock").catch(() => null)]);
   // the people in a shared pool count as friends too – their stock comes with the pool's last sync
   const poolF = (pl?.members || []).map((m, i) => ({ id: "p" + i, name: m.name, pool: { items: m.items || [], fetched: m.synced } }));
-  const friends = (tr?.items || []).filter((t) => t.following).concat(poolF), who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
+  // someone both trusted and in the pool shows once – the pool's copy (it works even when their app can't be reached)
+  const inPool = new Set(poolF.map((f) => f.name.trim().toLowerCase()));
+  const friends = (tr?.items || []).filter((t) => t.following && !inPool.has(t.name.trim().toLowerCase())).concat(poolF), who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
   if (who) return stockOthers(d, friends, who, q);
   const view = q.view || "spools";
   // sorting: click a column heading (again = the other way); remembered per view
@@ -2037,7 +2028,7 @@ route("stock", async (_, q) => {
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
   const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
-  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo hbtns"><a class="btn" href="#/trusted">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo hbtns"><a class="btn" href="#/settings?tab=deling">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   ${whoTabs(friends, "")}<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
@@ -2073,8 +2064,11 @@ async function stockOthers(d, friends, who, q) {
     spools: (a, b) => (b.spools || 0) - (a.spools || 0),
     grams: (a, b) => b.grams - a.grams,
   };
-  const list = rowsA.slice().sort(C[sort] || C.type); if (rev) list.reverse();
-  const link = (o) => "#/stock?" + new URLSearchParams({ who, sort, ...o }).toString();
+  // "Who has …? petg black": every word must be in the filament, material, owner or place
+  const words = String(q.q || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const hit = (x) => !words.length || words.every((w) => [x.brand, x.name, x.type, x.owner, ...(x.locations || [])].join(" ").toLowerCase().includes(w));
+  const list = rowsA.filter(hit).sort(C[sort] || C.type); if (rev) list.reverse();
+  const link = (o) => "#/stock?" + new URLSearchParams({ who, sort, ...(q.q ? { q: q.q } : {}), ...o }).toString();
   const th = (key, label, right) => `<th class="sortable"${sort === key ? ` data-dir="${(key === "grams" || key === "spools") !== rev ? "desc" : "asc"}"` : ""}${right ? ' style="text-align:right"' : ""}><a href="${link({ sort: key, dir: sort === key && !rev ? "rev" : "" })}">${label}</a></th>`;
   const hasN = list.some((x) => x.spools != null), hasLoc = list.some((x) => x.locations?.length), ownerCol = who === "all";
   const sumG = list.reduce((t, x) => t + (x.grams || 0), 0);
@@ -2083,8 +2077,9 @@ async function stockOthers(d, friends, who, q) {
   const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
   const when = got.find((g) => g.s?.fetched)?.s.fetched;
-  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/trusted">👥 Betroede</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/settings?tab=deling">👥 Betroede</a></div></div>
   ${whoTabs(friends, who)}${errs}
+  <div class="card"><input id="oQ" value="${esc(q.q || "")}" placeholder="${esc(L("Hvem har …? fx petg sort"))}" style="width:100%" autocomplete="off"></div>
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${L`${list.length} filamenter`}</span></div>
     <div class="small muted">${who === "all" ? L("Dit lager og dem du følger") : L("Delt med dig – kun visning")}</div></div>
     <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.n === 1 ? L("1 filament") : L`${t.n} filamenter`}</span></div>`).join("")}</div>
@@ -2096,6 +2091,12 @@ async function stockOthers(d, friends, who, q) {
   ${mlist(list.map((x) => mrow({ href: x.owner ? "" : `#/filament/${x.id}`, color: x.color, name: `${x.brand} ${x.name}`, grams: x.grams,
     sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), x.spools != null ? (x.spools === 1 ? L("1 rulle") : L`${x.spools} ruller`) : "", (x.locations || []).map(esc).join(", ")].filter(Boolean).join(" · ") })),
     [L("I alt"), gr(sumG)])}`;
+  const qi = $("#oQ");
+  qi.oninput = () => { clearTimeout(stockOthers.t); stockOthers.t = setTimeout(async () => {
+    const v = qi.value, pos = qi.selectionStart, nq = { ...q, q: v }; if (!v) delete nq.q;
+    history.replaceState(null, "", "#/stock?" + new URLSearchParams(nq).toString());
+    await stockOthers(d, friends, who, nq); const n = $("#oQ"); n.focus(); n.setSelectionRange(pos, pos);
+  }, 250); };
 }
 
 // ------------------------------------------------------------------ settings
@@ -2232,12 +2233,13 @@ const settingsPage = async () => {
       <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="pdbCat" placeholder="fx Filament – navn, nummer eller link fra Part-DB" style="flex:1;min-width:0"><button id="pdbGo" style="min-width:6.5rem;justify-content:center">Hent liste</button></div></div><div id="pdbRes"></div></div>
   </section>
   <section class="stab" data-tab="deling">
-  <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
   <h2>Deling og adgang</h2>
   <div class="card"><form id="puF"><label class="small muted" for="puUrl">Appens adresse udefra</label>
     <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="puUrl" name="url" placeholder="fx https://spool.example.com" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
     <div class="small muted" id="puInfo" style="margin-top:var(--sp-1)"></div></form></div>
   <div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
+  <div id="shareSetup"></div>
+  <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
   </section>
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>${L("Afstand")}</b><div class="row" style="align-items:center;gap:var(--sp-2)"><div class="tabs seg" id="spSeg">${[["0.65", L("Tæt")], ["0.8", L("Normal")], ["1", L("Luftig")]].map(([v, n]) => `<a href="#" data-sp="${v}">${n}</a>`).join("")}</div><span class="small muted">${L("Luften mellem kort, rækker og overskrifter i hele appen")}</span></div></div><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
@@ -2374,6 +2376,7 @@ const settingsPage = async () => {
     $$("#demoLoad .dlrow").forEach((tr) => (tr.onclick = () => loadShow(tr.dataset.day)));
   };
   loadShow();
+  sharingSetup($("#shareSetup"));
   const spNow = () => { try { return localStorage.getItem("space") || "0.8"; } catch { return "0.8"; } };
   const spMark = () => $$("#spSeg a").forEach((a) => a.classList.toggle("on", a.dataset.sp === spNow()));
   $$("#spSeg a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); try { localStorage.setItem("space", a.dataset.sp); } catch {} document.documentElement.style.setProperty("--space", a.dataset.sp); spMark(); }));
