@@ -3,7 +3,7 @@
 # so Portainer's automatic update (with "Re-pull image") deploys the new version.
 services:
   koch-spool:
-    image: ghcr.io/koch-engineering/koch-spool:sha-ae0323214938293127c06c8b4a087896d52aafea
+    image: ghcr.io/koch-engineering/koch-spool:sha-f31e46f1cd7c1c2e34bdad64931dca1668598a35
     container_name: koch-spool
     restart: unless-stopped
     ports:
