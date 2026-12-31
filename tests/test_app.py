@@ -884,3 +884,19 @@ def test_smtp_broken_not_ready_and_invites_replaced(srv):
     assert len(c.get("/api/pool").json()["invites"]) == 1
     c.put("/api/smtp", json={"clear_all": True})
     assert not c.get("/api/smtp").json()["broken"]
+
+
+# ---------------- reports: a member's report lands on the host; only real PNGs are taken
+def test_report_to_host(srv):
+    s, c = srv
+    import base64
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 100).decode()
+    inv = c.post("/api/pool/invite", json={"name": "Kim"}).json()
+    key = c.post("/api/shared/pool/join", json={"code": inv["code"]}).json()["key"]
+    assert c.post("/api/shared/pool/report", json={"png": png, "text": "x"}, headers={"X-Pool-Key": "y" * 40}).status_code == 401
+    assert c.post("/api/shared/pool/report", json={"png": base64.b64encode(b"GIF89a").decode()}, headers={"X-Pool-Key": key}).status_code == 400
+    assert c.post("/api/shared/pool/report", json={"png": png, "text": "tallet er forkert"}, headers={"X-Pool-Key": key}).json()["ok"]
+    r = c.post("/api/report", json={"png": "data:image/png;base64," + png, "text": "min egen"}).json()
+    assert r["where"] == "here"
+    items = c.get("/api/reports").json()["items"]
+    assert [x["who"] for x in items] == ["", "Kim"] and c.get(f"/api/reports/{items[1]['id']}.png").status_code == 200

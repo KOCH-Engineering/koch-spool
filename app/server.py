@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS trusted(
   their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
 CREATE TABLE IF NOT EXISTS pool_members(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, created REAL, seen REAL, generated TEXT, items TEXT DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, who TEXT DEFAULT '', created REAL, text TEXT DEFAULT '', seen INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS pool_invites(code TEXT PRIMARY KEY, name TEXT DEFAULT '', email TEXT DEFAULT '', created REAL, used REAL);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
@@ -4044,7 +4045,7 @@ def smtp_put(body: dict = Body(...)):
     return smtp_get()
 
 
-def _send_mail(to, subject, text, reply_to="", bcc=""):
+def _send_mail(to, subject, text, reply_to="", bcc="", attach=None):
     import smtplib, ssl
     from email.message import EmailMessage
     from email.utils import formataddr, make_msgid
@@ -4058,6 +4059,9 @@ def _send_mail(to, subject, text, reply_to="", bcc=""):
     if reply_to:
         m["Reply-To"] = reply_to
     m.set_content(text)
+    for fname, data, mime in (attach or []):
+        mt, st = mime.split("/", 1)
+        m.add_attachment(data, maintype=mt, subtype=st, filename=fname)
     rcpt = [to] + ([bcc] if bcc and bcc.lower() != to.lower() else [])
     try:
         ctx = ssl.create_default_context()
@@ -4137,6 +4141,120 @@ def _invite_send(request, code):
     with tx() as c:
         c.execute("UPDATE pool_invites SET sent=? WHERE code=?", (time.time(), code))
     applog("pool", f"Invitation sendt til {inv['email']}")
+
+
+# ------------------------------------------------------------------ reports ("✎ Report a problem"): kept on the host, mailed to its owner.
+# A member of a sharing sends its report to the host through the same call-out as the stock – no mail needed on the member's side.
+REPORT_DIR = os.path.join(DATA, "reports")
+_rep_tries: dict = {}
+
+
+def _report_png(raw):
+    import base64
+    raw = str(raw or "")
+    if raw.startswith("data:image/png;base64,"):
+        raw = raw.split(",", 1)[1]
+    try:
+        data = base64.b64decode(raw, validate=True)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "Billedet kan ikke læses")
+    if not data.startswith(b"\x89PNG") or len(data) > 8_000_000:
+        raise HTTPException(400, "Billedet skal være en PNG under 8 MB")
+    return data
+
+
+def _report_store(who, text, data):
+    os.makedirs(REPORT_DIR, exist_ok=True)
+    with tx() as c:
+        cur = c.execute("INSERT INTO reports(who, created, text) VALUES(?,?,?)", (str(who or "")[:60], time.time(), str(text or "")[:4000]))
+        rid = cur.lastrowid
+        mine = _meta(c, "share_email") or ""
+        ready = _smtp_ok(_smtp_conf(c))
+    with open(os.path.join(REPORT_DIR, f"{rid}.png"), "wb") as f:
+        f.write(data)
+    applog("report", f"Rapport #{rid} fra {who or 'denne app'}")
+    mailed = False
+    if ready and mine:
+        try:
+            first = (str(text or "").strip().splitlines() or [""])[0][:80]
+            _send_mail(mine, f"KOCH Spool – rapport fra {who or 'din app'}" + (f": {first}" if first else ""),
+                       f"{text or ''}\n\n— KOCH Spool Tracker · Indstillinger → System → Rapporter",
+                       attach=[(f"koch-spool-rapport-{rid}.png", data, "image/png")])
+            mailed = True
+        except HTTPException as e:
+            applog("report", f"Rapport #{rid} kunne ikke mailes: {e.detail}", "warn")
+    return rid, mailed
+
+
+@app.post("/api/report")
+def report_send(body: dict = Body(...)):
+    """Send a report: to the host of the sharing when this app is a member – else kept here (and mailed to the owner)."""
+    data, text = _report_png(body.get("png")), str(body.get("text") or "")[:4000]
+    with tx() as c:
+        cf = _pool_conf(c)
+        me = _meta(c, "share_name") or ""
+    if cf["url"] and cf["key"] and body.get("to") != "here":
+        import base64
+        req = urllib.request.Request(cf["url"].rstrip("/") + "/api/shared/pool/report", method="POST",
+                                     data=json.dumps({"png": base64.b64encode(data).decode(), "text": text, "name": me}).encode(),
+                                     headers={"User-Agent": "koch-spool", "Content-Type": "application/json", "Accept": "application/json", "X-Pool-Key": cf["key"]})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            try:
+                msg = json.loads(e.read()).get("detail")
+            except Exception:  # noqa: BLE001
+                msg = None
+            raise HTTPException(424, msg or f"Værten svarede HTTP {e.code}")
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(424, f"Kunne ikke nå {cf['joined_title'] or cf['url']}: {e}")
+        return {"ok": True, "where": "host", "to": cf["joined_title"] or ""}
+    rid, mailed = _report_store("", text, data)
+    return {"ok": True, "where": "here", "id": rid, "mailed": mailed}
+
+
+@app.post("/api/shared/pool/report")
+def pool_report_in(request: Request, body: dict = Body(...)):
+    """A member's report arrives at the host."""
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    t = time.time()
+    hits = [x for x in _rep_tries.get(ip, []) if t - x < 3600]
+    if len(hits) >= 20:
+        raise HTTPException(429, "For mange rapporter – vent en time")
+    _rep_tries[ip] = hits + [t]
+    with tx() as c:
+        m = _pool_member(c, request)
+    data = _report_png(body.get("png"))
+    rid, mailed = _report_store(m["name"], body.get("text"), data)
+    return {"ok": True, "id": rid, "mailed": mailed}
+
+
+@app.get("/api/reports")
+def reports_list():
+    with tx() as c:
+        return {"items": rows(c.execute("SELECT * FROM reports ORDER BY created DESC LIMIT 200"))}
+
+
+@app.get("/api/reports/{rid}.png")
+def report_img(rid: int):
+    pth = os.path.join(REPORT_DIR, f"{rid}.png")
+    if not os.path.exists(pth):
+        raise HTTPException(404, "Rapporten findes ikke")
+    with tx() as c:
+        c.execute("UPDATE reports SET seen=1 WHERE id=?", (rid,))
+    return FileResponse(pth, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.delete("/api/reports/{rid}")
+def report_del(rid: int):
+    with tx() as c:
+        c.execute("DELETE FROM reports WHERE id=?", (rid,))
+    try:
+        os.remove(os.path.join(REPORT_DIR, f"{rid}.png"))
+    except OSError:
+        pass
+    return {"ok": True}
 
 
 @app.post("/api/pool/invite/{code}/send")

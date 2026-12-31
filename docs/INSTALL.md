@@ -234,7 +234,9 @@ Something looks wrong? Press **✎ Report** at the bottom of any page (or next t
 2. Write briefly what is wrong and what you expected.
 3. Press **Save report (PNG)** – or **Copy the picture** and paste it straight into a mail or chat.
 
-The picture gets your text and the technical facts below it: version, page, language, browser, what the arrow points at, and the latest errors. Keys, passwords and invitation codes are never included, and empty fields stay empty. Nothing is sent by itself – you send the picture to whoever helps you.
+The picture gets your text and the technical facts below it: version, page, language, browser, what the arrow points at, and the latest errors. Keys, passwords and invitation codes are never included, and empty fields stay empty.
+
+**Send.** If you share stock with someone (you said *Yes, share* to their invitation), the button says **Send to Henrik** – the report goes to their app through the same connection as the stock, no mail needed on your side. Otherwise **Send the report** keeps it in your own app. Either way the receiving app lists it under **Settings → System → Reports** (picture, who, when, text), and mails it with the picture attached when a sender mail is set up. *Save as picture* and *Copy the picture* still work for anything else.
 
 ## KOCH Spool station (scale + NFC tags)
 

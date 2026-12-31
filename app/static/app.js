@@ -2338,6 +2338,7 @@ const settingsPage = async () => {
   </section>
   <section class="stab" data-tab="system">
   <h2>Generelt</h2><div class="card settings-rows"><div class="srow"><b>${L("Afstand")}</b><div class="row" style="align-items:center;gap:var(--sp-2)"><div class="tabs seg" id="spSeg">${[["0.65", L("Tæt")], ["0.8", L("Normal")], ["1", L("Luftig")]].map(([v, n]) => `<a href="#" data-sp="${v}">${n}</a>`).join("")}</div><span class="small muted">${L("Luften mellem kort, rækker og overskrifter i hele appen")}</span></div></div><div class="srow"><b>Sprog · Language</b><div><label class="f" style="max-width:20rem">Sprog for appen, labels og PDF'er<select id="lang"><option value="en" ${LANG === "en" ? "selected" : ""}>English</option><option value="da" ${LANG === "da" ? "selected" : ""}>Dansk</option></select></label></div></div><div class="srow"><b>Log</b><div class="small"><a class="btn sm" href="#/log">📋 Se log</a> <span class="muted">Hvad Part-DB, butikkerne, printerne, Brother og stregkode-opslag gjorde – og hvorfor noget ikke blev fundet.</span></div></div><div class="srow"><b>Sikkerhedskopi</b><div><a class="btn" href="/api/export">⬇️ Hent alle data (JSON)</a> <span class="small muted">Billeder ligger i containerens /data-volume.</span></div></div></div>
+  <h2>Rapporter</h2><div class="card" id="repCard"><div class="small muted">…</div></div>
   <h2>Opdatering</h2><div class="card" id="ptCard"><div class="small muted">…</div></div>
   <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div>Forbrug, indkøb og placering af dine ruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
@@ -2472,6 +2473,7 @@ const settingsPage = async () => {
   };
   loadShow();
   sharingSetup($("#shareSetup"));
+  reportsCard($("#repCard"));
   const spNow = () => { try { return localStorage.getItem("space") || "0.8"; } catch { return "0.8"; } };
   const spMark = () => $$("#spSeg a").forEach((a) => a.classList.toggle("on", a.dataset.sp === spNow()));
   $$("#spSeg a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); try { localStorage.setItem("space", a.dataset.sp); } catch {} document.documentElement.style.setProperty("--space", a.dataset.sp); spMark(); }));
@@ -3088,13 +3090,15 @@ async function reportProblem() {
       onclone: (d) => d.querySelectorAll("input,textarea").forEach((i) => { if (!i.value) i.placeholder = ""; }) });
   } catch (e) { toast(L("Kunne ikke tage billedet") + ": " + e.message, true); return; }
   const k = shot.width / vw;     // picture pixels per page pixel
+  const pinfo = VERSION.demo ? null : await api("/api/pool").catch(() => null);
+  const sendTo = pinfo && pinfo.member ? (pinfo.joined_title || L("værten")) : "";
   const shapes = []; let tool = "arrow", drag = null;
   const box = document.createElement("div"); box.id = "repBox";
   box.innerHTML = L`<div class="reptools"><b>Rapportér et problem</b><div class="tabs seg">${[["arrow", L("➚ Pil")], ["ring", L("◯ Ring")], ["text", L("T Tekst")]].map(([t, n]) => `<a href="#" data-rt="${t}" class="${t === tool ? "on" : ""}">${n}</a>`).join("")}</div>
       <button type="button" class="sm" id="repUndo">↶ Fortryd</button><button type="button" class="sm" id="repClr">Ryd</button><span class="small muted">Tegn en pil eller ring om det, det handler om – og skriv kort, hvad der er galt.</span></div>
     <div class="repstage"><canvas id="repCv"></canvas></div>
     <div class="repfoot"><textarea id="repTxt" rows="2" placeholder="${esc(L("Hvad er galt? Hvad forventede du?"))}"></textarea>
-      <div class="row" style="gap:.4rem"><button type="button" class="pri" id="repSave">Gem rapport (PNG)</button>${navigator.clipboard && window.ClipboardItem ? `<button type="button" id="repCopy">${L("Kopiér billedet")}</button>` : ""}<button type="button" id="repNo">Annullér</button></div></div>`;
+      <div class="row" style="gap:.4rem">${VERSION.demo ? "" : `<button type="button" class="pri" id="repSend">${sendTo ? L`Send til ${esc(sendTo)}` : L("Send rapporten")}</button>`}<button type="button" ${VERSION.demo ? 'class="pri"' : ""} id="repSave">Gem som billede</button>${navigator.clipboard && window.ClipboardItem ? `<button type="button" id="repCopy">${L("Kopiér billedet")}</button>` : ""}<button type="button" id="repNo">Annullér</button></div></div>`;
   document.body.append(box);
   const cv = $("#repCv"), cx = cv.getContext("2d");
   cv.width = shot.width; cv.height = shot.height;
@@ -3160,10 +3164,35 @@ async function reportProblem() {
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(b), download: fname() }); document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); close(); toast(L("Rapporten er gemt som billede – send den til den, der hjælper dig"));
   }, "image/png");
+  const sb = $("#repSend");
+  if (sb) sb.onclick = () => build().toBlob((bl) => {
+    const fr = new FileReader();
+    fr.onload = async () => {
+      sb.disabled = true; sb.textContent = L("Sender …");
+      try {
+        const r = await post("/api/report", { png: fr.result, text: $("#repTxt").value.trim() });
+        close();
+        toast(r.where === "host" ? L`Rapporten er sendt til ${r.to}` : r.mailed ? L("Rapporten er gemt under Indstillinger → System → Rapporter og mailet til dig") : L("Rapporten er gemt under Indstillinger → System → Rapporter"));
+      } catch (e) { sb.disabled = false; sb.textContent = L("Prøv igen"); toast(LS(e.message), true); }
+    };
+    fr.readAsDataURL(bl);
+  }, "image/png");
   const cp = $("#repCopy");
   if (cp) cp.onclick = () => build().toBlob(async (b) => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); close(); toast(L("Billedet er kopieret – sæt det ind i en mail eller chat")); } catch (e) { toast(L("Kunne ikke kopiere – brug Gem rapport"), true); } }, "image/png");
 }
 
+// Settings → System: the reports that came in – from people who share with you, and your own
+async function reportsCard(el) {
+  if (!el) return;
+  const r = await api("/api/reports").catch(() => ({ items: [] }));
+  el.innerHTML = r.items.length ? r.items.map((x) => `<div class="row sp repitem" style="gap:var(--sp-2);flex-wrap:nowrap;padding:var(--sp-1) 0;border-top:1px solid var(--line)">
+      <a href="/api/reports/${x.id}.png" target="_blank" rel="noopener"><img src="/api/reports/${x.id}.png" alt="" loading="lazy" style="width:7rem;height:4.5rem;object-fit:cover;object-position:top;border:1px solid var(--line);border-radius:6px"></a>
+      <div style="flex:1;min-width:0"><b>${esc(x.who || L("Fra denne app"))}</b> <span class="small muted">${dt(x.created)}</span>${x.seen ? "" : ` <span class="pill warn">${L("ny")}</span>`}
+        <div class="small" style="white-space:pre-line;overflow:hidden;max-height:3.2em">${esc((x.text || "").split("\n")[0] || L("(ingen tekst)"))}</div></div>
+      <div class="row" style="gap:.3rem;flex-wrap:nowrap"><a class="btn sm" href="/api/reports/${x.id}.png" download="koch-spool-rapport-${x.id}.png">${L("Hent")}</a><button class="sm" data-rdel="${x.id}" title="${esc(L("Slet rapporten"))}">✕</button></div></div>`).join("")
+    : `<p class="small muted" style="margin:0">${L("Ingen rapporter endnu. Når nogen, der deler med dig, trykker »✎ Rapportér« og »Send«, lander rapporten her – og i din mail, hvis afsendermailen er sat op.")}</p>`;
+  $$("[data-rdel]", el).forEach((b) => (b.onclick = async () => { await run(() => del(`/api/reports/${b.dataset.rdel}`), L("Slettet")); reportsCard(el); }));
+}
 function footer() {
   updBanner();
   $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · <a href="#" class="replink">✎ Rapportér</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "");
