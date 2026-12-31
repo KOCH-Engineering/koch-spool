@@ -845,3 +845,15 @@ def test_pool_host_and_member(srv):
     c.delete(f"/api/pool/member/{mid}")
     assert c.post("/api/shared/pool/sync", json={}, headers={"X-Pool-Key": key}).status_code == 401
     assert c.post("/api/pool/connect", json={"link": "https://example.com/api/shared/pool/ABCD-EFGH"}).status_code == 400   # a host can't also be a member
+
+
+# ---------------- a member sends its list only when it changed – a call with just the fingerprint keeps the host's copy
+def test_pool_sync_unchanged_keeps_list(srv):
+    s, c = srv
+    inv = c.post("/api/pool/invite", json={"name": "Kim"}).json()
+    key = c.post("/api/shared/pool/join", json={"code": inv["code"]}).json()["key"]
+    items = [{"brand": "Bambu", "name": "PLA Red", "type": "PLA", "color": "#c00", "grams": 850}]
+    r = c.post("/api/shared/pool/sync", json={"hash": "h1", "items": items}, headers={"X-Pool-Key": key}).json()
+    assert r["have"] == "h1"
+    r = c.post("/api/shared/pool/sync", json={"hash": "h1"}, headers={"X-Pool-Key": key}).json()
+    assert r["have"] == "h1" and c.get("/api/pool/stock").json()["members"][0]["items"][0]["grams"] == 850

@@ -381,17 +381,16 @@
   <div class="kicker">Sharing with friends</div>
   <h2>Who has black PETG? Ask your friends' stock.</h2>
   <div class="bar"></div>
-  <p class="lead" style="margin-bottom:4mm">Friends who also run KOCH Spool Tracker can see each other's filament – brand, material, colour and grams left, and if you choose, the number of spools and where they are. Never prices. There are two ways, and you can use both.</p>
-  <div class="grid2">
-    <div class="tile"><div class="ic">🔗</div><h3>Trusted people – app to app</h3><p>Each person gets their own link with a key, and the two apps fetch straight from each other. Best when both apps can be reached from outside. Take a link back at any time; the card shows ✓ <i>link works</i> both ways.</p></div>
-    <div class="tile"><div class="ic">👥</div><h3>A shared pool – no open ports</h3><p>One app is the host; the others paste an invitation link and only <b>call out</b> to it every 15 minutes. A member behind a router with no open ports – or without Cloudflare – can still share. Only the host must be reachable.</p></div>
+  <p class="lead" style="margin-bottom:4mm">Friends who also run KOCH Spool Tracker see each other's filament – brand, material, colour and grams left, and if you choose, the number of spools and where they are. Never prices. Sharing always goes both ways: one invitation, one yes.</p>
+  <div class="grid3">
+    <div class="tile"><div class="ic">✉️</div><h3>1 · Name and e-mail</h3><p>Settings → Sharing → <b>Share with others</b>: type your friend's name and e-mail and press <b>Send invitation</b>. The mail is written for you.</p></div>
+    <div class="tile"><div class="ic">👆</div><h3>2 · One click, one yes</h3><p>Your friend clicks the link, opens their own app and presses <b>Yes, share</b>. Nothing to copy, no codes, nothing to set up the other way.</p></div>
+    <div class="tile"><div class="ic">👥</div><h3>3 · Both see both</h3><p>On <b>Stock</b>: <i>My stock · Kim · All</i> with a “Who has …?” search – and your AI assistant can ask too, through MCP.</p></div>
   </div>
-  <div class="grid3" style="margin-top:4mm">
-    <div class="tile"><div class="ic">🎟️</div><h3>One invitation per person</h3><p>A short code like <code>ABCD-EFGH</code> in a link. It works once, for 7 days – then the member's app gets a long key of its own.</p></div>
-    <div class="tile"><div class="ic">🗝️</div><h3>The host decides</h3><p>The host sees who is in the pool and when they last synced (✓/✕), and can remove anyone – their key stops working at once.</p></div>
-    <div class="tile"><div class="ic">🏠</div><h3>No central server</h3><p>Every group has its own host – a club, a workshop, a few friends. The host can see everything in its pool, so pick one you trust.</p></div>
+  <div class="grid2" style="margin-top:4mm">
+    <div class="tile"><div class="ic">🏠</div><h3>No open ports for your friend</h3><p>The one who invites is the host. Your friend's app only <b>calls out</b> to it every 15 minutes with its stock and gets yours back – it works behind an ordinary home router, without Cloudflare.</p></div>
+    <div class="tile"><div class="ic">🗝️</div><h3>Yours to stop</h3><p>An invitation works once, for 7 days. Each friend gets a key of their own, and one tap stops the sharing. No central server – every group has its own host.</p></div>
   </div>
-  <p class="small" style="margin-top:4mm">Set it up under <b>Settings → Sharing</b>. Friends show as tabs on <b>Stock</b> (<i>My stock · Kim · All</i>, with a “Who has …” search) and to your AI assistant through MCP. If the host's app is behind a login such as Cloudflare Access, let <code>/api/shared/</code> through – the install guide shows how.</p>
   <svg viewBox="0 0 600 230" style="width:100%;margin-top:6mm" font-family="inherit" aria-label="A shared pool: members call out to the host">
     <defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker></defs>
     <rect x="220" y="80" width="160" height="70" rx="10" fill="#fff7f0" stroke="#e8590c" stroke-width="2"/>

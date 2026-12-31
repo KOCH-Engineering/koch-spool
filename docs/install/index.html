@@ -205,19 +205,82 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <td>A second address for the demo, e.g. <code>demo.yourdomain.com</code>, then tick <em>The demo is on</em>. Off by default.</td>
 </tr>
 <tr>
-<td><strong>Trusted people</strong></td>
-<td>Settings → Sharing → <em>Trusted people</em></td>
-<td>Add a person, send them the link, and paste theirs – then you see each other's stock.</td>
-</tr>
-<tr>
-<td><strong>Shared pool</strong></td>
-<td>Settings → Sharing → <em>Shared pool</em></td>
-<td>For people who can't reach each other directly (e.g. behind a router with no open ports). One app is the host and must be reachable from outside; the others paste an invitation link and only call out to it every 15 minutes.</td>
+<td><strong>Share with others</strong></td>
+<td>Settings → Sharing → <em>Share with others</em></td>
+<td>Type a friend's name and e-mail and press <em>Send invitation</em>. They click the link and press <em>Yes, share</em> – then you both see each other's stock. See <a href="#sharing-stock-with-friends">Sharing stock with friends</a>.</td>
 </tr>
 </tbody>
 </table>
-<p><strong>Sharing your stock with trusted people – if your app is behind a login (Cloudflare Access).</strong> A friend's app fetches your stock from <code>https://&lt;your address&gt;/api/shared/stock</code> with its own key – and if your app hosts a shared pool, the members sync through <code>https://&lt;your address&gt;/api/shared/pool/…</code>. A login page in front of your app stops that. In Cloudflare: <em>Zero Trust → Access → Applications → Add an application → Self-hosted</em>, domain = your app's address, <strong>path</strong> = <code>api/shared/</code>, and a policy with action <strong>Bypass</strong> and include <strong>Everyone</strong>. Only the addresses under <code>/api/shared/</code> go past the login; each still needs the friend's or member's own key, and it only shows what you chose to share (never prices or K-numbers).</p>
 <p>Only the <strong>access code</strong> (<code>ACCESS_CODE</code>) is set when installing – the one-command install makes one for you.</p>
+<h2 id="sharing-stock-with-friends">Sharing stock with friends</h2>
+<p>Friends who also run KOCH Spool Tracker can see each other's filament: brand, name, material, colour and grams left – and, if you tick it, the number of spools and where they are. <strong>Never prices, values, notes or K-numbers.</strong> Sharing always goes <strong>both ways</strong>: one invitation, one <em>yes</em>, and you both see each other.</p>
+<h3 id="how-to-share-step-by-step">How to share – step by step</h3>
+<p><strong>You (the one who invites):</strong></p>
+<ol>
+<li>Open your app → <strong>Settings → Sharing → Share with others</strong>.</li>
+<li>Type <strong>your own name</strong> in <em>My name, as the others see it</em> (e.g. <code>Henrik</code>). Optionally your e-mail, to get a copy of each invitation.</li>
+<li>Tick what you share: <em>Share number of spools</em>, <em>Share locations</em> (off by default).</li>
+<li>In the row below, type your friend's <strong>name</strong> (the short name you want in your lists, e.g. <code>Kim</code>) and <strong>e-mail</strong>, and press <strong>✉️ Send invitation</strong>.</li>
+<li>Your mail program opens with the mail written for you (Danish and English). Press <strong>Send</strong>. The app can't send mail by itself, so this step is yours.</li>
+<li>Your friend now shows as <em>invited · waiting for a yes</em>. You can <em>Send again</em>, <em>Copy link</em> (e.g. for a text message) or delete the invitation with ✕.</li>
+</ol>
+<p><strong>Your friend (the one who is invited):</strong></p>
+<ol>
+<li>Click the link in the mail. A page opens: <em>Henrik would like to share filament stock with you</em>.</li>
+<li>The first time, type the address of <strong>your own</strong> KOCH Spool Tracker – the one you usually open, e.g. <code>http://192.168.1.20:8000</code>. The browser remembers it for next time.</li>
+<li>Press <strong>Open my app and share</strong>. Your own app opens with <em>Share filament stock with Henrik?</em></li>
+<li>Check your name (that is what Henrik sees) and press <strong>Yes, share</strong>.</li>
+<li>Done. Within a few seconds you both see each other under <strong>Stock</strong> (tabs <em>My stock · Henrik · All</em>, with a <em>Who has …?</em> search).</li>
+</ol>
+<h3 id="how-it-works">How it works</h3>
+<ul>
+<li>The app that invites is the <strong>host</strong>. It is the shared store: every member's app <strong>calls out</strong> to it every 15 minutes with its own stock (as JSON) and gets everyone else's back in the same call.</li>
+<li>So <strong>only the host must be reachable from outside</strong> (e.g. through Cloudflare, an open port or a web host). The members need <strong>no open ports, no fixed address and no Cloudflare</strong> – a friend behind an ordinary home router can share.</li>
+<li>The address your friend types in step 2 is only used by <strong>their own browser on their own network</strong> to jump into their own app. It is never sent to you.</li>
+<li>Each invitation is a short code like <code>ABCD-EFGH</code> in the link. It works <strong>once, for 7 days</strong>. When your friend says yes, their app gets a long key of its own; the code is then used up.</li>
+<li>More people: invite each one the same way. Everyone in the group sees everyone.</li>
+<li><strong>The host can see everything in its group.</strong> Pick a host you trust – there is no central server, every group has its own.</li>
+</ul>
+<h3 id="stopping">Stopping</h3>
+<ul>
+<li><strong>The host:</strong> ✕ next to a person stops the sharing with them at once – their key stops working.</li>
+<li><strong>A member:</strong> <em>Stop sharing</em> in Settings → Sharing. A new invitation sets it up again.</li>
+</ul>
+<h3 id="if-the-hosts-app-is-behind-a-login-cloudflare-access">If the host's app is behind a login (Cloudflare Access)</h3>
+<p>The members' apps reach the host on <code>https://&lt;host address&gt;/api/shared/…</code>. A login page in front of the app stops that. In Cloudflare: <em>Zero Trust → Access → Applications → Create new application → Self-hosted</em>, application name e.g. <code>KOCH Spool – sharing</code>, public hostname = your app's address, <strong>path</strong> = <code>api/shared/</code>, and a policy with action <strong>Bypass</strong> and include <strong>Everyone</strong>. Session duration doesn't matter. Only the addresses under <code>/api/shared/</code> go past the login, and each still needs a member's own key.</p>
+<h3 id="when-something-doesnt-work">When something doesn't work</h3>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>✓ <em>sharing · updated 13:05</em></td>
+<td>All good – the last exchange was at that time.</td>
+</tr>
+<tr>
+<td>✕ <em>not heard from since …</em> (host)</td>
+<td>The member's app hasn't called for over 3 hours – it may be switched off.</td>
+</tr>
+<tr>
+<td>✕ <em>not sharing right now</em> (member) with a message</td>
+<td>The host couldn't be reached, or the member was removed. The message says which.</td>
+</tr>
+<tr>
+<td><em>The invitation no longer works</em></td>
+<td>Used, deleted or over 7 days old – ask for a new one.</td>
+</tr>
+<tr>
+<td><em>… is behind a login (e.g. Cloudflare Access)</em></td>
+<td>The host must let <code>/api/shared/</code> through – see above.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-older-way-trusted-people-with-direct-links">The older way: trusted people with direct links</h3>
+<p>Before invitations there were <em>trusted people</em>: one link each way, and both apps had to be reachable from outside. Links you already have keep working and are shown under Settings → Sharing → <em>Trusted people – direct links</em>.</p>
 <h2 id="koch-spool-station-scale-nfc-tags">KOCH Spool station (scale + NFC tags)</h2>
 <p>Optional: a small Raspberry Pi next to the printers with a <strong>DYMO USB scale</strong> (M5, M10 …) and an <strong>ACS ACR1552U</strong> NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets <strong>📶 Write NFC tag</strong>, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.</p>
 <h3 id="what-to-buy">What to buy</h3>

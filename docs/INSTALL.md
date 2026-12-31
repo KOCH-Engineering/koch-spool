@@ -165,12 +165,64 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 | **Part-DB** | Settings → Sources → *Import from Part-DB* | Part-DB's **internal** address (e.g. `http://192.168.1.10:80`, not an address behind a login) and an API token (in Part-DB: your user name → API tokens, read access). If Part-DB answers "400 Bad Request", also type the name it answers to, e.g. `partdb.yourdomain.com`. |
 | **Install updates at once (Portainer)** | Settings → System → *Updates* | Only with Portainer: its address and an access token. With the one-command install, updates come by themselves every hour. |
 | **Live demo** | Settings → Sharing → *Demo* | A second address for the demo, e.g. `demo.yourdomain.com`, then tick *The demo is on*. Off by default. |
-| **Trusted people** | Settings → Sharing → *Trusted people* | Add a person, send them the link, and paste theirs – then you see each other's stock. |
-| **Shared pool** | Settings → Sharing → *Shared pool* | For people who can't reach each other directly (e.g. behind a router with no open ports). One app is the host and must be reachable from outside; the others paste an invitation link and only call out to it every 15 minutes. |
-
-**Sharing your stock with trusted people – if your app is behind a login (Cloudflare Access).** A friend's app fetches your stock from `https://<your address>/api/shared/stock` with its own key – and if your app hosts a shared pool, the members sync through `https://<your address>/api/shared/pool/…`. A login page in front of your app stops that. In Cloudflare: *Zero Trust → Access → Applications → Add an application → Self-hosted*, domain = your app's address, **path** = `api/shared/`, and a policy with action **Bypass** and include **Everyone**. Only the addresses under `/api/shared/` go past the login; each still needs the friend's or member's own key, and it only shows what you chose to share (never prices or K-numbers).
+| **Share with others** | Settings → Sharing → *Share with others* | Type a friend's name and e-mail and press *Send invitation*. They click the link and press *Yes, share* – then you both see each other's stock. See [Sharing stock with friends](#sharing-stock-with-friends). |
 
 Only the **access code** (`ACCESS_CODE`) is set when installing – the one-command install makes one for you.
+
+## Sharing stock with friends
+
+Friends who also run KOCH Spool Tracker can see each other's filament: brand, name, material, colour and grams left – and, if you tick it, the number of spools and where they are. **Never prices, values, notes or K-numbers.** Sharing always goes **both ways**: one invitation, one *yes*, and you both see each other.
+
+### How to share – step by step
+
+**You (the one who invites):**
+
+1. Open your app → **Settings → Sharing → Share with others**.
+2. Type **your own name** in *My name, as the others see it* (e.g. `Henrik`). Optionally your e-mail, to get a copy of each invitation.
+3. Tick what you share: *Share number of spools*, *Share locations* (off by default).
+4. In the row below, type your friend's **name** (the short name you want in your lists, e.g. `Kim`) and **e-mail**, and press **✉️ Send invitation**.
+5. Your mail program opens with the mail written for you (Danish and English). Press **Send**. The app can't send mail by itself, so this step is yours.
+6. Your friend now shows as *invited · waiting for a yes*. You can *Send again*, *Copy link* (e.g. for a text message) or delete the invitation with ✕.
+
+**Your friend (the one who is invited):**
+
+1. Click the link in the mail. A page opens: *Henrik would like to share filament stock with you*.
+2. The first time, type the address of **your own** KOCH Spool Tracker – the one you usually open, e.g. `http://192.168.1.20:8000`. The browser remembers it for next time.
+3. Press **Open my app and share**. Your own app opens with *Share filament stock with Henrik?*
+4. Check your name (that is what Henrik sees) and press **Yes, share**.
+5. Done. Within a few seconds you both see each other under **Stock** (tabs *My stock · Henrik · All*, with a *Who has …?* search).
+
+### How it works
+
+- The app that invites is the **host**. It is the shared store: every member's app **calls out** to it every 15 minutes with its own stock (as JSON) and gets everyone else's back in the same call.
+- So **only the host must be reachable from outside** (e.g. through Cloudflare, an open port or a web host). The members need **no open ports, no fixed address and no Cloudflare** – a friend behind an ordinary home router can share.
+- The address your friend types in step 2 is only used by **their own browser on their own network** to jump into their own app. It is never sent to you.
+- Each invitation is a short code like `ABCD-EFGH` in the link. It works **once, for 7 days**. When your friend says yes, their app gets a long key of its own; the code is then used up.
+- More people: invite each one the same way. Everyone in the group sees everyone.
+- **The host can see everything in its group.** Pick a host you trust – there is no central server, every group has its own.
+
+### Stopping
+
+- **The host:** ✕ next to a person stops the sharing with them at once – their key stops working.
+- **A member:** *Stop sharing* in Settings → Sharing. A new invitation sets it up again.
+
+### If the host's app is behind a login (Cloudflare Access)
+
+The members' apps reach the host on `https://<host address>/api/shared/…`. A login page in front of the app stops that. In Cloudflare: *Zero Trust → Access → Applications → Create new application → Self-hosted*, application name e.g. `KOCH Spool – sharing`, public hostname = your app's address, **path** = `api/shared/`, and a policy with action **Bypass** and include **Everyone**. Session duration doesn't matter. Only the addresses under `/api/shared/` go past the login, and each still needs a member's own key.
+
+### When something doesn't work
+
+| What you see | What it means |
+|---|---|
+| ✓ *sharing · updated 13:05* | All good – the last exchange was at that time. |
+| ✕ *not heard from since …* (host) | The member's app hasn't called for over 3 hours – it may be switched off. |
+| ✕ *not sharing right now* (member) with a message | The host couldn't be reached, or the member was removed. The message says which. |
+| *The invitation no longer works* | Used, deleted or over 7 days old – ask for a new one. |
+| *… is behind a login (e.g. Cloudflare Access)* | The host must let `/api/shared/` through – see above. |
+
+### The older way: trusted people with direct links
+
+Before invitations there were *trusted people*: one link each way, and both apps had to be reachable from outside. Links you already have keep working and are shown under Settings → Sharing → *Trusted people – direct links*.
 
 ## KOCH Spool station (scale + NFC tags)
 

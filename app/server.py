@@ -3826,9 +3826,14 @@ def pool_sync_in(request: Request, body: dict = Body(...)):
     """A member sends its own stock and gets everyone else's back."""
     with tx() as c:
         m = _pool_member(c, request)
-        items = _clean_items(body.get("items"))
-        c.execute("UPDATE pool_members SET seen=?, items=?, generated=? WHERE id=?", (now(), json.dumps(items), str(body.get("generated") or "")[:40], m["id"]))
-        return {"pool": _pool_conf(c)["title"], "members": _pool_others(c, skip_id=m["id"])}
+        if "items" in body:
+            items = _clean_items(body.get("items"))
+            c.execute("UPDATE pool_members SET seen=?, items=?, generated=? WHERE id=?", (now(), json.dumps(items), str(body.get("hash") or "")[:64], m["id"]))
+        else:   # "nothing changed since last time": keep the list, just note that they called
+            c.execute("UPDATE pool_members SET seen=? WHERE id=?", (now(), m["id"]))
+        # the member learns whether its last list arrived; if not (e.g. the host was restored from a backup) it sends it all again
+        have = one(c, "SELECT generated FROM pool_members WHERE id=?", m["id"])["generated"] or ""
+        return {"pool": _pool_conf(c)["title"], "have": have, "members": _pool_others(c, skip_id=m["id"])}
 
 
 @app.post("/api/shared/pool/leave")
@@ -3851,7 +3856,13 @@ def pool_sync_out(force=False):
             return None
         if not force and _pool_cache.get("t") and time.time() - _pool_cache["t"] < 300:
             return _pool_cache["data"]
-        payload = {"name": _meta(c, "share_name") or APP_NAME, "generated": now(), "items": _share_items(c, cf["counts"], cf["locations"])}
+        items = _share_items(c, cf["counts"], cf["locations"])
+        import hashlib
+        h = hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:32]
+        # only the list when it changed since the host last got it – otherwise just its fingerprint (the call still fetches the others)
+        payload = {"name": _meta(c, "share_name") or APP_NAME, "hash": h}
+        if h != (_meta(c, "pool_sent_hash") or ""):
+            payload["items"] = items
     req = urllib.request.Request(cf["url"].rstrip("/") + "/api/shared/pool/sync", data=json.dumps(payload).encode(), method="POST",
                                  headers={"User-Agent": "koch-spool", "Accept": "application/json", "Content-Type": "application/json", "X-Pool-Key": cf["key"]})
     err, data = "", None
@@ -3862,7 +3873,7 @@ def pool_sync_out(force=False):
             err = "Poolens vært ligger bag et login (fx Cloudflare Access). Værten skal lade /api/shared/ komme igennem uden login"
         else:
             d = json.loads(raw)
-            data = {"pool": str(d.get("pool") or "")[:60], "synced": now(),
+            data = {"pool": str(d.get("pool") or "")[:60], "synced": now(), "have": str(d.get("have") or ""),
                     "members": [{"name": str(m.get("name") or "")[:60], "host": bool(m.get("host")), "synced": m.get("synced"), "items": _clean_items(m.get("items"))}
                                 for m in (d.get("members") or [])[:50] if isinstance(m, dict)]}
     except urllib.error.HTTPError as e:
@@ -3878,6 +3889,7 @@ def pool_sync_out(force=False):
             _set_meta(c, "pool_last_err", "")
             _set_meta(c, "pool_joined_title", data["pool"])
             _set_meta(c, "pool_data", json.dumps(data))
+            _set_meta(c, "pool_sent_hash", h if data.get("have") == h else "")
         else:
             _set_meta(c, "pool_last_err", err)
     if data:
@@ -4041,7 +4053,7 @@ def pool_disconnect():
         except Exception:  # noqa: BLE001
             pass
     with tx() as c:
-        for k in ("pool_url", "pool_key", "pool_joined_title", "pool_last_ok", "pool_last_err", "pool_data"):
+        for k in ("pool_url", "pool_key", "pool_joined_title", "pool_last_ok", "pool_last_err", "pool_data", "pool_sent_hash"):
             _set_meta(c, k, "")
     _pool_cache.clear()
     return {"ok": True}
