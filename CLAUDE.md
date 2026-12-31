@@ -11,7 +11,7 @@ Rules for anyone (people or AI assistants) changing this app. The layout rules a
 - Check it yourself before handing it over: render the page (PC and phone width), measure alignment and overflow (nothing may stick out of its box), read the text in both languages.
 - Example text in a field must never look like a filled-in value.
 - **Never colour alone** for a state (colour-blind users): words plus a shape – a pill with ✓/✕ icon and text such as "connected" / "not found" – not small red/green dots.
-- **Icons: one set only** – Tabler Icons (MIT, `app/static/icons/LICENSE-tabler.txt`), in `IC` at the top of `app/static/app.js`; our own K001 label and 3D printer are drawn in the same line style. Never a manila/price-tag icon for labels, never hand-drawn one-offs, never emoji mixed with line icons (emoji written in texts are swapped for `IC` icons automatically).
+- **Icons: one set only** – Tabler Icons (MIT, `app/static/icons/LICENSE-tabler.txt`), in `IC` at the top of `app/static/app.js`; our own K001 label (lettered in Varela Round, a free VAG Rounded look) and 3D printer are drawn in the same line style. Never a manila/price-tag icon for labels, never hand-drawn one-offs, never emoji mixed with line icons (emoji written in texts are swapped for `IC` icons automatically).
 
 ## Other users' setups
 
