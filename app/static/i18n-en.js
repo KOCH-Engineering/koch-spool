@@ -47,6 +47,7 @@ window.I18N_EN = {
   "Vej": "Weigh",
   "Printere og udstyr": "Printers & devices",
   "nyeste version": "latest version",
+  "~Personens app ligger bag et login (fx Cloudflare Access). De skal lade adressen /api/shared/ komme igennem uden login – se vejledningen under »Del med betroede«": "Their app sits behind a login (e.g. Cloudflare Access). They must let the address /api/shared/ through without a login – see the guide under »Share with trusted people«",
   "Labels til placeringerne:": "Labels for the locations:", "Bruges, når du printer labels til placeringerne med printer-knapperne nedenfor": "Used when you print labels for the locations with the printer buttons below",
   "Rækkefølge": "Order", "Sortér: materiale": "Sort: material", "Sortér: navn": "Sort: name", "Sortér: mærke": "Sort: brand",
   "Sortér: mest på lager": "Sort: most in stock", "Sortér: mindst på lager": "Sort: least in stock",

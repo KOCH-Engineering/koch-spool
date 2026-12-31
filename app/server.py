@@ -3640,11 +3640,17 @@ def trusted_stock(tid: int, fresh: int = 0):
     url = f"{t['their_url'].rstrip('/')}/api/shared/stock?{urllib.parse.urlencode({'t': t['their_token']})}"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "koch-spool", "Accept": "application/json"}), timeout=10) as r:
-            data = json.loads(r.read())
+            raw, final = r.read(), r.geturl()
+        if "cloudflareaccess.com" in final or raw.lstrip()[:1] == b"<":
+            # their app sits behind a login (e.g. Cloudflare Access) – their server must let /api/shared/ through
+            raise HTTPException(424, "Personens app ligger bag et login (fx Cloudflare Access). De skal lade adressen /api/shared/ komme igennem uden login – se vejledningen under »Del med betroede«")
+        data = json.loads(raw)
+    except HTTPException:
+        raise
     except urllib.error.HTTPError as e:
-        raise HTTPException(502, "Linket virker ikke længere – bed om et nyt" if e.code == 401 else f"Kunne ikke hente lageret: HTTP {e.code}")
+        raise HTTPException(424, "Linket virker ikke længere – bed om et nyt" if e.code == 401 else f"Kunne ikke hente lageret: HTTP {e.code}")
     except Exception as e:  # noqa: BLE001
-        raise HTTPException(502, f"Kunne ikke nå {t['their_url']}: {e}")
+        raise HTTPException(424, f"Kunne ikke nå {t['their_url']}: {e}")
     out = {"owner": str(data.get("owner") or t["name"])[:60], "generated": data.get("generated"), "fetched": now(),
            "items": [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
                      for it in (data.get("items") or [])[:5000] if isinstance(it, dict)]}

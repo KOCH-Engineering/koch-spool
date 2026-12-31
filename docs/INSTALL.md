@@ -167,6 +167,8 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 | **Live demo** | Settings → Sharing → *Demo* | A second address for the demo, e.g. `demo.yourdomain.com`, then tick *The demo is on*. Off by default. |
 | **Trusted people** | Stock → 👥 *Trusted people* | Add a person, send them the link, and paste theirs – then you see each other's stock. |
 
+**Sharing your stock with trusted people – if your app is behind a login (Cloudflare Access).** A friend's app fetches your stock from `https://<your address>/api/shared/stock` with its own key. A login page in front of your app stops that. In Cloudflare: *Zero Trust → Access → Applications → Add an application → Self-hosted*, domain = your app's address, **path** = `api/shared/`, and a policy with action **Bypass** and include **Everyone**. Only that one address goes past the login; it still needs the friend's key, and it only shows what you chose to share (never prices or K-numbers).
+
 Only the **access code** (`ACCESS_CODE`) is set when installing – the one-command install makes one for you.
 
 ## KOCH Spool station (scale + NFC tags)
