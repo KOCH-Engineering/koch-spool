@@ -377,12 +377,45 @@
   <div class="foot"><span>KOCH Spool Tracker</span><span>11</span></div>
 </section>
 
+<section class="page" id="sharing">
+  <div class="kicker">Sharing with friends</div>
+  <h2>Who has black PETG? Ask your friends' stock.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">Friends who also run KOCH Spool Tracker can see each other's filament – brand, material, colour and grams left, and if you choose, the number of spools and where they are. Never prices. There are two ways, and you can use both.</p>
+  <div class="grid2">
+    <div class="tile"><div class="ic">🔗</div><h3>Trusted people – app to app</h3><p>Each person gets their own link with a key, and the two apps fetch straight from each other. Best when both apps can be reached from outside. Take a link back at any time; the card shows ✓ <i>link works</i> both ways.</p></div>
+    <div class="tile"><div class="ic">👥</div><h3>A shared pool – no open ports</h3><p>One app is the host; the others paste an invitation link and only <b>call out</b> to it every 15 minutes. A member behind a router with no open ports – or without Cloudflare – can still share. Only the host must be reachable.</p></div>
+  </div>
+  <div class="grid3" style="margin-top:4mm">
+    <div class="tile"><div class="ic">🎟️</div><h3>One invitation per person</h3><p>A short code like <code>ABCD-EFGH</code> in a link. It works once, for 7 days – then the member's app gets a long key of its own.</p></div>
+    <div class="tile"><div class="ic">🗝️</div><h3>The host decides</h3><p>The host sees who is in the pool and when they last synced (✓/✕), and can remove anyone – their key stops working at once.</p></div>
+    <div class="tile"><div class="ic">🏠</div><h3>No central server</h3><p>Every group has its own host – a club, a workshop, a few friends. The host can see everything in its pool, so pick one you trust.</p></div>
+  </div>
+  <p class="small" style="margin-top:4mm">Pool members show on <b>Trusted people</b>, as tabs on <b>Stock</b> (<i>My stock · Kim · All</i>) and to your AI assistant through MCP. If the host's app is behind a login such as Cloudflare Access, let <code>/api/shared/</code> through – the install guide shows how.</p>
+  <svg viewBox="0 0 600 230" style="width:100%;margin-top:6mm" font-family="inherit" aria-label="A shared pool: members call out to the host">
+    <defs><marker id="pa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker></defs>
+    <rect x="220" y="80" width="160" height="70" rx="10" fill="#fff7f0" stroke="#e8590c" stroke-width="2"/>
+    <text x="300" y="108" text-anchor="middle" font-size="15" font-weight="700" fill="#1f2933">Host</text>
+    <text x="300" y="127" text-anchor="middle" font-size="11" fill="#5f6b7a">KOCH Spool Tracker</text>
+    <text x="300" y="141" text-anchor="middle" font-size="11" fill="#5f6b7a">reachable from outside</text>
+    <g font-size="12" fill="#1f2933" text-anchor="middle">
+      <rect x="20" y="20" width="140" height="54" rx="9" fill="#fff" stroke="#1f2933" stroke-width="1.5"/><text x="90" y="44" font-weight="700">Member</text><text x="90" y="61" font-size="10.5" fill="#5f6b7a">no open ports</text>
+      <rect x="20" y="156" width="140" height="54" rx="9" fill="#fff" stroke="#1f2933" stroke-width="1.5"/><text x="90" y="180" font-weight="700">Member</text><text x="90" y="197" font-size="10.5" fill="#5f6b7a">behind a router</text>
+      <rect x="440" y="88" width="140" height="54" rx="9" fill="#fff" stroke="#1f2933" stroke-width="1.5"/><text x="510" y="112" font-weight="700">Member</text><text x="510" y="129" font-size="10.5" fill="#5f6b7a">anywhere</text>
+    </g>
+    <g stroke="#e8590c" stroke-width="2" fill="none" marker-end="url(#pa)"><path d="M160 54 L218 92"/><path d="M160 176 L218 140"/><path d="M440 115 L382 115"/></g>
+    <g font-size="10" fill="#5f6b7a"><text x="196" y="62" text-anchor="middle">calls out</text><text x="196" y="178" text-anchor="middle">calls out</text><text x="411" y="106" text-anchor="middle">calls out</text></g>
+    <text x="300" y="20" text-anchor="middle" font-size="10.5" fill="#5f6b7a">every 15 min: send my stock · get everyone else's</text>
+  </svg>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>12</span></div>
+</section>
+
 <section class="page land" id="overview">
   <div class="kicker">How it fits together</div>
   <h2 style="margin-bottom:2mm">One server in your workshop – everything else is optional.</h2>
   <p class="lead" style="max-width:none;margin:0 0 3mm;font-size:13px">Everything talks on your own network; the printers and Part-DB are only read. The internet is only used for new versions, AI look-ups with your own key and makers' product pages – and, if you want, a Cloudflare tunnel for your phone away from home.</p>
   <img src="img/diagram.svg" alt="Block diagram: phone and PC, the KOCH Spool server, Prusa printers, Brother label printer, the KOCH Spool station with scale and NFC reader, Part-DB, and GitHub, OpenRouter, makers and Cloudflare on the internet – with what goes which way on each line" style="display:block;height:146mm;margin:0 auto">
-  <div class="foot"><span>KOCH Spool Tracker</span><span>12</span></div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>13</span></div>
 </section>
 
 </body>

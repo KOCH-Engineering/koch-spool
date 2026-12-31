@@ -209,9 +209,14 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <td>Stock → 👥 <em>Trusted people</em></td>
 <td>Add a person, send them the link, and paste theirs – then you see each other's stock.</td>
 </tr>
+<tr>
+<td><strong>Shared pool</strong></td>
+<td>Stock → 👥 <em>Trusted people</em> → <em>Shared pool</em></td>
+<td>For people who can't reach each other directly (e.g. behind a router with no open ports). One app is the host and must be reachable from outside; the others paste an invitation link and only call out to it every 15 minutes.</td>
+</tr>
 </tbody>
 </table>
-<p><strong>Sharing your stock with trusted people – if your app is behind a login (Cloudflare Access).</strong> A friend's app fetches your stock from <code>https://&lt;your address&gt;/api/shared/stock</code> with its own key. A login page in front of your app stops that. In Cloudflare: <em>Zero Trust → Access → Applications → Add an application → Self-hosted</em>, domain = your app's address, <strong>path</strong> = <code>api/shared/</code>, and a policy with action <strong>Bypass</strong> and include <strong>Everyone</strong>. Only that one address goes past the login; it still needs the friend's key, and it only shows what you chose to share (never prices or K-numbers).</p>
+<p><strong>Sharing your stock with trusted people – if your app is behind a login (Cloudflare Access).</strong> A friend's app fetches your stock from <code>https://&lt;your address&gt;/api/shared/stock</code> with its own key – and if your app hosts a shared pool, the members sync through <code>https://&lt;your address&gt;/api/shared/pool/…</code>. A login page in front of your app stops that. In Cloudflare: <em>Zero Trust → Access → Applications → Add an application → Self-hosted</em>, domain = your app's address, <strong>path</strong> = <code>api/shared/</code>, and a policy with action <strong>Bypass</strong> and include <strong>Everyone</strong>. Only the addresses under <code>/api/shared/</code> go past the login; each still needs the friend's or member's own key, and it only shows what you chose to share (never prices or K-numbers).</p>
 <p>Only the <strong>access code</strong> (<code>ACCESS_CODE</code>) is set when installing – the one-command install makes one for you.</p>
 <h2 id="koch-spool-station-scale-nfc-tags">KOCH Spool station (scale + NFC tags)</h2>
 <p>Optional: a small Raspberry Pi next to the printers with a <strong>DYMO USB scale</strong> (M5, M10 …) and an <strong>ACS ACR1552U</strong> NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets <strong>📶 Write NFC tag</strong>, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.</p>
