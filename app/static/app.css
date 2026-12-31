@@ -629,3 +629,7 @@ h2 .pill,h2 button{font-weight:400}
    so the air is given in whole pixels as well, never less than 3px round the letters */
 .kbox.sm{font-size:.95em;padding:max(3px,.26em) max(3px,.26em) max(3px,.26em) max(3.5px,.28em);-webkit-text-stroke:.035em currentColor}
 .kbox{padding:max(3px,.2em) max(3px,.2em) max(3px,.2em) max(3.5px,.22em)}
+/* footer: the version and server lines wrap on the left; "Report a problem" keeps its own place on the first line at the right */
+#foot{flex-wrap:nowrap;align-items:flex-start}#foot .fl{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 .35rem;align-items:center}
+@media (max-width:700px){#foot{flex-wrap:wrap}#foot .frep{margin-left:0;padding-left:0}}
+#foot .fv,#foot .fs{white-space:normal;overflow:visible}
