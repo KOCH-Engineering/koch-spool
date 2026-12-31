@@ -617,3 +617,4 @@ h2 .pill,h2 button{font-weight:400}
 #repBox canvas{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 4px 24px rgba(0,0,0,.4);cursor:crosshair;touch-action:none;background:#fff}
 #repBox textarea{flex:1;min-width:14rem;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical}
 #repCard .repitem:first-child{border-top:0!important;padding-top:0!important}
+#foot .frep{margin-left:auto;white-space:nowrap;padding-left:var(--sp-2)}

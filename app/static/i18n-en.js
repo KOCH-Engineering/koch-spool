@@ -1,5 +1,9 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "{} ser dit lager · senest hentet {}": "{} sees your stock · last fetched {}",
+  "✎ Rapportér et problem": "✎ Report a problem",
+  "Du ser ikke {}s lager ad denne vej – det gør du, når personen har sagt ja til din invitation ovenfor.": "You don't see {}'s stock this way – you will once they have said yes to your invitation above.",
+
   "værten": "the host",
   "Send til {}": "Send to {}",
   "Send rapporten": "Send the report",
