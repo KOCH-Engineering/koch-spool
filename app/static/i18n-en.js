@@ -1,5 +1,7 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Den kommer fra stakkens PUBLIC_URL – skriv en anden her, hvis du vil skifte.": "It comes from the stack's PUBLIC_URL – type another one here if you want to change it.",
+
   "Søg: K007, EAN, NFC…": "Search: K007, EAN, NFC…",
   "Scan eller skriv en kode – K-nummer, stregkode (EAN) eller NFC – eller søg på navn": "Scan or type a code – K-number, barcode (EAN) or NFC – or search by name",
 

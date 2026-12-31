@@ -2548,10 +2548,11 @@ const settingsPage = async () => {
   // the app's own address from outside: used in QR codes on labels and in links for trusted people
   const puF = $("#puF");
   if (puF) {
-    const showP = (u) => { puF.url.value = u.own || "";
+    // an address from the stack's PUBLIC_URL is shown in the field itself – an empty field looked like something was missing
+    const showP = (u) => { puF.url.value = u.own || u.stack || "";
       const here = u.here && !/\/\/(\d+\.|localhost)/.test(u.here) && u.here !== u.url ? ` <a href="#" id="puHere">${L`Brug ${esc(u.here)}`}</a>` : "";
       $("#puInfo").innerHTML = (u.url ? L`QR-koder og links bruger <b>${esc(u.url)}</b>.` : L`Ingen adresse endnu – QR-koder bruger den adresse, siden er åbnet på, og virker måske ikke uden for dit netværk.`)
-        + (u.own && u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : !u.own && u.stack ? " " + L("(fra stakkens PUBLIC_URL)") : "") + here;
+        + (u.own && u.stack ? " " + L`Stakken har ${esc(u.stack)} – den bruges ikke.` : !u.own && u.stack ? " " + L("Den kommer fra stakkens PUBLIC_URL – skriv en anden her, hvis du vil skifte.") : "") + here;
       const h = $("#puHere"); if (h) h.onclick = (e) => { e.preventDefault(); puF.url.value = u.here; puF.requestSubmit(); }; };
     api("/api/public-url").then(showP).catch(() => {});
     puF.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/public-url", { url: puF.url.value }), L("Gemt")); if (u) showP(u); };
