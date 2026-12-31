@@ -641,3 +641,5 @@ h2 .pill,h2 button{font-weight:400}
 .helpmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:70;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:.3rem;min-width:13rem;display:flex;flex-direction:column}
 .helpmenu[hidden]{display:none}.helpmenu a{padding:.45rem .7rem;border-radius:7px;color:var(--ink);text-decoration:none;white-space:nowrap}.helpmenu a:hover{background:#fff0e6;color:var(--acc2)}
 @media(max-width:700px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}}
+/* the label queue: every preview at the same scale (same height for the same tape), so a long label is not shown smaller – a very long one may be cut off at the right of its card */
+.qgrid .lprev.sm{height:64px;max-height:none;width:auto;max-width:none}.qgrid .item .grow{min-width:0;overflow:hidden}
