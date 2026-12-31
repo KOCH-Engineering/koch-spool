@@ -4545,7 +4545,7 @@ def _spool_label_plan(s, f, tape):
             sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
         def wid(fnt, t, sz):
             if fnt == "CODE":
-                return stringWidth(t[0], "Helvetica-Bold", sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
+                return stringWidth(t[0], KFONT, sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
             return stringWidth(t, fnt, sz)
         width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
@@ -4585,17 +4585,44 @@ def _draw_spool_label(cv, s, f, request, tape, length):
             # K-number in a frame, so it stands out as the spool's id; the material after it, small and plain
             code, typ = text
             pad, base = sz * 0.22, y + unit * w * 0.22
-            cw = stringWidth(code, "Helvetica-Bold", sz)
+            cw = stringWidth(code, KFONT, sz)
             cv.setLineWidth(max(0.5, sz * 0.06))
-            cap, vpad = sz * 0.72, sz * 0.17          # digits/K reach 0.72 × size above the baseline: same air above and below
+            cap, vpad = sz * (0.70 if KFONT != "Helvetica-Bold" else 0.72), sz * 0.17   # the K's height above the baseline: same air above and below
             cv.roundRect(x, base - vpad, cw + 2 * pad, cap + 2 * vpad, sz * 0.12, stroke=1, fill=0)
-            cv.setFont("Helvetica-Bold", sz)
-            cv.drawString(x + pad, base, code)
+            _draw_k(cv, x + pad, base, code, sz)
             if typ:
                 cv.setFont("Helvetica", sz * 0.6)
                 cv.drawString(x + cw + 2 * pad, base, _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - cw - 2 * pad))
             continue
         cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
+
+
+# K-numbers are a brand: the same rounded letters (Varela Round, SIL OFL – a free VAG Rounded look) in the app and on labels
+KFONT = "Helvetica-Bold"
+try:
+    from reportlab.pdfbase import pdfmetrics as _pm
+    from reportlab.pdfbase.ttfonts import TTFont as _TTF
+    _pm.registerFont(_TTF("KOCH-K", os.path.join(HERE, "fonts", "VarelaRound-Regular.ttf")))
+    KFONT = "KOCH-K"
+except Exception as _e:  # noqa: BLE001
+    print("K-number font missing – labels use Helvetica:", _e)
+
+
+def _draw_k(cv, x, base, code, sz):
+    """The K-number, slightly heavier than the font's one weight (fill + a thin outline), like the app shows it."""
+    if KFONT == "Helvetica-Bold":
+        cv.setFont(KFONT, sz)
+        cv.drawString(x, base, code)
+        return
+    t = cv.beginText(x, base)
+    t.setFont(KFONT, sz)
+    t.setTextRenderMode(2)            # fill and stroke
+    cv.saveState()
+    cv.setLineWidth(sz * 0.045)
+    cv.setLineJoin(1)
+    t.textOut(code)
+    cv.drawText(t)
+    cv.restoreState()
 
 
 def _print_lines(f):

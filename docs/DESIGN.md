@@ -26,6 +26,10 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 - Det vigtigste først; handlinger står ved det, de virker på.
 - Bokse holder deres størrelse, når der kommer indhold; kun den boks, der skal stå fast, får fast højde – de andre slutter under deres eget indhold. Intet må stikke ud over sin boks.
 
+## K-numre
+
+- K-numre er et brand: **samme runde skrift overalt** – Varela Round (SIL OFL, en gratis VAG Rounded-lignende skrift, som logoet) i appen, på labels og i K001-ikonet, gjort lidt kraftigere med en tynd kontur.
+
 ## Tilstande
 
 - **Aldrig kun farve** til en tilstand (farveblinde): ord og en form – et mærke med ✓/✕ og tekst, fx "tilsluttet" / "ikke fundet" – ikke små røde og grønne prikker.

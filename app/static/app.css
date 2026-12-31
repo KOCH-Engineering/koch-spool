@@ -603,3 +603,5 @@ h2 .pill,h2 button{font-weight:400}
 .mark{display:inline-flex;align-items:center;margin-right:.25em}.mark.ok{color:var(--ok)}.mark.bad{color:var(--err)}.mark .ico{width:1.05em;height:1.05em}
 /* Varela Round (SIL OFL 1.1, fonts/VarelaRound-OFL.txt) – a free VAG Rounded look, for the K001 label icon */
 @font-face { font-family: "Varela Round"; src: url("/static/fonts/varela-round-400.woff2") format("woff2"); font-display: swap; }
+/* K-numbers are a brand: one rounded face everywhere (the logo's VAG Rounded look) – boxes, big numbers, inline codes */
+.kbox,.kbox.lg,.kbox.sm,.nextk .k,.kc{font-family:"Varela Round",Helvetica,Arial,sans-serif;font-weight:400;-webkit-text-stroke:.045em currentColor;paint-order:stroke fill;letter-spacing:.02em}

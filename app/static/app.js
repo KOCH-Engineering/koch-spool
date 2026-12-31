@@ -60,7 +60,7 @@ new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
   .observe(document.documentElement, { childList: true, subtree: true });
 document.addEventListener("DOMContentLoaded", () => iconize(document.body));
 
-const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc" aria-label="${esc(c)}">${LOGO_K}${esc(c.slice(1))}</span>` : esc(c); };
+const kcode = (code) => { const c = String(code || ""); return /^K/.test(c) ? `<span class="kc">${esc(c)}</span>` : esc(c); };   // one rounded face for the whole K-number
 let VERSION = {}, SYS = null, STN = null;   // STN: the KOCH Spool station, shown in the footer as a device of its own
 
 function toast(msg, err = false) {
