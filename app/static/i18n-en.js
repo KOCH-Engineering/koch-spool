@@ -1,5 +1,9 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Outlook / Hotmail: med totrinsbekræftelse skal du bruge en app-adgangskode – lav den her:": "Outlook / Hotmail: with two-step verification you need an app password – make one here:",
+  "iCloud: brug en app-specifik adgangskode – lav den under Log ind og sikkerhed her:": "iCloud: use an app-specific password – make one under Sign-In and Security here:",
+  "Simply.com: brug mailkontoens egen adgangskode – den kan nulstilles i mailadministrationen:": "Simply.com: use the mail account's own password – it can be reset in the mail administration:",
+
   "Gmail: brug en app-adgangskode (16 bogstaver, mellemrummene er ligegyldige) – lav den her:": "Gmail: use an app password (16 letters, the spaces don't matter) – make one here:",
   "ikke gemt": "not saved",
   "gemt": "saved",
