@@ -1,5 +1,12 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Materialekombinationer": "Material combinations",
+  "Ret reglerne": "Edit the rules",
+  "{} materialepar – generelle tommelfingerregler, ret dem efter din erfaring": "{} material pairs – general rules of thumb, adjust them to your experience",
+  "Ingen kendte – tilføj et materialepar under »Ret reglerne«.": "None known – add a material pair under “Edit the rules”.",
+  "Bruges når du tjekker et print med flere filamenter – hvad der hæfter, og hvad der kan bruges som støtte og slip-lag.": "Used when you check a print with several filaments – what bonds, and what can be used as support and release layers.",
+  "Ret dem her →": "Edit them here →",
+
   "Hjælp": "Help",
   "Vejledning ↗": "Guide ↗",
   "Brochure ↗": "Brochure ↗",

@@ -352,28 +352,56 @@ route("join", async (_, q) => {
   };
 });
 
-// ------------------------------------------------------------------ material combinations: support / release layers and materials that bond, for multi-material prints
-const PAIR_REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
-async function pairFinder(type) {
-  const [ps, st] = await Promise.all([api("/api/pairs"), api("/api/stock").catch(() => ({ items: [] }))]);
-  const fam = (t) => (String(t || "").toUpperCase().match(/^(PLA|PETG|PCTG|ABS|ASA|PC|PA|TPU|TPE|PVA|BVOH|HIPS|PP|PVB|PEEK|PEI|PEKK)/) || [String(t || "").toUpperCase()])[0];
-  const mats = [...new Set([...ps.flatMap((p) => [fam(p.type_a), fam(p.type_b)]), ...(st.items || []).filter((i) => i.spools).map((i) => fam(i.type))])].filter(Boolean).sort();
-  const f = dialog(L`<h2>🧩 Materialekombinationer</h2>
-    <label class="f">Det, du printer i<select name="t">${mats.map((m) => `<option ${m === fam(type) ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
-    <div id="pfRes" style="margin-top:var(--sp-2)"></div>
-    <p class="small muted">Ud fra materialeparrene under Indstillinger – generelle tommelfingerregler, ret dem efter din erfaring.</p>`, null);
+// ------------------------------------------------------------------ material combinations: one page – look up what goes with what,
+// and (folded away below) the rules themselves, for those who want to adjust them
+const PAIR_FAM = (t) => (String(t || "").toUpperCase().match(/^(PLA|PETG|PCTG|ABS|ASA|PC|PA|TPU|TPE|PVA|BVOH|HIPS|PP|PVB|PEEK|PEI|PEKK)/) || [String(t || "").toUpperCase()])[0];
+route("pairs", async (_, q) => {
+  const REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
+  const [pairs, st] = await Promise.all([api("/api/pairs"), api("/api/stock").catch(() => ({ items: [] }))]);
+  const mats = [...new Set([...pairs.flatMap((p) => [PAIR_FAM(p.type_a), PAIR_FAM(p.type_b)]), ...(st.items || []).filter((i) => i.spools).map((i) => PAIR_FAM(i.type))])].filter(Boolean).sort();
+  const pick = PAIR_FAM(q.type || lsGet("pairType") || (st.items || []).find((i) => i.spools)?.type || mats[0] || "PLA");
+  app.innerHTML = L`<div class="row sp"><h1>🧩 Materialekombinationer</h1></div>
+    <div class="card"><label class="f" style="max-width:20rem;margin:0">Det, du printer i<select id="pfT">${mats.map((m) => `<option ${m === pick ? "selected" : ""}>${esc(m)}</option>`).join("")}</select></label>
+      <div id="pfRes" style="margin-top:var(--sp-2)"></div></div>
+    <details class="card" id="prRules"${q.edit ? " open" : ""}><summary><b>Ret reglerne</b> <span class="small muted">${L`${pairs.length} materialepar – generelle tommelfingerregler, ret dem efter din erfaring`}</span></summary>
+      <div class="pairs" style="margin-top:var(--sp-2)"><table><tr><th class="sortable" data-psort="mat">Materialer</th><th class="sortable" data-psort="rel">Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr data-mat="${esc(p.type_a + " " + p.type_b)}" data-rel="${esc(p.relation)}"><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table></div>
+      <div class="row" style="margin-top:var(--sp-2)"><button id="addPr">+ Materialepar</button></div></details>`;
   const show = async () => {
-    const r = await api(`/api/pairs/for?type=${encodeURIComponent(f.t.value)}`);
-    const have = (x) => x.stock ? L`<span class="pill ok">du har ${gr(x.stock.grams)} · ${x.stock.spools} ruller</span>` : L`<span class="pill">ikke på lager</span>`;
-    const block = (title, list, empty) => `<h3 style="margin:.6rem 0 .3rem">${title}</h3>` + (list.length ? `<div class="list">${list.map((x) => `<div class="item" style="padding:.35rem .6rem"><div class="grow"><b>${mt(x.type)}</b> <span class="small muted">${esc(PAIR_REL[x.relation] || x.relation)}</span><div class="small">${esc(x.note || "")}</div></div>${have(x)}</div>`).join("")}</div>` : `<div class="small muted">${empty}</div>`);
-    $("#pfRes").innerHTML = block(L("Støtte og slip-lag (hæfter ikke / opløses)"), r.support, L("Ingen kendte – tilføj et materialepar under Indstillinger."))
+    const t = $("#pfT").value; lsSet("pairType", t);
+    const r = await api(`/api/pairs/for?type=${encodeURIComponent(t)}`);
+    const have = (x) => x.stock ? stPill(true, L`du har ${gr(x.stock.grams)} · ${x.stock.spools} ruller`) : `<span class="small muted">${L("ikke på lager")}</span>`;
+    const block = (title, list, empty) => `<h3 style="margin:.6rem 0 .3rem">${title}</h3>` + (list.length ? `<div class="list">${list.map((x) => `<div class="item row sp" style="padding:.35rem .6rem"><div><b>${mt(x.type)}</b> <span class="small muted">${esc(REL[x.relation] || "")}</span><div class="small">${esc(x.note || "")}</div></div>${have(x)}</div>`).join("")}</div>` : `<div class="small muted">${empty}</div>`);
+    $("#pfRes").innerHTML = block(L("Støtte og slip-lag (hæfter ikke / opløses)"), r.support, L("Ingen kendte – tilføj et materialepar under »Ret reglerne«."))
       + block(L("Hæfter godt (til dele, der skal sidde sammen)"), r.bonds, L("Ingen kendte."))
       + (r.avoid.length ? block(L("Bør ikke kombineres"), r.avoid, "") : "");
   };
-  f.t.onchange = show;
+  $("#pfT").onchange = show;
   show();
-}
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-pfind]"); if (b) { e.preventDefault(); pairFinder(b.dataset.pfind || ""); } });
+  // the rules: sort by materials or by relation (most useful first); click again to reverse; remembered
+  const RELORD = { bonds: 0, soluble: 1, weak: 2, avoid: 3 };
+  const sortPairs = (key, dir) => {
+    const tb = $(".pairs tbody") || $(".pairs table"); if (!tb) return;
+    const rows = [...tb.querySelectorAll("tr[data-mat]")];
+    rows.sort((a, b) => dir * (key === "rel" ? (RELORD[a.dataset.rel] ?? 9) - (RELORD[b.dataset.rel] ?? 9) || a.dataset.mat.localeCompare(b.dataset.mat) : a.dataset.mat.localeCompare(b.dataset.mat)));
+    rows.forEach((r) => tb.appendChild(r));
+    $$("[data-psort]").forEach((th) => { th.dataset.dir = th.dataset.psort === key ? (dir > 0 ? "asc" : "desc") : ""; });
+    lsSet("pairSort", key + ":" + dir);
+  };
+  $$("[data-psort]").forEach((th) => (th.onclick = () => sortPairs(th.dataset.psort, th.dataset.dir === "asc" ? -1 : 1)));
+  { const [k, d] = (lsGet("pairSort") || "mat:1").split(":"); sortPairs(k, +d || 1); }
+  const again = () => go("#/pairs?edit=1");
+  const editPr = (p) => {
+    p = p || { relation: "bonds" };
+    dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="fx PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="fx PETG"></label>
+      <label class="f full">Forhold<select name="rel">${Object.entries(REL).map(([k, v]) => `<option value="${k}" ${p.relation === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
+    async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), L("Gemt")); again(); });
+  };
+  $$("[data-epr]").forEach((b) => (b.onclick = () => editPr(pairs.find((p) => p.id === +b.dataset.epr))));
+  $$("[data-dpr]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pairs/${b.dataset.dpr}`)); again(); }));
+  $("#addPr").onclick = () => editPr(null);
+});
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-pfind]"); if (b) { e.preventDefault(); go("#/pairs" + (b.dataset.pfind ? "?type=" + encodeURIComponent(b.dataset.pfind) : "")); } });
 
 // ------------------------------------------------------------------ print results: learn from your own prints
 const ISSUE_NAMES = { stringing: L("Tråde (stringing)"), warping: L("Slår sig / løfter sig"), adhesion: L("Dårlig hæftning til pladen"), layer_shift: L("Lagforskydning"),
@@ -2210,7 +2238,6 @@ const settingsPage = async () => {
     return [`<span class="pill ${l.state === "PRINTING" ? "acc" : "ok"}">${esc(l.state_da || l.state)}</span>`,
       t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
   };
-  const REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
   const STABS = [["printere", L("Printere og udstyr")], ["materialer", L("Materialer")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
   const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
   const tab = STABS.some(([k]) => k === qtab) ? qtab : (lsGet("settingsTab") || "printere");
@@ -2244,9 +2271,7 @@ const settingsPage = async () => {
     <div id="qlPrev" style="margin-top:var(--sp-2)"></div></div>
   </section>
   <section class="stab" data-tab="materialer">
-  <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>
-  <div class="card pairs"><table><tr><th class="sortable" data-psort="mat">Materialer</th><th class="sortable" data-psort="rel">Forhold</th><th>Note</th><th></th></tr>${pairs.map((p) => L`<tr data-mat="${esc(p.type_a + " " + p.type_b)}" data-rel="${esc(p.relation)}"><td class="pm"><b>${esc(p.type_a)}</b> + <b>${esc(p.type_b)}</b></td><td><span class="rel rel-${esc(p.relation)}">${esc(REL[p.relation])}</span></td><td class="pn">${esc(p.note)}</td><td class="pb"><button class="sm" data-epr="${p.id}">Ret</button><button class="sm del" data-dpr="${p.id}">✕</button></td></tr>`).join("")}</table>
-  <div class="row" style="margin-top:var(--sp-2)"><button id="addPr">+ Materialepar</button></div></div>
+  <h2>Materialepar (multi-filament)</h2><div class="card row sp"><span class="small muted">${L("Bruges når du tjekker et print med flere filamenter – hvad der hæfter, og hvad der kan bruges som støtte og slip-lag.")}</span><a class="btn sm" href="#/pairs?edit=1">${L("Ret dem her →")}</a></div>
   </section>
   <section class="stab" data-tab="kilder">
   <h2>OpenRouter</h2><div class="card orcard" id="orBox"><div class="small muted">…</div></div>
@@ -2428,18 +2453,6 @@ const settingsPage = async () => {
   };
   $$("[data-stab]").forEach((b) => (b.onclick = () => showTab(b.dataset.stab)));
   showTab(tab);
-  // material pairs: sort by materials or by relation (most useful first); click again to reverse; remembered
-  const RELORD = { bonds: 0, soluble: 1, weak: 2, avoid: 3 };
-  const sortPairs = (key, dir) => {
-    const tb = $(".pairs tbody") || $(".pairs table"); if (!tb) return;
-    const rows = [...tb.querySelectorAll("tr[data-mat]")];
-    rows.sort((a, b) => dir * (key === "rel" ? (RELORD[a.dataset.rel] ?? 9) - (RELORD[b.dataset.rel] ?? 9) || a.dataset.mat.localeCompare(b.dataset.mat) : a.dataset.mat.localeCompare(b.dataset.mat)));
-    rows.forEach((r) => tb.appendChild(r));
-    $$("[data-psort]").forEach((th) => { th.dataset.dir = th.dataset.psort === key ? (dir > 0 ? "asc" : "desc") : ""; });
-    try { localStorage.setItem("pairSort", key + ":" + dir); } catch {}
-  };
-  $$("[data-psort]").forEach((th) => (th.onclick = () => sortPairs(th.dataset.psort, th.dataset.dir === "asc" ? -1 : 1)));
-  { const [k, d] = (lsGet("pairSort") || "mat:1").split(":"); sortPairs(k, +d || 1); }
   api("/api/system").then((x) => { if ($("#sysCards")) $("#sysCards").outerHTML = serverCard(x) || ""; }).catch(() => { if ($("#sysCards")) $("#sysCards").innerHTML = ""; });
   $("#comOn").onchange = (e) => run(() => put("/api/community/setting", { on: e.target.checked }), L("Gemt"));
   const mcpDraw = (m) => {
@@ -2562,16 +2575,6 @@ const settingsPage = async () => {
     catch (e) { toast(e.message, true); b.disabled = false; b.textContent = L("⟳ Hent fra printeren"); }
   }));
   $("#addP").onclick = () => editP(null);
-  const editPr = (p) => {
-    p = p || { relation: "bonds" };
-    dialog(L`<h2>Materialepar</h2><div class="form"><label class="f">Materiale A<input name="a" required value="${esc(p.type_a || "")}" placeholder="fx PLA"></label><label class="f">Materiale B<input name="b" required value="${esc(p.type_b || "")}" placeholder="fx PETG"></label>
-      <label class="f full">Forhold<select name="rel">${Object.entries(REL).map(([k, v]) => `<option value="${k}" ${p.relation === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-      <label class="f full">Note<input name="note" value="${esc(p.note || "")}"></label></div><div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
-    async (f) => { const b = { type_a: f.a.value, type_b: f.b.value, relation: f.rel.value, note: f.note.value }; await run(() => (p.id ? put(`/api/pairs/${p.id}`, b) : post("/api/pairs", b)), L("Gemt")); render(); });
-  };
-  $$("[data-epr]").forEach((b) => (b.onclick = () => editPr(pairs.find((p) => p.id === +b.dataset.epr))));
-  $$("[data-dpr]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pairs/${b.dataset.dpr}`)); render(); }));
-  $("#addPr").onclick = () => editPr(null);
   // Part-DB's address can be set here – it wins over PARTDB_URL in the stack (use the internal address, not one behind a login)
   const pdbU = $("#pdbUrlF");
   if (pdbU) {
