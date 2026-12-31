@@ -332,7 +332,7 @@ async function sharingSetup(root) {
         <label class="f" style="max-width:7rem">${L("Port")}<input name="port" value="${esc(sm.port || 587)}" inputmode="numeric"></label>
         <label class="f">${L("Brugernavn")}<input name="user" value="${esc(sm.user || "")}" placeholder="${esc(L("ofte din e-mail"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
         <label class="f">${L("Mailens adgangskode")}<input name="pass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore placeholder="${esc(sm.pass_set ? L("gemt – skriv en ny for at skifte") : "")}"></label>
-        <label class="f">${L("Afsender-e-mail (Fra)")}<input name="from" value="${esc(sm.from || "")}" placeholder="${esc(L("tom = brugernavnet"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+        <label class="f">${L("Afsender-e-mail (Fra)")}<input name="from" value="${esc(/@/.test(sm.from || "") && sm.from !== sm.user ? sm.from : "")}" placeholder="${esc(L("tom = brugernavnet"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
         <div class="row full"><button class="pri">${L("Gem og send testmail")}</button>${sm.pass_set ? `<button type="button" class="del" id="smClr">${L("Fjern adgangskoden")}</button>` : ""}</div>
         <div class="small full" id="smMsg"></div></form>
       ${sm.ready ? `<div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm" id="smTest">${L("Send testmail til mig")}</button><span class="small" id="smMsg2"></span></div>` : ""}</div>

@@ -3992,8 +3992,9 @@ def pool_peek(body: dict = Body(...)):
 # ------------------------------------------------------------------ sender mail (SMTP): the server sends invitations itself – no mail program needed.
 # The password is kept on the server only: never sent back to the browser, never in a backup (backups hold no settings).
 def _smtp_conf(c):
+    fr = _meta(c, "smtp_from") or ""
     return {"host": _meta(c, "smtp_host") or "", "port": int(_meta(c, "smtp_port") or 587), "user": _meta(c, "smtp_user") or "",
-            "from": _meta(c, "smtp_from") or _meta(c, "smtp_user") or "", "pass": _meta(c, "smtp_pass") or ""}
+            "from": fr if "@" in fr else (_meta(c, "smtp_user") or ""), "pass": _meta(c, "smtp_pass") or ""}
 
 
 @app.get("/api/smtp")
@@ -4017,8 +4018,8 @@ def smtp_put(body: dict = Body(...)):
     if "host" in body and ("@" in h or " " in h):
         raise HTTPException(400, "Mailserveren er et navn som smtp.gmail.com – ikke en e-mail. Din e-mail skal stå i Brugernavn")
     fr = str(body.get("from") or "").strip()
-    if fr and "@" not in fr:
-        raise HTTPException(400, "Afsender (Fra) skal være en e-mailadresse – eller tom. Navnet, der vises, er »Mit navn« ovenfor")
+    if fr and "@" not in fr:          # a name typed (or autofilled) as From: not an address – send from the user name instead
+        body = {**body, "from": ""}
     with tx() as c:
         for k in ("host", "user", "from"):
             if k in body:

@@ -873,6 +873,9 @@ def test_smtp_broken_not_ready_and_invites_replaced(srv):
     s, c = srv
     with s.tx() as cc:
         s._set_meta(cc, "smtp_host", "me@example.com"); s._set_meta(cc, "smtp_from", "Henrik"); s._set_meta(cc, "smtp_pass", "x")
+    assert c.put("/api/smtp", json={"from": "Henrik J. Koch"}).status_code == 200      # a name as From is simply not used
+    with s.tx() as cc:
+        s._set_meta(cc, "smtp_user", "")
     g = c.get("/api/smtp").json()
     assert not g["ready"] and g["broken"]
     r = c.post("/api/pool/invite", json={"name": "Kim", "email": "kim@example.com"}).json()
