@@ -5125,16 +5125,15 @@ def _spool_label_plan(s, f, tape):
         width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
 
-    best = plan([name])
-    words = name.split()
-    if len(words) > 1 and best[3] > 40 * mm:             # long name: try two lines, split where it is most even
-        cands = [plan([" ".join(words[:i]), " ".join(words[i:])]) for i in range(1, len(words))]
-        two = min(cands, key=lambda p: p[3])
-        nb = len((f["brand"] or "").split())
-        if 0 < nb < len(words) and cands[nb - 1][3] <= two[3] * 1.25:
-            two = cands[nb - 1]                            # split after the brand when it is about as short
-        if two[3] < best[3] * 0.8:
-            best = two
+    # always the same layout: the brand on the first line, the filament's own name on the second – the same on every label
+    brand, fname = (f["brand"] or "").strip(), (f["name"] or "").strip()
+    if brand and fname:
+        best = plan([brand, fname])
+    else:
+        best = plan([name])
+        words = name.split()
+        if len(words) > 1 and best[3] > 40 * mm:          # no brand and a long name: two lines, split where it is most even
+            best = min((plan([" ".join(words[:i]), " ".join(words[i:])]) for i in range(1, len(words))), key=lambda p: p[3])
     lines, sizes, unit, width = best
     length_mm = (0.8 * mm + width + 2 * mm + q + 0.8 * mm) / mm      # the printer adds its own margin in the ends
     spare = (H - 2 * m) - unit * sum(w for _, _, w in lines)
