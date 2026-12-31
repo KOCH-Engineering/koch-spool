@@ -26,6 +26,10 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 - Det vigtigste først; handlinger står ved det, de virker på.
 - Bokse holder deres størrelse, når der kommer indhold; kun den boks, der skal stå fast, får fast højde – de andre slutter under deres eget indhold. Intet må stikke ud over sin boks.
 
+## Tilstande
+
+- **Aldrig kun farve** til en tilstand (farveblinde): ord og en form – et mærke med ✓/✕ og tekst, fx "tilsluttet" / "ikke fundet" – ikke små røde og grønne prikker.
+
 ## Ikoner
 
 - Ét ikonsæt: **Tabler Icons** (MIT), samlet i `IC` øverst i `app/static/app.js`. Labels har vores eget **K001-ikon** (K-nummer i ramme, som på labelen), 3D-printere vores egen **printer i kasse** – tegnet i samme stregstil. Aldrig manillamærker til labels, aldrig emoji blandet med streg-ikoner.

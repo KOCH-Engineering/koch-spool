@@ -33,6 +33,8 @@ const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><
 // ------------------------------------------------------------------ icons: one set – Tabler Icons (MIT, see static/icons/LICENSE-tabler.txt);
 // the K001 label and the 3D printer are drawn in the same style. Emoji written in texts are swapped for these as pages are drawn.
 const IC = {
+  ok: `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /> <path d="M9 12l2 2l4 -4" /></svg>`,
+  bad: `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /> <path d="M10 10l4 4m0 -4l-4 4" /></svg>`,
   scan: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /> <path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></svg>`,
   printer: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M17 17h2a2 2 0 0 0 2 -2v-4a2 2 0 0 0 -2 -2h-14a2 2 0 0 0 -2 2v4a2 2 0 0 0 2 2h2" /> <path d="M17 9v-4a2 2 0 0 0 -2 -2h-6a2 2 0 0 0 -2 2v4" /> <path d="M7 15a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -4" /></svg>`,
   nfc: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M11 20a3 3 0 0 1 -3 -3v-11l5 5" /> <path d="M13 4a3 3 0 0 1 3 3v11l-5 -5" /> <path d="M4 7a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3l0 -10" /></svg>`,
@@ -2129,7 +2131,7 @@ const settingsPage = async () => {
     ${p.link_info && p.link_info.summary ? L`<div class="small muted" style="margin-top:var(--sp-2)">Læst fra printeren ${esc(p.link_info.summary.read || "")}${p.link_info.summary.serial ? L(" · serienr. ") + esc(p.link_info.summary.serial) : ""}${p.link_info.summary.firmware ? " · firmware " + esc(p.link_info.summary.firmware) : ""}${p.link_info.summary.high_flow != null ? " · high flow " + (p.link_info.summary.high_flow ? L("til") : L("fra")) : ""}</div>` : ""}
     ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
-  <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin-top:0">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
+  <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin:0 0 var(--sp-2)">Raspberry Pi ved printerne med DYMO-vægt og NFC-læser · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
     <div class="small stsetup" id="stSetup" hidden></div>
     <form id="stForm" class="row"><label class="f" style="width:13.2rem;max-width:100%">Stationens adresse<input id="stUrl" name="url" placeholder="fx http://192.168.1.60:8765"></label>
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
@@ -2137,7 +2139,7 @@ const settingsPage = async () => {
       <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div>
       <div class="stdevs" id="stDevs" hidden></div>
       <p class="small muted" id="stOpen" hidden style="margin:var(--sp-2) 0 0"></p></div>
-  <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
+  <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted" style="margin:0 0 var(--sp-2)">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
       <label class="f" style="width:9.5rem" title="Tape før og efter labelen. Printeren kan ikke gå under 1 mm">Margen i enderne (mm)<input name="margin" inputmode="decimal"></label>
@@ -2626,9 +2628,10 @@ const lcdU = (r) => {
   if (r && r.ok && r.grams) { lsSet("scaleUnit", u); if (u === "g" && Math.abs(r.value != null ? r.value : r.grams) >= 1000) u = "kg"; return u; }
   return lsGet("scaleUnit") || "g";
 };
+// a device's state: a pill with a check or a cross and words – readable without seeing colour
+const stPill = (ok, txt, tip = "") => `<span class="pill ${ok ? "ok" : "bad"} stp" title="${esc(tip)}">${ok ? IC.ok : IC.bad} ${esc(txt)}</span>`;
 // the NFC reader's state, in the spool box next to Read tag / Write tag
-const rdLine = (rd) => rd?.ok ? `<span class="dot ok"></span>${esc(L("tilsluttet"))}`
-  : `<span class="dot bad"></span><span title="${esc(LS(rd?.error || ""))}">${esc(L("ikke fundet"))}</span>`;
+const rdLine = (rd) => stPill(rd?.ok, rd?.ok ? L("tilsluttet") : L("ikke fundet"), rd?.ok ? (rd.readers || [])[0] || "" : LS(rd?.error || ""));
 // the line under the display: one or two words; the station's full message is in the tooltip
 const lcdMsg = (el, r) => {
   const e = r.ok ? "" : String(r.error || "");
@@ -2662,7 +2665,7 @@ async function stationSettings() {
     // what is plugged into the station – each device by its own name, with its own state
     $("#stDevs").hidden = !d.status;
     if (d.status) {
-      const dev = (ok, name, txt, tip) => `<span class="stdev"><span class="dot${ok ? "" : " bad"}"></span><b>${esc(name)}</b> <span class="muted" title="${esc(tip || "")}">${esc(txt)}</span></span>`;
+      const dev = (ok, name, txt, tip) => `<span class="stdev"><b>${esc(name)}</b> ${stPill(ok, txt, tip)}</span>`;
       $("#stDevs").innerHTML = dev(sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? "" : LS(sc?.error || ""))
         + dev(rd?.ok, L("NFC-læser"), rd?.ok ? (rd.readers || [])[0] || L("tilsluttet") : L("ikke fundet"), rd?.ok ? "" : LS(rd?.error || ""));
     }

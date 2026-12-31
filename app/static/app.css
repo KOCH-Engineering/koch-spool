@@ -599,3 +599,4 @@ h2 .pill,h2 button{font-weight:400}
 .tagside{flex:0 0 13rem;display:flex;flex-direction:column;gap:var(--sp-2)}.tagside button{justify-content:center}
 @media (max-width:600px){.tagside{flex:1 1 100%}}
 .stdevs{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;margin-top:var(--sp-2);font-size:.86rem}.stdev{display:inline-flex;align-items:center;gap:.4rem}.stdev .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.stdev .dot.bad{background:var(--err)}
+.pill.stp{display:inline-flex;align-items:center;gap:.3rem;font-weight:600}.pill.bad{background:#fde8ef;color:#a61e4d}.pill.ok{color:#2b8a3e}

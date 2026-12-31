@@ -25,7 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "14"
+VERSION = "15"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -242,7 +242,7 @@ INFO_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><m
 <title>KOCH Spool station</title><style>body{font-family:system-ui,sans-serif;color:#1f2933;background:#f4f5f7;margin:0;display:grid;place-items:center;min-height:100vh}
 .c{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.6rem 1.8rem;max-width:30rem}.logo{height:3.4rem;display:block;margin-bottom:1rem}
 h1{font-size:1.35rem;margin:0}.sw{color:#6b7682;font-size:.95rem;margin:.2rem 0 1rem}.sw b{color:#1f2933;font-family:monospace}
-.dev{display:grid;gap:.35rem;margin:0 0 1rem}.dev div{display:flex;align-items:baseline;gap:.5rem}.dev b{white-space:nowrap}.dev span.t{flex:1;min-width:0}.d{width:9px;height:9px;border-radius:50%;background:#2f9e44;flex:0 0 auto;align-self:flex-start;margin-top:.42em}.d.off{background:#d6336c}
+.dev{display:grid;gap:.35rem;margin:0 0 1rem}.dev div{display:flex;align-items:baseline;gap:.5rem}.dev b{white-space:nowrap}.dev span.t{flex:1;min-width:0}.d{flex:0 0 auto;font-weight:800;color:#2b8a3e;width:1.1em;text-align:center}.d::before{content:"✓"}.d.off{color:#a61e4d}.d.off::before{content:"✕"}
 p{margin:.5rem 0;line-height:1.45}.path{display:inline-block;margin-top:.15rem}.path span{white-space:nowrap}.m{color:#6b7682;font-size:.9rem}a{color:#b8470a}</style></head><body><div class="c">
 <img class="logo" alt="KOCH Spool" src="data:image/svg+xml;base64,{logo}">
 <h1>KOCH Spool station</h1>
