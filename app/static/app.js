@@ -2255,9 +2255,10 @@ const settingsPage = async () => {
     return [`<span class="pill ${l.state === "PRINTING" ? "acc" : "ok"}">${esc(l.state_da || l.state)}</span>`,
       t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
   };
-  const STABS = [["printere", L("Printere og udstyr")], ["materialer", L("Materialer")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
+  const STABS = [["printere", L("Printere og udstyr")], ["kilder", L("Kilder og AI")], ["deling", L("Deling")], ["system", L("System")]];
   const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
-  const tab = STABS.some(([k]) => k === qtab) ? qtab : (lsGet("settingsTab") || "printere");
+  if (qtab === "materialer") { location.replace("#/pairs?edit=1"); return; }   // the material pairs live on their own page now
+  const tab = STABS.some(([k]) => k === qtab) ? qtab : (STABS.some(([k]) => k === lsGet("settingsTab")) ? lsGet("settingsTab") : "printere");
   app.innerHTML = L`<h1>Indstillinger</h1>
   <div class="tabbar stabs" role="tablist">${STABS.map(([k, t]) => `<button class="tab ${k === tab ? "on" : ""}" data-stab="${k}" role="tab">${t}</button>`).join("")}</div>
   <section class="stab" data-tab="printere">
@@ -2286,9 +2287,6 @@ const settingsPage = async () => {
     <div class="row" style="gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);flex-wrap:nowrap"><textarea id="qlTxt" rows="2" style="flex:1;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical" placeholder="${esc(L("fx RP4 · 10.0.0.212"))}"></textarea>
       <button class="pri" id="qlGo" type="button">${L("Print")}</button></div>
     <div id="qlPrev" style="margin-top:var(--sp-2)"></div></div>
-  </section>
-  <section class="stab" data-tab="materialer">
-  <h2>Materialepar (multi-filament)</h2><div class="card row sp"><span class="small muted">${L("Bruges når du tjekker et print med flere filamenter – hvad der hæfter, og hvad der kan bruges som støtte og slip-lag.")}</span><a class="btn sm" href="#/pairs?edit=1">${L("Ret dem her →")}</a></div>
   </section>
   <section class="stab" data-tab="kilder">
   <h2>OpenRouter</h2><div class="card orcard" id="orBox"><div class="small muted">…</div></div>
