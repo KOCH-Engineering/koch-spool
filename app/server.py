@@ -5373,6 +5373,40 @@ def label_location_tape(lid: int, request: Request, tape: int = 24, length: int 
                     headers={"Content-Disposition": f'inline; filename="placering-{lid}.pdf"'})
 
 
+@app.get("/label/text.pdf")
+def label_text(t: str = "", tape: int = 24):
+    """A quick label with your own text (Settings → Label printer): up to three lines, as big as the tape allows,
+    the label as long as the text needs (40–150 mm)."""
+    from reportlab.lib.units import mm
+    from reportlab.pdfgen import canvas
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    lines = [ln.strip() for ln in str(t or "").replace("\r", "").split("\n") if ln.strip()][:3]
+    if not lines:
+        raise HTTPException(400, "Skriv teksten til labelen")
+    tape = tape if tape in (12, 18, 24, 36) else 24
+    H = tape * mm
+    m = TAPE_MARGIN.get(tape, 1.4) * mm
+    n = len(lines)
+    sz = (H - 2 * m) / (n * 1.18) / 0.72 * 0.72          # one size for all lines: as tall as the tape allows
+    sz = min(sz, (H - 2 * m) / n * 0.95)
+    widest = max(stringWidth(ln, "Helvetica-Bold", sz) for ln in lines)
+    if widest > 146 * mm:                                  # very long: smaller, so it fits on the longest label
+        sz *= 146 * mm / widest
+        widest = 146 * mm
+    W = max(40 * mm, min(150 * mm, widest + 4 * mm))
+    buf = io.BytesIO()
+    cv = canvas.Canvas(buf, pagesize=(W, H))
+    cv.setTitle(lines[0][:60])
+    step = (H - 2 * m) / n
+    for i, ln in enumerate(lines):
+        cv.setFont("Helvetica-Bold", sz)
+        base = H - m - step * (i + 1) + (step - sz * 0.72) / 2
+        cv.drawString((W - stringWidth(ln, "Helvetica-Bold", sz)) / 2, base, ln)
+    cv.showPage()
+    cv.save()
+    return Response(buf.getvalue(), media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="label.pdf"'})
+
+
 _PDFIUM_LOCK = threading.Lock()   # pdfium is not thread-safe: two renders at once crash the whole server
 
 
@@ -5382,13 +5416,15 @@ def _label_pages(request, src, dpi=360):
     u = urllib.parse.urlparse(src)
     q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
     tape, length = int(q.get("tape", 24) or 24), int(q.get("length", 0) or 0)
-    m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/(queue|locations)\.pdf", u.path)
+    m = re.fullmatch(r"/label/spool/(\d+)\.pdf", u.path) or re.fullmatch(r"/label/location/(\d+)/tape\.pdf", u.path) or re.fullmatch(r"/label/(queue|locations|text)\.pdf", u.path)
     if not m:
         raise HTTPException(400, "Ukendt label")
     if u.path.startswith("/label/spool/"):
         pdf = label_spool(int(m.group(1)), request, tape, length).body
     elif u.path.startswith("/label/location/"):
         pdf = label_location_tape(int(m.group(1)), request, tape, length or 70).body
+    elif u.path == "/label/text.pdf":
+        pdf = label_text(q.get("t", ""), tape).body
     elif u.path == "/label/locations.pdf":
         pdf = label_locations_pdf(request, tape, q.get("ids", "")).body
     else:

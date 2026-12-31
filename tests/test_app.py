@@ -887,3 +887,12 @@ def test_report_to_host(srv):
     assert r["where"] == "here"
     items = c.get("/api/reports").json()["items"]
     assert [x["who"] for x in items] == ["", "Kim"] and c.get(f"/api/reports/{items[1]['id']}.png").status_code == 200
+
+
+# ---------------- a quick label with your own text
+def test_quick_text_label(srv):
+    s, c = srv
+    r = c.get("/label/text.pdf", params={"t": "RP4 · 10.0.0.212\nKOCH Spool station", "tape": 12})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert c.get("/label/text.pdf", params={"t": "  ", "tape": 12}).status_code == 400
+    assert c.get("/label/preview.png", params={"src": "/label/text.pdf?t=Hej&tape=12"}).headers["content-type"] == "image/png"

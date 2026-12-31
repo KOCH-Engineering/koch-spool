@@ -2116,7 +2116,22 @@ async function stockOthers(d, friends, who, q) {
 }
 
 // ------------------------------------------------------------------ settings
+// a quick label with your own text: preview while you type, printed on the tape that is in the printer
+function quickLabel() {
+  const t = $("#qlTxt"); if (!t) return;
+  const src = () => `/label/text.pdf?${new URLSearchParams({ t: t.value, tape: lsGet("tape") || "12" })}`;
+  let tm;
+  t.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { $("#qlPrev").innerHTML = t.value.trim() ? `<img class="lprev" alt="" src="/label/preview.png?src=${encodeURIComponent(src())}">` : ""; }, 350); };
+  $("#qlGo").onclick = async () => {
+    if (!t.value.trim()) { t.focus(); return; }
+    const b = $("#qlGo"); b.disabled = true;
+    try { const r = await post("/api/brother/print", { src: src() }); toast(L`Printet på ${r.tape_mm} mm tape`); }
+    catch (e) { toast(LS(e.message), true); }
+    b.disabled = false;
+  };
+}
 async function brotherSettings() {
+  quickLabel();
   const f = $("#bForm"); if (!f) return;
   const show = (b) => {
     f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? ""; f.margin.value = b.margin ?? 1; f.chain.checked = !!b.chain; f.half_cut.checked = !!b.half_cut;
@@ -2222,6 +2237,10 @@ const settingsPage = async () => {
       <label class="row small ctl" style="gap:.35rem" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
       <label class="row small ctl" style="gap:.35rem"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri ctl">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:var(--sp-2)"></div></div>
+  <div class="card" id="qlCard"><div class="row sp"><b>${L("Hurtig label")}</b><span class="small muted">${L("din egen tekst – op til tre linjer")}</span></div>
+    <div class="row" style="gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);flex-wrap:nowrap"><textarea id="qlTxt" rows="2" style="flex:1;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical" placeholder="${esc(L("fx RP4 · 10.0.0.212"))}"></textarea>
+      <button class="pri" id="qlGo" type="button">${L("Print")}</button></div>
+    <div id="qlPrev" style="margin-top:var(--sp-2)"></div></div>
   </section>
   <section class="stab" data-tab="materialer">
   <div class="row sp h2row"><h2>Materialepar (multi-filament)</h2><button class="sm" data-pfind>🧩 Se kombinationer</button></div><p class="small muted">Bruges når du tjekker et print med flere filamenter. Startværdierne er generelle tommelfingerregler – ret dem efter din erfaring.</p>

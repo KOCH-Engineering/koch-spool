@@ -160,6 +160,7 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 |---|---|---|
 | **The app's address from outside** | Settings → Sharing → *The app's address from outside* | The address people reach the app on, e.g. `https://spool.yourdomain.com`. Used in the QR codes on labels and in invitation links. Without it QR codes only work on your own network. |
 | **Brother label printer** | Settings → Printers & devices → *Label printer* | The printer's IP address, e.g. `192.168.1.150`. Then *Save and test*. |
+| **Quick label** | Settings → Printers & devices → *Quick label* | Not a setting – type any text (up to three lines), see it at once, and press *Print*: it prints on the tape that is in the Brother, as big as the tape allows. |
 | **3D printers (PrusaLink)** | Settings → Printers & devices → *+ 3D printer* | The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings). |
 | **AI look-ups (OpenRouter)** | Settings → Sources → *OpenRouter* | Your own OpenRouter key. It stays on the server and is never shown again. |
 | **Part-DB** | Settings → Sources → *Import from Part-DB* | Part-DB's **internal** address (e.g. `http://192.168.1.10:80`, not an address behind a login) and an API token (in Part-DB: your user name → API tokens, read access). If Part-DB answers "400 Bad Request", also type the name it answers to, e.g. `partdb.yourdomain.com`. |
