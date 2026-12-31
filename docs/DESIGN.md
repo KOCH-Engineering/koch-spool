@@ -76,3 +76,7 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 
 - **Totalen nederst** (antal, gram, værdi) står i samme størrelse som rækkerne og med fed skrift – aldrig i den lille grå skrift, som kolonneoverskrifterne bruger. Totalen er den linje, man leder efter.
 
+## Scanning på telefon
+
+- Når en kode er læst, kommer resultatet som et **panel nederst på skærmen** over kameraet, med knapperne under tommelfingeren. Kameraet holder pause, mens panelet er åbent; ✕ eller en handling lukker det. På computer og iPad står resultatet under kameraet som før.
+

@@ -1781,7 +1781,24 @@ route("scan", async () => {
   const locName = () => { const l = ls.find((x) => x.id === locId()); return l ? l.label || l.name : L("ingen placering"); };
   const logLine = (html) => $("#sLog").insertAdjacentHTML("afterbegin", `<div class="card small" style="padding:.5rem .7rem">${html}</div>`);
 
+  // phones: the result slides up as a panel at the bottom, over the camera – the buttons under the thumb, no scrolling.
+  // The camera pauses while it is open; ✕ or an action closes it, and the next spool can be scanned.
+  const phone = () => matchMedia("(max-width: 700px)").matches;
+  let sheetOpen = false;
+  const sheetClose = () => { const r = $("#sRes"); if (!r) return; r.classList.remove("sheet"); r.innerHTML = ""; sheetOpen = false; lastCode = ""; };
+  new MutationObserver(() => {
+    const r = $("#sRes"); if (!r) return;
+    const has = r.innerHTML.trim() !== "";
+    if (!phone() || !has) { r.classList.remove("sheet"); sheetOpen = false; return; }
+    if (!r.classList.contains("sheet")) r.classList.add("sheet");
+    sheetOpen = true;
+    if (!r.querySelector(".sheetx")) r.insertAdjacentHTML("afterbegin", `<button type="button" class="sheetx" aria-label="${esc(L("Luk"))}">✕</button>`);
+    r.querySelector(".sheetx").onclick = sheetClose;
+    // done (added / moved): say so briefly, and give the camera back
+    if (r.querySelector(".card[style*='ebfbee']")) { toast(r.textContent.replace("✕", "").trim().slice(0, 120)); setTimeout(sheetClose, 1600); }
+  }).observe($("#sRes"), { childList: true, subtree: false });
   async function handle(code) {
+    if (sheetOpen && phone()) return;      // a result is open: don't read the same code again underneath it
     if (scanBusy || (code === lastCode && Date.now() - lastAt < 4000)) return;
     scanBusy = true; lastCode = code; lastAt = Date.now();
     try { navigator.vibrate && navigator.vibrate(60); } catch {}

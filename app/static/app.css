@@ -652,3 +652,13 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .kbox{padding-top:max(3px,.2em);padding-bottom:max(3px,.175em)}.kbox.lg{padding-top:.2em;padding-bottom:.18em}.kbox.xl{padding-top:.2em;padding-bottom:.175em}
 .kbox.sm{padding-top:max(3px,.26em);padding-bottom:max(4px,.33em)}
 .kgroup a{text-decoration:none}.kgroup .kbox{margin-right:.15rem}
+/* scan on a phone: the result as a panel at the bottom of the screen, over the camera */
+@media (max-width:700px){
+  #sRes.sheet{position:fixed;left:0;right:0;bottom:0;z-index:80;margin:0!important;max-height:72vh;overflow:auto;background:var(--bg,#f4f5f7);
+    border-radius:16px 16px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.28);padding:2.1rem .7rem max(.8rem,env(safe-area-inset-bottom));animation:sheetUp .18s ease-out}
+  #sRes.sheet::before{content:"";position:absolute;top:.5rem;left:50%;width:2.6rem;height:4px;border-radius:2px;background:#c9ced4;transform:translateX(-50%)}
+  #sRes.sheet .card{margin:0 0 var(--sp-2)}
+  #sRes .sheetx{position:absolute;top:.35rem;right:.5rem;background:none;border:0;font-size:1.25rem;line-height:1;padding:.35rem .5rem;color:var(--muted)}
+}
+#sRes:not(.sheet) .sheetx{display:none}
+@keyframes sheetUp{from{transform:translateY(40%);opacity:.4}to{transform:none;opacity:1}}
