@@ -4003,6 +4003,13 @@ def smtp_get():
 
 @app.put("/api/smtp")
 def smtp_put(body: dict = Body(...)):
+    # catch the usual mix-ups before they turn into a cryptic error from the network
+    h = str(body.get("host") or "").strip()
+    if "host" in body and ("@" in h or " " in h):
+        raise HTTPException(400, "Mailserveren er et navn som smtp.gmail.com – ikke en e-mail. Din e-mail skal stå i Brugernavn")
+    fr = str(body.get("from") or "").strip()
+    if fr and "@" not in fr:
+        raise HTTPException(400, "Afsender (Fra) skal være en e-mailadresse – eller tom. Navnet, der vises, er »Mit navn« ovenfor")
     with tx() as c:
         for k in ("host", "user", "from"):
             if k in body:
@@ -4052,7 +4059,13 @@ def _send_mail(to, subject, text, reply_to="", bcc=""):
                     sv.login(cf["user"], cf["pass"])
                 sv.send_message(m, to_addrs=rcpt)
     except smtplib.SMTPAuthenticationError:
-        raise HTTPException(424, "Mailserveren afviste brugernavn eller adgangskode")
+        raise HTTPException(424, "Mailserveren afviste brugernavn eller adgangskode" + (" – Gmail kræver en app-adgangskode (Google-konto → Sikkerhed → App-adgangskoder), ikke din normale adgangskode" if "gmail" in cf["host"] or "google" in cf["host"] else ""))
+    except smtplib.SMTPRecipientsRefused:
+        raise HTTPException(424, f"Mailserveren ville ikke sende til {to}")
+    except OSError as e:
+        if getattr(e, "errno", None) in (-2, -3, -5, 11001) or "Name or service not known" in str(e):
+            raise HTTPException(424, f"Kan ikke finde mailserveren »{cf['host']}« – tjek navnet (fx smtp.gmail.com)")
+        raise HTTPException(424, f"Kunne ikke nå mailserveren {cf['host']}:{cf['port']} – {e}")
     except Exception as e:  # noqa: BLE001
         raise HTTPException(424, f"Kunne ikke sende mailen: {e}")
 

@@ -1,5 +1,14 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "fx smtp.gmail.com": "e.g. smtp.gmail.com",
+  "Afsender-e-mail (Fra)": "Sender e-mail (From)",
+  "~Mailserveren er et navn som smtp.gmail.com – ikke en e-mail. Din e-mail skal stå i Brugernavn": "The mail server is a name like smtp.gmail.com – not an e-mail. Your e-mail goes in User name",
+  "~Afsender (Fra) skal være en e-mailadresse – eller tom. Navnet, der vises, er »Mit navn« ovenfor": "Sender (From) must be an e-mail address – or empty. The name shown is “My name” above",
+  "~Mailserveren ville ikke sende til {}": "The mail server wouldn't send to {}",
+  "~Kan ikke finde mailserveren »{}« – tjek navnet (fx smtp.gmail.com)": "Can't find the mail server “{}” – check the name (e.g. smtp.gmail.com)",
+  "~Kunne ikke nå mailserveren {}:{} – {}": "Couldn't reach the mail server {}:{} – {}",
+  "~Mailserveren afviste brugernavn eller adgangskode – Gmail kræver en app-adgangskode (Google-konto → Sikkerhed → App-adgangskoder), ikke din normale adgangskode": "The mail server refused the user name or password – Gmail needs an app password (Google account → Security → App passwords), not your normal password",
+
   "Afsendermail": "Sender mail",
   "sender fra {}": "sends from {}",
   "ikke sat op – invitationer åbnes i dit mailprogram": "not set up – invitations open in your mail program",
