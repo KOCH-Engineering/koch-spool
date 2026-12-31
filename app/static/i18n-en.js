@@ -47,6 +47,7 @@ window.I18N_EN = {
   "Vej": "Weigh",
   "Printere og udstyr": "Printers & devices",
   "nyeste version": "latest version",
+  "Labels til placeringerne:": "Labels for the locations:", "Bruges, når du printer labels til placeringerne med printer-knapperne nedenfor": "Used when you print labels for the locations with the printer buttons below",
   "Rækkefølge": "Order", "Sortér: materiale": "Sort: material", "Sortér: navn": "Sort: name", "Sortér: mærke": "Sort: brand",
   "Sortér: mest på lager": "Sort: most in stock", "Sortér: mindst på lager": "Sort: least in stock",
   "NFC-tag": "NFC tag",
