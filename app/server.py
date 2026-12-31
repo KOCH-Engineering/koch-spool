@@ -4460,7 +4460,7 @@ def public_url_put(request: Request, body: dict = Body(...)):
 
 # ------------------------------------------------------------------ labels
 def base_url(request: Request):
-    if is_demo(request):                        # the demo never shows the owner's own address (e.g. in QR codes on labels)
+    if is_demo(request)[0]:                     # the demo never shows the owner's own address (e.g. in QR codes on labels)
         h = _demo_conf()["host"]
         return f"https://{h}" if h else ""
     return PUBLIC_URL or str(request.base_url).rstrip("/")

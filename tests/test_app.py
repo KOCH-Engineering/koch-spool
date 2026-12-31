@@ -791,3 +791,20 @@ def test_deduct_survives_restart_and_pause(srv):
     assert round(left0 - left(), 1) == 8.0
     s.poll_printer(p)                      # stays stopped: not taken off twice
     assert round(left0 - left(), 1) == 8.0
+
+
+# ---------------- the owner's own address in QR codes and share links – the demo address only on the demo
+def test_base_url_is_own_address_when_not_demo(srv):
+    s, c = srv
+    with s.tx() as x:
+        s._set_meta(x, "demo_host", "demo.example.com")
+    class R:   # a request on the owner's own address
+        headers = {"host": "spool.example.com"}; cookies = {}
+        class url: hostname = "spool.example.com"
+        base_url = "https://spool.example.com/"
+    assert s.is_demo(R)[0] is False
+    old = s.PUBLIC_URL; s.PUBLIC_URL = "https://spool.example.com"
+    try:
+        assert s.base_url(R) == "https://spool.example.com"
+    finally:
+        s.PUBLIC_URL = old
