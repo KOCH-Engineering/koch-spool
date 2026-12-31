@@ -633,3 +633,5 @@ h2 .pill,h2 button{font-weight:400}
 #foot{flex-wrap:nowrap;align-items:flex-start}#foot .fl{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:0 .35rem;align-items:center}
 @media (max-width:700px){#foot{flex-wrap:wrap}#foot .frep{margin-left:0;padding-left:0}}
 #foot .fv,#foot .fs{white-space:normal;overflow:visible}
+/* a count in the menu (labels waiting): a solid little badge, so it never looks like the highlight of the chosen page */
+.nbadge{display:inline-block;min-width:1.35em;padding:0 .35em;border-radius:999px;background:var(--acc);color:#fff;font-size:.72rem;font-weight:600;line-height:1.45;text-align:center;vertical-align:.1em;margin-left:.15em}

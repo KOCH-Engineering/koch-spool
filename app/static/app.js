@@ -2808,7 +2808,7 @@ async function labelBadge() {
     const q = await api("/api/labels/queue");
     const a = $('nav a[href="#/labels"]'); if (!a) return;
     const n = q.items.length;
-    a.innerHTML = `🔖 Labels${n ? ` <span class="pill acc" style="padding:0 .4rem">${n}</span>` : ""}`;
+    a.innerHTML = `🔖 Labels${n ? ` <span class="nbadge" title="${esc(L`${n} labels venter på at blive printet`)}">${n}</span>` : ""}`;
   } catch {}
 }
 route("labels", async () => {
