@@ -80,3 +80,6 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 
 - Når en kode er læst, kommer resultatet som et **panel nederst på skærmen** over kameraet, med knapperne under tommelfingeren. Kameraet holder pause, mens panelet er åbent; ✕ eller en handling lukker det. På computer og iPad står resultatet under kameraet som før.
 
+
+## Lange navne (filnavne)
+Printfilnavne vises altid på én linje med klassen `.fname`: de skæres af med … og det fulde navn står i tooltip. De brydes aldrig midt i navnet over flere linjer.

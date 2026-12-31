@@ -575,10 +575,10 @@ function printerCard(p) {
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
   return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
-    ${p.ok && (p.state === "PRINTING" || p.state === "PAUSED") ? L`<div class="small" style="margin-top:var(--sp-2)">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>${jobUse(p)}` : ""}
+    ${p.ok && (p.state === "PRINTING" || p.state === "PAUSED") ? L`<div class="small fname" style="margin-top:var(--sp-2)" title="${esc(p.file || "")}">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>${jobUse(p)}` : ""}
     ${p.ok ? L`<div class="small muted" style="margin-top:var(--sp-1)">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}
-    ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}: <b>${esc(p.finished.name)}</b>${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}
+    ${p.finished ? L`<div class="upd small" style="margin:.5rem 0 0">Print ${p.finished.stopped ? L("stoppet") : L("færdigt")}${p.finished.grams ? ` · ${p.finished.grams.filter(Boolean).map((g) => g + " g").join(" + ")}` : ""}<b class="fname" title="${esc(p.finished.name)}">${esc(p.finished.name)}</b>
       ${p.finished.run_id ? (p.finished.rated ? L`<div style="margin-top:var(--sp-1)">Bedømt ${+p.finished.rated > 0 ? "👍" : "👎"} · <a href="#/runs">Se print-resultater</a></div>`
         : L`<div class="row" style="margin-top:var(--sp-2);align-items:center"><span>Hvordan blev printet?</span><button class="sm" data-rate="${p.finished.run_id}" data-v="1">👍 Godt</button><button class="sm" data-rate="${p.finished.run_id}" data-v="-1">👎 Dårligt</button></div>`) : ""}
       ${p.finished.job_id ? L`<div style="margin-top:var(--sp-1)">✓ Trukket fra rullen automatisk.</div><div class="row" style="margin-top:var(--sp-2)"><a class="btn sm" href="#/jobs">Se print-log</a><button class="sm" data-fundo="${p.finished.job_id}" data-fp="${p.id}">Fortryd</button><button class="sm" data-fclr="${p.id}">Skjul</button></div>`
@@ -1844,7 +1844,7 @@ route("scan", async () => {
       $("#ad").onclick = () => add({ filament_id: f.id }, `${f.brand} ${f.name}`);
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
-      const head = r.kind === "prusament" ? L`<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? L` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? L` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? L`<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
+      const head = r.kind === "prusament" ? L`<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? L` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? L` · lavet ${esc(String(pr.made).slice(0, 10))}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? L`<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
       const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, made: pr.made || null, notes: pr.id ? `Prusament ${pr.id}` : "" });
       const grams = L`<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
       const show = (cs, exact, q0) => {
