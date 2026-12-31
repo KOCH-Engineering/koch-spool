@@ -327,7 +327,8 @@ async function sharingSetup(root) {
     ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> ${i.sent ? stPill(true, L`mail sendt ${dt(i.sent)}`) : ""} <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email && sm.ready ? `<button class="sm" data-psend="${esc(i.code)}">${i.sent ? L("✉️ Send igen") : L("✉️ Send mail")}</button>` : i.email ? `<a class="btn sm pri" target="_blank" rel="noopener" data-via="${mailVia()}" href="${esc(webMail(mailVia(), i, d.me))}">${mailVia() === "outlook" ? L("✉️ Send med Outlook") : L("✉️ Send med Gmail")}</a><a href="#" class="small" data-swvia="1" title="${esc(L("Skift mellem Gmail og Outlook"))}">${mailVia() === "outlook" ? "Gmail?" : "Outlook?"}</a>` : ""}<button class="sm" data-ptext="${esc(i.code)}" title="${esc(L("Kopierer hele invitationen som tekst – sæt den ind i en mail, sms eller Messenger"))}">${L("📋 Kopiér invitation")}</button>${navigator.share ? `<button class="sm" data-pshare="${esc(i.code)}">${L("Del…")}</button>` : ""}<button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
     <div class="card" id="smCard"><div class="row sp"><div><b>${L("Afsendermail")}</b> ${sm.ready ? stPill(true, L`sender fra ${sm.from}`) : sm.broken ? stPill(false, L("sat forkert op – bruges ikke")) + ` <button type="button" class="sm" id="smDrop">${L("Fjern afsendermail")}</button>` : `<span class="small muted">${L("valgfri – uden den åbner invitationen færdigskrevet i Gmail eller Outlook")}</span>`}</div>${sm.ready ? `<button type="button" class="sm" id="smEdit">${L("Ret")}</button>` : ""}</div>
       ${sm.ready ? "" : `<button type="button" class="sm" id="smOpen" style="margin-top:var(--sp-1)">${sm.broken ? L("Ret …") : L("Sæt op, så appen sender selv …")}</button>`}<form id="smF" class="form" style="margin-top:var(--sp-2)" hidden><p class="small muted full" style="margin:0">${L("Så sender appen selv invitationerne gennem din egen mailkonto – uden mailprogram. Oplysningerne finder du hos din mailudbyder (søg efter »SMTP«). Adgangskoden bliver på serveren og vises aldrig igen.")}</p>
-        <label class="f">${L("Mailserver (SMTP)")}<input name="host" value="${esc(sm.host || "")}" placeholder="${esc(L("fx smtp.gmail.com"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+        <div class="row small full" style="gap:.4rem">${L("Udfyld for:")} ${[["Gmail", "smtp.gmail.com", 587], ["Outlook / Hotmail", "smtp-mail.outlook.com", 587], ["Simply.com", "smtp.simply.com", 587], ["iCloud", "smtp.mail.me.com", 587]].map(([n, h, pt]) => `<button type="button" class="sm" data-smpre="${h}|${pt}">${n}</button>`).join("")}</div>
+        <label class="f">${L("Mailserver (SMTP)")}<input name="smtp_server" type="search" value="${esc(sm.broken && /@/.test(sm.host || "") ? "" : sm.host || "")}" placeholder="${esc(L("fx smtp.gmail.com"))}" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-bwignore data-form-type="other"></label>
         <label class="f" style="max-width:7rem">${L("Port")}<input name="port" value="${esc(sm.port || 587)}" inputmode="numeric"></label>
         <label class="f">${L("Brugernavn")}<input name="user" value="${esc(sm.user || "")}" placeholder="${esc(L("ofte din e-mail"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
         <label class="f">${L("Mailens adgangskode")}<input name="pass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore placeholder="${esc(sm.pass_set ? L("gemt – skriv en ny for at skifte") : "")}"></label>
@@ -370,14 +371,15 @@ async function sharingSetup(root) {
   }));
   // sender mail: saved, then a test mail to yourself at once – so you know it works before an invitation depends on it
   const smF = $("#smF");
-  if ($("#smEdit")) $("#smEdit").onclick = () => { smF.hidden = false; $("#smEdit").hidden = true; smF.host.focus(); };
+  if ($("#smEdit")) $("#smEdit").onclick = () => { smF.hidden = false; $("#smEdit").hidden = true; smF.smtp_server.focus(); };
+  $$("[data-smpre]", root).forEach((b) => (b.onclick = () => { const [h, pt] = b.dataset.smpre.split("|"); smF.smtp_server.value = h; smF.port.value = pt; if (!smF.user.value) smF.user.value = $("#tMeMail").value; smF.pass.focus(); }));
   if ($("#smDrop")) $("#smDrop").onclick = async () => { await run(() => put("/api/smtp", { clear_all: true }), L("Fjernet")); paint(); };
-  if ($("#smOpen")) $("#smOpen").onclick = () => { smF.hidden = false; $("#smOpen").hidden = true; smF.host.focus(); };
+  if ($("#smOpen")) $("#smOpen").onclick = () => { smF.hidden = false; $("#smOpen").hidden = true; smF.smtp_server.focus(); };
   if (smF) smF.onsubmit = async (e) => {
     e.preventDefault();
     const msg = $("#smMsg"); msg.innerHTML = L("Gemmer og sender testmail …");
     try {
-      await put("/api/smtp", { host: smF.host.value, port: smF.port.value, user: smF.user.value, from: smF.from.value, ...(smF.pass.value ? { pass: smF.pass.value } : {}) });
+      await put("/api/smtp", { host: smF.smtp_server.value, port: smF.port.value, user: smF.user.value, from: smF.from.value, ...(smF.pass.value ? { pass: smF.pass.value } : {}) });
       const t = await post("/api/smtp/test");
       msg.innerHTML = stPill(true, L`testmail sendt til ${t.to}`) + " " + L("– tjek din indbakke");
       setTimeout(paint, 2500);

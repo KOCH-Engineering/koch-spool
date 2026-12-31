@@ -4035,7 +4035,11 @@ def smtp_put(body: dict = Body(...)):
         if body.get("clear_pass"):
             _set_meta(c, "smtp_pass", "")
         elif body.get("pass"):
-            _set_meta(c, "smtp_pass", str(body["pass"])[:300])
+            pw = str(body["pass"]).strip()[:300]
+            host = (str(body.get("host") or "") or _meta(c, "smtp_host") or "").lower()
+            if "gmail" in host or "google" in host:      # Google shows its 16-letter app password in groups of four: the spaces are not part of it
+                pw = pw.replace(" ", "")
+            _set_meta(c, "smtp_pass", pw)
     return smtp_get()
 
 
