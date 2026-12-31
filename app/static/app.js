@@ -545,7 +545,7 @@ function mountedBlock(p) {
   if (multi) {
     // INDX (4 or 8 tools): one small tile per tool, chosen from the stock – until the printer can read the spools itself. Tap a tile to change it.
     const slot = (t) => { const x = m.find((y) => +y.tool === t);
-      return x ? `<button type="button" class="slot" data-mnt="${p.id}" data-tool="${t}" title="${esc(x.code + " " + x.name)}"><b>T${t}</b>${sw(x.color)}<span class="kcode">${esc(x.code)}</span><span class="nm">${esc(x.name)}</span><span class="muted">${gr(x.remaining_g)}</span></button>`
+      return x ? `<button type="button" class="slot" data-mnt="${p.id}" data-tool="${t}" title="${esc(x.code + " " + x.name)}"><b>T${t}</b>${sw(x.color)}${kcode(x.code, "sm")}<span class="nm">${esc(x.name)}</span><span class="muted">${gr(x.remaining_g)}</span></button>`
         : L`<button type="button" class="slot empty" data-mnt="${p.id}" data-tool="${t}"><b>T${t}</b><span class="muted">+ vælg rulle</span></button>`; };
     return L`<div style="margin-top:var(--sp-2)"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
   }
@@ -563,7 +563,7 @@ async function mountDialog(pid, tool, tools) {
   const show = () => {
     const q = f.q.value.trim().toLowerCase(), k = q.match(/^k-?\s*0*(\d+)$/);
     const hits = all.filter((x) => (k ? x.id === +k[1] : !q || `${x.code} ${x.filament.brand} ${x.filament.name} ${x.filament.type}`.toLowerCase().includes(q))).slice(0, 30);
-    $("#mHits").innerHTML = hits.map((x) => `<button type="button" class="item" data-pick="${x.id}" style="width:100%;text-align:left">${sw(x.filament.color)}<div class="grow"><b>${esc(x.code)}</b> ${esc(x.filament.brand)} ${esc(x.filament.name)}<div class="small muted">${gr(x.remaining_g)} · ${esc(x.location || L("ingen placering"))}</div></div></button>`).join("") || L`<div class="muted small">Ingen ruller fundet.</div>`;
+    $("#mHits").innerHTML = hits.map((x) => `<button type="button" class="item" data-pick="${x.id}" style="width:100%;text-align:left">${sw(x.filament.color)}<div class="grow">${kcode(x.code, "sm")} ${esc(x.filament.brand)} ${esc(x.filament.name)}<div class="small muted">${gr(x.remaining_g)} · ${esc(x.location || L("ingen placering"))}</div></div></button>`).join("") || L`<div class="muted small">Ingen ruller fundet.</div>`;
     $$("[data-pick]").forEach((b) => (b.onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: f.tool ? +f.tool.value : 1, spool_id: +b.dataset.pick }), L("Rullen er sat i")); $("#dlg").close(); render(); }));
   };
   f.q.oninput = show; show();
@@ -615,8 +615,8 @@ route("overview", async () => {
     }
     const line = (x) => {
       const e = x.items[0], many = x.items.length > 1;
-      const what = many ? `<b>${L`${x.items.length} ruller`}</b> <span class="muted small">${x.items.slice(0, 4).map((i) => `<a href="#/spool/${i.spool_id}">${esc(i.code)}</a>`).join(", ")}${x.items.length > 4 ? " …" : ""}</span>`
-        : `${sw(e.color)} <a href="#/spool/${e.spool_id}">${esc(e.code)}</a> ${esc(e.brand)} ${esc(e.name)}`;
+      const what = many ? `<b>${L`${x.items.length} ruller`}</b> <span class="small kgroup">${x.items.slice(0, 4).map((i) => `<a href="#/spool/${i.spool_id}">${kcode(i.code, "sm")}</a>`).join(" ")}${x.items.length > 4 ? ` <span class="muted">…</span>` : ""}</span>`
+        : `${sw(e.color)} <a href="#/spool/${e.spool_id}">${kcode(e.code, "sm")}</a> ${esc(e.brand)} ${esc(e.name)}`;
       const when = new Date(e.ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       return `<div class="lrow latest"><span class="muted small nowrap when">${esc(when)}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${what}</span><span class="small nowrap what">${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` <span class="muted">– ${esc(L(e.note))}</span>` : ""}${!many && e.delta_g ? " · " + gr(e.delta_g) : ""}</span></div>`;
     };
@@ -1148,6 +1148,9 @@ route("spool", async ([id]) => {
     const st = on ? await api("/api/station").catch(() => null) : null, rd = st?.status?.reader;
     body.className = "";
     // what tag the spool has: factory (e.g. Prusament from Oct 2025), written by the app, none – or not known yet; settable by hand
+    if (!s.nfc_state && String(s.ext_id || "").startsWith("prusament:")) {   // a Prusament spool from before: ask Prusa once
+      try { const u = await post(`/api/spools/${s.id}/nfc/check`, {}); s.nfc_state = u.nfc_state; s.nfc_info = u.nfc_info; } catch {}
+    }
     const ns = s.nfc_state || "";
     const made = /^\d{4}-\d\d/.test(s.nfc_info || "") ? s.nfc_info : "";
     const nLine = ns === "factory" ? stPill(true, L("Har tag fra fabrikken")) + ` <span class="small muted">${made ? L`Prusament lavet ${made} – fra okt. 2025 har Prusament OpenPrintTag fra fabrikken` : s.nfc_info === "station" ? L("læst på stationen") : L("du behøver ikke skrive et – Læs tagget for at tjekke det")}</span>`
@@ -1170,8 +1173,8 @@ route("spool", async ([id]) => {
       try { const r = await post("/api/station/tag/read", {});
         const code = (r.aux || {})["65400"] || (r.code && (r.aux || {}).general_purpose_range_user === "KOCHSPL" ? r.code : "");
         $("#tagShow").innerHTML = `<div class="small muted">${L("På tagget nu")}</div>` + tagTable({ ...r, code: null, tag_code: code });
-        $("#tagMsg").innerHTML = r.spool_id === s.id ? `<span class="ok">✓ ${L`Tagget er ${esc(s.code)}`}</span>`
-          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${esc(r.code)}</a></span>`
+        $("#tagMsg").innerHTML = r.spool_id === s.id ? `<span class="ok">✓ ${L`Tagget er ${kcode(s.code, "sm")}`}</span>`
+          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${kcode(r.code, "sm")}</a></span>`
           : (r.main && (r.main.brand_name || r.main.material_name)) ? `<span class="ok">✓ ${L("Tagget har data fra fabrikken")}</span> <button class="sm pri" id="tagMine">${L`Det er ${esc(s.code)}s tag – gem det`}</button>`
           : `<span class="muted">${L("Tagget er tomt eller ikke skrevet til en rulle endnu")}</span>`;
         const tm = $("#tagMine");
@@ -1802,17 +1805,19 @@ route("scan", async () => {
     const add = async (b, label) => {
       const out = await run(() => post("/api/scan/add", { ...b, location_id: locId() }));
       labelBadge(); showNext();
-      logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${esc(out.code)}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
+      logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${kcode(out.code, "sm")}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
       res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: ${kcode(out.code, "lg")} ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🔖 Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
     if (r.kind === "spool") {
       const s = r.spool;
-      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(s.filament.color)} <b>${esc(s.code)}</b> ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">Ligger på ${esc(s.location || L("ingen placering"))} · ${gr(s.remaining_g)}</div></div>
-        <div class="row"><button class="pri" id="mv">Flyt hertil</button><a class="btn" href="#/spool/${s.id}">Åbn</a></div></div></div>`;
+      // already where you are (e.g. the camera read the same code again right after adding it): nothing to move
+      const here = locId() && String(s.location_id || "") === String(locId());
+      res.innerHTML = L`<div class="card"><div class="row sp"><div>${sw(s.filament.color)} ${kcode(s.code)} ${esc(s.filament.brand)} ${esc(s.filament.name)}<div class="small muted">${here ? L`${stPill(true, L("ligger allerede her"))} ${esc(locName())}` : L`Ligger på ${esc(s.location || L("ingen placering"))}`} · ${gr(s.remaining_g)}</div></div>
+        <div class="row">${here ? "" : `<button class="pri" id="mv">${L("Flyt hertil")}</button>`}<a class="btn${here ? " pri" : ""}" href="#/spool/${s.id}">${L("Åbn")}</a></div></div></div>`;
       const seen = kSeen && kSeen.code === s.code ? kSeen : null;   // found by the K-scanner: say what it read, and let it be corrected
       if (seen) res.querySelector(".card").insertAdjacentHTML("beforeend", L`<div class="small muted" style="margin-top:var(--sp-2)">🔤 Læst som <b>${esc(seen.raw)}</b> · <a href="#" id="kWrong">Forkert nummer?</a></div>`);
-      $("#mv").onclick = async () => {
-        await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), L("Flyttet")); logLine(`↪ ${esc(s.code)} → ${esc(locName())}`); res.innerHTML = "";
+      if ($("#mv")) $("#mv").onclick = async () => {
+        await run(() => put(`/api/spools/${s.id}`, { location_id: locId() }), L("Flyttet")); logLine(`↪ <a href="#/spool/${s.id}">${kcode(s.code, "sm")}</a> → ${esc(locName())}`); res.innerHTML = "";
         if (seen && window.KochOCR) KochOCR.learn({ ...seen.r, tess: seen.raw }, seen.raw);   // moving it confirms the reading
       };
       if (seen) $("#kWrong").onclick = (e) => { e.preventDefault(); kFix(seen); };
@@ -1993,7 +1998,7 @@ route("scan", async () => {
       const learnt = stats ? L`<div class="small muted">Har lært af ${stats.items.length} tegn i din håndskrift${stats.recent ? L` · rigtig læst ${stats.recent_ok} af de sidste ${stats.recent}` : ""}.</div>` : "";
       res.innerHTML = L`<div class="card"><div class="row" style="gap:.7rem;align-items:center"><img src="${r.preview}" alt="" style="height:46px;border:1px solid var(--line);border-radius:6px;max-width:45%">
           <div>Læste: <b style="font-size:1.5rem;letter-spacing:.05em">${esc(code || r.text || "?")}</b></div></div>
-        ${sp ? `<div class="item" style="margin:.5rem 0">${sw(sp.filament.color)}<div class="grow"><b>${esc(sp.code)}</b> ${esc(sp.filament.brand)} ${esc(sp.filament.name)}<div class="small muted">${esc(sp.location || L("ingen placering"))}</div></div></div>`
+        ${sp ? `<div class="item" style="margin:.5rem 0">${sw(sp.filament.color)}<div class="grow">${kcode(sp.code, "sm")} ${esc(sp.filament.brand)} ${esc(sp.filament.name)}<div class="small muted">${esc(sp.location || L("ingen placering"))}</div></div></div>`
           : `<div class="issue warn" style="margin:.5rem 0">${code ? L`Der er ingen rulle med nummeret ${esc(code)}.` : L("Kunne ikke læse et nummer – hold det inden for rammen i godt lys.")}</div>`}
         <form id="oFix" class="row"><input id="oVal" value="${esc(code)}" placeholder="Hvad står der? fx K012" style="flex:1;min-width:8rem;text-transform:uppercase">
           ${sp ? L`<button type="button" class="pri" id="oOk">✓ Rigtigt</button>` : ""}<button>Ret til dette</button></form>${learnt}</div>`;
@@ -2717,7 +2722,7 @@ async function weighSpool(s, after) {
   const net = () => { sure = false; $("#wSave").innerHTML = `${I_SCALE} ${L`Gem på ${esc(s.code)}`}`;
     const n = netOf();
     $("#wNet").innerHTML = n == null ? (s.empty_eff == null && f.g.value ? `<span class="small warn">${L("Den tomme spoles vægt mangler – sæt den på filamentet, så kan filamentet regnes ud.")}</span>` : "")
-      : L`<b class="kcode">${esc(s.code)}</b>: ${s.remaining_g != null ? `${gr(s.remaining_g)} → ` : ""}<b>${gr(n)}</b> filament tilbage`; };
+      : L`${kcode(s.code, "sm")}: ${s.remaining_g != null ? `${gr(s.remaining_g)} → ` : ""}<b>${gr(n)}</b> filament tilbage`; };
   ["g", "bag", "box", "bag_g", "box_g"].forEach((k) => (f[k].oninput = f[k].onchange = net));
   if (live) {   // the station's scale: fill in the weight by itself while the spool lies on it (until the field is typed in)
     let typed = false; f.g.addEventListener("input", (e) => { if (e.isTrusted) typed = true; });

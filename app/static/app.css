@@ -137,7 +137,7 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
 .upd b,.card.run b{overflow-wrap:anywhere}
 /* K-numbers: B612 Mono (made for cockpit displays – read fast and without mistakes). SIL OFL 1.1, see fonts/B612-OFL.txt */
 @font-face { font-family: "B612 Mono"; src: url("/static/fonts/b612-mono-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-.nextk .k, .kcode { font-family: "B612 Mono", ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: .02em; }
+
 .tstock table td:first-child{width:1.6rem;padding-right:.2rem}.tstock table{width:100%}
 .kc { white-space: nowrap; }
 .kc .logok { height: .76em; width: auto; vertical-align: baseline; margin-right: .06em; overflow: visible; }
@@ -647,3 +647,8 @@ h2 .pill,h2 button{font-weight:400}
 /* the total at the bottom of a table: as big as the rows (and bold) – the sum is the line you look for, so it is not the small grey heading style */
 tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px solid var(--line);padding-top:.45rem}
 .nfcmark{color:var(--muted);display:inline-flex;margin-left:.25rem}.nfcstate select{width:auto;font-size:.82rem;padding:.15rem .4rem}
+/* K-number box: the same air above and below the letters (measured: the rounded figures sit a hair high in the trimmed line box,
+   so the top gets a little more padding than the bottom to make the visible gaps equal) */
+.kbox{padding-top:max(3px,.2em);padding-bottom:max(3px,.175em)}.kbox.lg{padding-top:.2em;padding-bottom:.18em}.kbox.xl{padding-top:.2em;padding-bottom:.175em}
+.kbox.sm{padding-top:max(3px,.26em);padding-bottom:max(4px,.33em)}
+.kgroup a{text-decoration:none}.kgroup .kbox{margin-right:.15rem}

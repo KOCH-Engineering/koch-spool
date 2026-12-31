@@ -2437,6 +2437,25 @@ def spool_nfc(sid: int, body: dict = Body(...)):
         return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
 
 
+@app.post("/api/spools/{sid}/nfc/check")
+def spool_nfc_check(sid: int):
+    """A Prusament spool whose tag is not known yet: look its QR code up at Prusa once and set it from the production date."""
+    with tx() as c:
+        sp = one(c, "SELECT * FROM spools WHERE id=?", sid)
+    if not sp:
+        raise HTTPException(404, "Rullen findes ikke")
+    ext = sp.get("ext_id") or ""
+    if (sp.get("nfc") or sp.get("nfc_uid")) or not ext.startswith("prusament:"):
+        with tx() as c:
+            return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+    pr = _prusament_lookup(ext.split(":", 1)[1])
+    nfc, info = _prusament_nfc(pr.get("made"))
+    with tx() as c:
+        if nfc:
+            c.execute("UPDATE spools SET nfc=?, nfc_info=? WHERE id=? AND COALESCE(nfc,'')=''", (nfc, info, sid))
+        return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
+
+
 @app.post("/api/station/tag/read")
 def station_tag_read():
     """Read the tag lying on the station and find the spool: by our K-number on it, its instance id, or the tag's UID."""

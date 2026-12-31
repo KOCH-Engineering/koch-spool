@@ -1,5 +1,8 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "📶 Læs tag": "📶 Read tag",
+  "ligger allerede her": "already here",
+
   "Det appen ville skrive – ikke nødvendigt, rullen har sit eget tag": "What the app would write – not needed, the spool has its own tag",
   "Prusament lavet {} – fra okt. 2025 har Prusament OpenPrintTag fra fabrikken": "Prusament made {} – since Oct 2025 Prusament has an OpenPrintTag from the factory",
   "Prusament lavet {} – før okt. 2025, så uden tag": "Prusament made {} – before Oct 2025, so no tag",
