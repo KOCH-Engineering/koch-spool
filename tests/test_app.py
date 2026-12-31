@@ -819,3 +819,27 @@ def test_share_link_forms(srv):
     assert s._parse_link(f"https://spool.example.com|{k}") == ("https://spool.example.com", k)
     r = c.get(f"/share/{k}")
     assert r.status_code == 200 and "KOCH Spool" in r.text and k not in r.text
+
+
+# ---------------- the shared pool: a member only calls OUT to the host, joins once with a short code, and is refused after removal
+def test_pool_host_and_member(srv):
+    s, c = srv
+    assert c.post("/api/shared/pool/join", json={"code": "ABCD-EFGH"}).status_code == 404      # no pool here yet
+    assert c.put("/api/pool", json={"host": True}).json()["ok"]
+    inv = c.post("/api/pool/invite", json={}).json()
+    assert inv["link"].endswith("/api/shared/pool/" + inv["code"]) and len(inv["code"]) == 9
+    assert c.get(inv["link"].split("testserver")[1]).status_code == 200                 # the link opened in a browser explains itself
+    r = c.post("/api/shared/pool/join", json={"code": inv["code"].lower().replace("-", " "), "name": "Kim"})
+    assert r.status_code == 200
+    key = r.json()["key"]
+    assert c.post("/api/shared/pool/join", json={"code": inv["code"], "name": "Ole"}).status_code == 401     # the code works once
+    items = [{"brand": "Bambu", "name": "PLA Red", "type": "PLA", "color": "#c00", "grams": 850, "price": 199}]
+    r = c.post("/api/shared/pool/sync", json={"name": "Kim", "items": items}, headers={"X-Pool-Key": key})
+    assert r.status_code == 200 and r.json()["members"][0]["host"]
+    st = c.get("/api/pool/stock").json()
+    assert st["role"] == "host" and st["members"][0]["name"] == "Kim" and "price" not in st["members"][0]["items"][0]
+    assert c.post("/api/shared/pool/sync", json={}, headers={"X-Pool-Key": "x" * 40}).status_code == 401
+    mid = c.get("/api/pool").json()["members"][0]["id"]
+    c.delete(f"/api/pool/member/{mid}")
+    assert c.post("/api/shared/pool/sync", json={}, headers={"X-Pool-Key": key}).status_code == 401
+    assert c.post("/api/pool/connect", json={"link": "https://example.com/api/shared/pool/ABCD-EFGH"}).status_code == 400   # a host can't also be a member

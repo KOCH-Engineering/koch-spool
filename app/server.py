@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY, room_id INTEGER, name T
 CREATE TABLE IF NOT EXISTS trusted(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, token TEXT DEFAULT '', share_counts INTEGER DEFAULT 1, share_locations INTEGER DEFAULT 0,
   their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
+CREATE TABLE IF NOT EXISTS pool_members(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, created REAL, seen REAL, generated TEXT, items TEXT DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS pool_invites(code TEXT PRIMARY KEY, name TEXT DEFAULT '', created REAL, used REAL);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
   status TEXT DEFAULT 'done', notes TEXT DEFAULT '');
@@ -712,8 +715,9 @@ async def guard(request: Request, call_next):
     if demo:
         return await _demo(request, call_next, conf)
     p = request.url.path
-    open_paths = ("/api/version", "/api/login", "/api/health", "/api/shared/stock")    # shared/stock checks its own token
-    if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths:
+    open_paths = ("/api/version", "/api/login", "/api/health")
+    # everything under /api/shared/ checks its own key (trusted links and the shared pool) – the one path a login in front must let through
+    if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths and not p.startswith("/api/shared/"):
         if not code_ok(request):
             return JSONResponse({"detail": "Adgangskode mangler eller er forkert"}, status_code=401)
     return await call_next(request)
@@ -3620,6 +3624,28 @@ def share_page(tok: str):
 <p style="line-height:1.5">{txt}</p></div></body>""")
 
 
+def _share_items(c, counts, locations):
+    """The stock as it is shared: filament (brand, name, material, colour) and grams – spool counts and places only when chosen. Never prices."""
+    items = []
+    for f in rows(c.execute("SELECT id, brand, name, type, color FROM filaments ORDER BY type, brand, name")):
+        sp = rows(c.execute("""SELECT s.remaining_g, l.name AS loc, r.name AS room FROM spools s LEFT JOIN locations l ON l.id=s.location_id
+                               LEFT JOIN rooms r ON r.id=l.room_id WHERE s.filament_id=? AND s.status='active'""", (f["id"],)))
+        if not sp:
+            continue
+        it = {"brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"], "grams": round(sum(x["remaining_g"] or 0 for x in sp))}
+        if counts:
+            it["spools"] = len(sp)
+        if locations:
+            it["locations"] = sorted({" · ".join(v for v in (x["room"], x["loc"]) if v) for x in sp if x["loc"]})
+        items.append(it)
+    return items
+
+
+def _clean_items(raw):
+    return [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
+            for it in (raw or [])[:5000] if isinstance(it, dict)]
+
+
 @app.get("/api/shared/stock")
 def shared_stock(t: str = ""):
     """What a trusted person sees – only with their own key."""
@@ -3631,18 +3657,7 @@ def shared_stock(t: str = ""):
             time.sleep(0.5)
             raise HTTPException(401, "Ugyldig nøgle")
         c.execute("UPDATE trusted SET seen=? WHERE id=?", (now(), who["id"]))
-        items = []
-        for f in rows(c.execute("SELECT id, brand, name, type, color FROM filaments ORDER BY type, brand, name")):
-            sp = rows(c.execute("""SELECT s.remaining_g, l.name AS loc, r.name AS room FROM spools s LEFT JOIN locations l ON l.id=s.location_id
-                                   LEFT JOIN rooms r ON r.id=l.room_id WHERE s.filament_id=? AND s.status='active'""", (f["id"],)))
-            if not sp:
-                continue
-            it = {"brand": f["brand"], "name": f["name"], "type": f["type"], "color": f["color"], "grams": round(sum(x["remaining_g"] or 0 for x in sp))}
-            if who["share_counts"]:
-                it["spools"] = len(sp)
-            if who["share_locations"]:      # only when the owner has switched it on for this person (off by default)
-                it["locations"] = sorted({" · ".join(v for v in (x["room"], x["loc"]) if v) for x in sp if x["loc"]})
-            items.append(it)
+        items = _share_items(c, who["share_counts"], who["share_locations"])
         return {"owner": _meta(c, "share_name") or APP_NAME, "for": who["name"], "generated": now(), "items": items}
 
 
@@ -3672,10 +3687,319 @@ def trusted_stock(tid: int, fresh: int = 0):
     except Exception as e:  # noqa: BLE001
         raise HTTPException(424, f"Kunne ikke nå {t['their_url']}: {e}")
     out = {"owner": str(data.get("owner") or t["name"])[:60], "generated": data.get("generated"), "fetched": now(),
-           "items": [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
-                     for it in (data.get("items") or [])[:5000] if isinstance(it, dict)]}
+           "items": _clean_items(data.get("items"))}
     _trusted_cache[tid] = (time.time(), out)
     return out
+
+
+# ------------------------------------------------------------------ the shared pool: one app is the host, the others only call OUT to it,
+# so a member behind a router with no open ports (or no Cloudflare) can still share. Each member sends its own stock and gets the others'.
+POOL_ABC = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"     # no 0/O, 1/I/L – read out loud or typed from a phone without mistakes
+_pool_tries: dict = {}                          # ip -> recent join attempts (a short code must not be guessable)
+_pool_lock = threading.Lock()
+
+
+def _pool_code():
+    import secrets
+    raw = "".join(secrets.choice(POOL_ABC) for _ in range(8))
+    return f"{raw[:4]}-{raw[4:]}"
+
+
+def _norm_code(code):
+    c = re.sub(r"[^A-Z0-9]", "", str(code or "").upper()).replace("0", "O")
+    return f"{c[:4]}-{c[4:]}" if len(c) == 8 else ""
+
+
+def _pool_conf(c):
+    return {"host": _meta(c, "pool_host") == "1", "title": _meta(c, "pool_title") or _meta(c, "share_name") or APP_NAME,
+            "url": _meta(c, "pool_url") or "", "key": _meta(c, "pool_key") or "", "joined_title": _meta(c, "pool_joined_title") or "",
+            "counts": (_meta(c, "pool_counts") or "1") == "1", "locations": _meta(c, "pool_locations") == "1",
+            "last_ok": float(_meta(c, "pool_last_ok") or 0) or None, "last_err": _meta(c, "pool_last_err") or ""}
+
+
+def _pool_link(request, code):
+    return f"{base_url(request)}/api/shared/pool/{code}"
+
+
+def _pool_others(c, skip_id=None):
+    """Everyone in the pool as the host sees them: the host's own stock live, and each member's last sent stock."""
+    cf = _pool_conf(c)
+    out = [{"name": _meta(c, "share_name") or cf["title"], "host": True, "synced": now(), "items": _share_items(c, cf["counts"], cf["locations"])}]
+    for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name")):
+        if m["id"] == skip_id:
+            continue
+        try:
+            items = json.loads(m["items"] or "[]")
+        except ValueError:
+            items = []
+        out.append({"name": m["name"], "synced": m["seen"], "items": items})
+    return out
+
+
+@app.get("/api/shared/pool/{code}")
+def pool_invite_page(code: str):
+    """The invitation opened in a browser: say what it is – nothing of the pool is shown."""
+    da = ui_lang() == "da"
+    txt = ("Dette er en invitation til en fælles pool i KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
+           "Lager → Betroede → Fælles pool → »Gå med i en pool«. Din app ringer selv ud – du behøver ingen åbne porte." if da else
+           "This is an invitation to a shared pool in KOCH Spool Tracker. Copy the whole address from the address bar and paste it into your own app: "
+           "Stock → Trusted people → Shared pool → “Join a pool”. Your app calls out by itself – you need no open ports.")
+    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
+<body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
+<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
+<p style="line-height:1.5">{txt}</p></div></body>""")
+
+
+@app.post("/api/shared/pool/join")
+def pool_join(request: Request, body: dict = Body(...)):
+    """A member joins with the short code from the invitation and gets a long key of its own. The code works once, for 7 days."""
+    import secrets
+    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    t = time.time()
+    with _pool_lock:
+        hits = [x for x in _pool_tries.get(ip, []) if t - x < 3600]
+        if len(hits) >= 10:
+            raise HTTPException(429, "For mange forsøg – vent en time")
+        _pool_tries[ip] = hits + [t]
+    code, name = _norm_code(body.get("code")), str(body.get("name") or "").strip()[:60]
+    with tx() as c:
+        if _meta(c, "pool_host") != "1":
+            raise HTTPException(404, "Der er ingen pool på denne adresse")
+        inv = one(c, "SELECT * FROM pool_invites WHERE code=?", code) if code else None
+        if not inv or inv["used"] or t - (inv["created"] or 0) > 7 * 86400:
+            time.sleep(0.5)
+            raise HTTPException(401, "Koden er ugyldig, brugt eller over 7 dage gammel – bed om en ny invitation")
+        key = secrets.token_urlsafe(32)
+        nm = name or inv["name"] or "Medlem"
+        c.execute("UPDATE pool_invites SET used=? WHERE code=?", (t, code))
+        c.execute("INSERT INTO pool_members(name, key, created) VALUES(?,?,?)", (nm, key, t))
+        title = _pool_conf(c)["title"]
+    applog("pool", f"{nm} gik med i poolen")
+    return {"key": key, "pool": title}
+
+
+def _pool_member(c, request):
+    k = request.headers.get("x-pool-key") or ""
+    m = next((x for x in rows(c.execute("SELECT * FROM pool_members")) if k and _hmac.compare_digest(x["key"], k)), None) if _meta(c, "pool_host") == "1" else None
+    if not m:
+        time.sleep(0.5)
+        raise HTTPException(401, "Du er ikke (længere) med i poolen – bed om en ny invitation")
+    return m
+
+
+@app.post("/api/shared/pool/sync")
+def pool_sync_in(request: Request, body: dict = Body(...)):
+    """A member sends its own stock and gets everyone else's back."""
+    with tx() as c:
+        m = _pool_member(c, request)
+        items = _clean_items(body.get("items"))
+        nm = str(body.get("name") or "").strip()[:60] or m["name"]
+        c.execute("UPDATE pool_members SET seen=?, items=?, generated=?, name=? WHERE id=?", (now(), json.dumps(items), str(body.get("generated") or "")[:40], nm, m["id"]))
+        return {"pool": _pool_conf(c)["title"], "members": _pool_others(c, skip_id=m["id"])}
+
+
+@app.post("/api/shared/pool/leave")
+def pool_leave_in(request: Request):
+    with tx() as c:
+        m = _pool_member(c, request)
+        c.execute("DELETE FROM pool_members WHERE id=?", (m["id"],))
+    applog("pool", f"{m['name']} forlod poolen")
+    return {"ok": True}
+
+
+_pool_cache: dict = {}
+
+
+def pool_sync_out(force=False):
+    """As a member: send our stock to the host and keep what comes back. Called every 15 minutes and when the page is opened."""
+    with tx() as c:
+        cf = _pool_conf(c)
+        if not cf["url"] or not cf["key"]:
+            return None
+        if not force and _pool_cache.get("t") and time.time() - _pool_cache["t"] < 300:
+            return _pool_cache["data"]
+        payload = {"name": _meta(c, "share_name") or APP_NAME, "generated": now(), "items": _share_items(c, cf["counts"], cf["locations"])}
+    req = urllib.request.Request(cf["url"].rstrip("/") + "/api/shared/pool/sync", data=json.dumps(payload).encode(), method="POST",
+                                 headers={"User-Agent": "koch-spool", "Accept": "application/json", "Content-Type": "application/json", "X-Pool-Key": cf["key"]})
+    err, data = "", None
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw, final = r.read(), r.geturl()
+        if "cloudflareaccess.com" in final or raw.lstrip()[:1] == b"<":
+            err = "Poolens vært ligger bag et login (fx Cloudflare Access). Værten skal lade /api/shared/ komme igennem uden login"
+        else:
+            d = json.loads(raw)
+            data = {"pool": str(d.get("pool") or "")[:60], "synced": now(),
+                    "members": [{"name": str(m.get("name") or "")[:60], "host": bool(m.get("host")), "synced": m.get("synced"), "items": _clean_items(m.get("items"))}
+                                for m in (d.get("members") or [])[:50] if isinstance(m, dict)]}
+    except urllib.error.HTTPError as e:
+        try:
+            err = json.loads(e.read()).get("detail") or f"HTTP {e.code}"
+        except Exception:  # noqa: BLE001
+            err = f"HTTP {e.code}"
+    except Exception as e:  # noqa: BLE001
+        err = f"Kunne ikke nå {cf['url']}: {e}"
+    with tx() as c:
+        if data:
+            _set_meta(c, "pool_last_ok", str(time.time()))
+            _set_meta(c, "pool_last_err", "")
+            _set_meta(c, "pool_joined_title", data["pool"])
+            _set_meta(c, "pool_data", json.dumps(data))
+        else:
+            _set_meta(c, "pool_last_err", err)
+    if data:
+        _pool_cache.update(t=time.time(), data=data)
+    return data
+
+
+def _pool_loop():
+    while True:
+        time.sleep(900)
+        try:
+            pool_sync_out(force=True)
+        except Exception as e:  # noqa: BLE001
+            print("pool sync:", e, flush=True)
+
+
+threading.Thread(target=_pool_loop, daemon=True).start()
+
+
+@app.get("/api/pool")
+def pool_get(request: Request):
+    with tx() as c:
+        cf = _pool_conf(c)
+        out = {k: cf[k] for k in ("host", "title", "url", "joined_title", "counts", "locations", "last_ok", "last_err")}
+        out["member"] = bool(cf["url"] and cf["key"])
+        if cf["host"]:
+            out["members"] = [{"id": m["id"], "name": m["name"], "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
+            out["invites"] = [{"code": i["code"], "name": i["name"], "created": i["created"], "link": _pool_link(request, i["code"])}
+                              for i in rows(c.execute("SELECT * FROM pool_invites WHERE used IS NULL AND created>? ORDER BY created DESC", (time.time() - 7 * 86400,)))]
+    return out
+
+
+@app.put("/api/pool")
+def pool_put(body: dict = Body(...)):
+    with tx() as c:
+        if "host" in body:
+            if body["host"] and _meta(c, "pool_url"):
+                raise HTTPException(400, "Din app er med i en anden pool – forlad den først")
+            _set_meta(c, "pool_host", "1" if body["host"] else "")
+        if "title" in body:
+            _set_meta(c, "pool_title", str(body["title"] or "").strip()[:60])
+        for k in ("counts", "locations"):
+            if k in body:
+                _set_meta(c, f"pool_{k}", "1" if body[k] else "0")
+    _pool_cache.clear()
+    return {"ok": True}
+
+
+@app.post("/api/pool/invite")
+def pool_invite(request: Request, body: dict = Body(default={})):
+    with tx() as c:
+        if _meta(c, "pool_host") != "1":
+            raise HTTPException(400, "Slå »Min app er vært for poolen« til først")
+        code = _pool_code()
+        c.execute("INSERT INTO pool_invites(code, name, created) VALUES(?,?,?)", (code, str(body.get("name") or "").strip()[:60], time.time()))
+    return {"code": code, "link": _pool_link(request, code)}
+
+
+@app.delete("/api/pool/invite/{code}")
+def pool_invite_del(code: str):
+    with tx() as c:
+        c.execute("DELETE FROM pool_invites WHERE code=?", (_norm_code(code),))
+    return {"ok": True}
+
+
+@app.delete("/api/pool/member/{mid}")
+def pool_member_del(mid: int):
+    with tx() as c:
+        m = one(c, "SELECT name FROM pool_members WHERE id=?", mid)
+        c.execute("DELETE FROM pool_members WHERE id=?", (mid,))
+    if m:
+        applog("pool", f"{m['name']} fjernet fra poolen")
+    return {"ok": True}
+
+
+@app.post("/api/pool/connect")
+def pool_connect(body: dict = Body(...)):
+    """Join a pool from the invitation link (https://address/api/shared/pool/ABCD-EFGH)."""
+    link = str(body.get("link") or "").strip().strip("<>").strip()
+    m = re.match(r"^(https?://[^\s]+?)/api/shared/pool/([A-Za-z0-9\-]{8,12})/?$", link)
+    if not m or not _norm_code(m.group(2)):
+        raise HTTPException(400, "Indsæt hele invitationslinket – det ser sådan ud: https://adresse/api/shared/pool/ABCD-EFGH")
+    url = _norm_url(m.group(1))
+    with tx() as c:
+        if _meta(c, "pool_host") == "1":
+            raise HTTPException(400, "Din app er selv vært for en pool – slå den fra først")
+        name = str(body.get("name") or "").strip()[:60] or _meta(c, "share_name") or ""
+        if body.get("name"):
+            _set_meta(c, "share_name", name)
+    req = urllib.request.Request(url + "/api/shared/pool/join", data=json.dumps({"code": m.group(2), "name": name}).encode(), method="POST",
+                                 headers={"User-Agent": "koch-spool", "Accept": "application/json", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            raw, final = r.read(), r.geturl()
+        if "cloudflareaccess.com" in final or raw.lstrip()[:1] == b"<":
+            raise HTTPException(424, "Poolens vært ligger bag et login (fx Cloudflare Access). Værten skal lade /api/shared/ komme igennem uden login")
+        d = json.loads(raw)
+    except HTTPException:
+        raise
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("detail")
+        except Exception:  # noqa: BLE001
+            msg = None
+        raise HTTPException(424, msg or f"Poolen svarede HTTP {e.code}")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"Kunne ikke nå {url}: {e}")
+    with tx() as c:
+        _set_meta(c, "pool_url", url)
+        _set_meta(c, "pool_key", str(d.get("key") or ""))
+        _set_meta(c, "pool_joined_title", str(d.get("pool") or "")[:60])
+        _set_meta(c, "pool_last_err", "")
+    _pool_cache.clear()
+    pool_sync_out(force=True)
+    return {"ok": True, "pool": d.get("pool")}
+
+
+@app.delete("/api/pool/connect")
+def pool_disconnect():
+    with tx() as c:
+        cf = _pool_conf(c)
+    if cf["url"] and cf["key"]:
+        try:   # tell the host – if it can't be reached the key simply stops being used
+            urllib.request.urlopen(urllib.request.Request(cf["url"].rstrip("/") + "/api/shared/pool/leave", data=b"{}", method="POST",
+                                   headers={"User-Agent": "koch-spool", "Content-Type": "application/json", "X-Pool-Key": cf["key"]}), timeout=8).read()
+        except Exception:  # noqa: BLE001
+            pass
+    with tx() as c:
+        for k in ("pool_url", "pool_key", "pool_joined_title", "pool_last_ok", "pool_last_err", "pool_data"):
+            _set_meta(c, k, "")
+    _pool_cache.clear()
+    return {"ok": True}
+
+
+@app.get("/api/pool/stock")
+def pool_stock(fresh: int = 0):
+    """Everyone else's stock in the pool – on the host straight from its own table, on a member from the last sync."""
+    with tx() as c:
+        cf = _pool_conf(c)
+        if cf["host"]:
+            mem = _pool_others(c)[1:]
+            return {"pool": cf["title"], "role": "host", "synced": now(), "members": mem}
+    if not cf["url"]:
+        return {"role": "none", "members": []}
+    data = pool_sync_out(force=bool(fresh))
+    if not data:
+        with tx() as c:
+            try:
+                data = json.loads(_meta(c, "pool_data") or "null")
+            except ValueError:
+                data = None
+            err = _meta(c, "pool_last_err") or ""
+        return {**(data or {"members": []}), "role": "member", "error": err}
+    return {**data, "role": "member"}
+
 
 
 def _median(xs):
@@ -6070,6 +6394,13 @@ def _mcp_trusted(args):
             continue
         items = [i for i in st["items"] if not q or all(w in _norm_q(f"{i.get('brand')} {i.get('name')} {i.get('type')}") for w in q.split())]
         out.append({"person": st.get("owner") or t["name"], "items": items[:100]})
+    try:   # and the people in a shared pool
+        ps = pool_stock()
+    except Exception:  # noqa: BLE001
+        ps = {"members": []}
+    for m in ps.get("members") or []:
+        items = [i for i in m.get("items") or [] if not q or all(w in _norm_q(f"{i.get('brand')} {i.get('name')} {i.get('type')}") for w in q.split())]
+        out.append({"person": m.get("name"), "via": "pool", "items": items[:100]})
     return out
 
 
