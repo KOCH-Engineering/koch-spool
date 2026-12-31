@@ -172,7 +172,7 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <tr>
 <td><strong>The app's address from outside</strong></td>
 <td>Settings → Sharing → <em>The app's address from outside</em></td>
-<td>The address people reach the app on, e.g. <code>https://spool.yourdomain.com</code>. Used in the QR codes on labels and in links for trusted people. Without it QR codes only work on your own network.</td>
+<td>The address people reach the app on, e.g. <code>https://spool.yourdomain.com</code>. Used in the QR codes on labels and in invitation links. Without it QR codes only work on your own network.</td>
 </tr>
 <tr>
 <td><strong>Brother label printer</strong></td>
@@ -280,8 +280,6 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 </tr>
 </tbody>
 </table>
-<h3 id="the-older-way-trusted-people-with-direct-links">The older way: trusted people with direct links</h3>
-<p>Before invitations there were <em>trusted people</em>: one link each way, and both apps had to be reachable from outside. Links you already have keep working and are shown under Settings → Sharing → <em>Trusted people – direct links</em>.</p>
 <h2 id="reporting-a-problem">Reporting a problem</h2>
 <p>Something looks wrong? Press <strong>✎ Report</strong> at the bottom of any page (or next to an error message). The app takes a picture of the page you are on. Then:</p>
 <ol>

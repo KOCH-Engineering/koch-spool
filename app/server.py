@@ -62,9 +62,6 @@ CREATE TABLE IF NOT EXISTS print_runs(
   state TEXT DEFAULT 'done', progress REAL, duration_s REAL, grams TEXT DEFAULT '[]', settings TEXT DEFAULT '{}', meta TEXT DEFAULT '{}',
   spools TEXT DEFAULT '[]', job_id INTEGER, rating INTEGER, issues TEXT DEFAULT '[]', note TEXT DEFAULT '', photo TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS areas(id INTEGER PRIMARY KEY, room_id INTEGER, name TEXT NOT NULL, notes TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS trusted(
-  id INTEGER PRIMARY KEY, name TEXT NOT NULL, token TEXT DEFAULT '', share_counts INTEGER DEFAULT 1, share_locations INTEGER DEFAULT 0,
-  their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
 CREATE TABLE IF NOT EXISTS pool_members(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, created REAL, seen REAL, generated TEXT, items TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, who TEXT DEFAULT '', created REAL, text TEXT DEFAULT '', seen INTEGER DEFAULT 0);
@@ -124,7 +121,7 @@ MIGRATE = [("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
            ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
-           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("trusted", "email", "TEXT DEFAULT ''"), ("locations", "area_id", "INTEGER"), ("trusted", "invited", "REAL"), ("spools", "batch", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
+           ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("locations", "area_id", "INTEGER"), ("spools", "batch", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
 
 def _meta(c, k):
@@ -214,6 +211,7 @@ def init_db():
     with tx() as c:
         c.executescript(SCHEMA)
         c.execute("PRAGMA journal_mode=WAL")
+        c.execute("DROP TABLE IF EXISTS trusted")      # the old one-way share links – replaced by invitations (both ways)
         for t, col, typ in MIGRATE:
             if col not in [r[1] for r in c.execute(f"PRAGMA table_info({t})")]:
                 c.execute(f"ALTER TABLE {t} ADD COLUMN {col} {typ}")
@@ -717,7 +715,7 @@ async def guard(request: Request, call_next):
         return await _demo(request, call_next, conf)
     p = request.url.path
     open_paths = ("/api/version", "/api/login", "/api/health")
-    # everything under /api/shared/ checks its own key (trusted links and the shared pool) – the one path a login in front must let through
+    # everything under /api/shared/ checks its own key (the sharing between apps) – the one path a login in front must let through
     if (p.startswith("/api/") or p.startswith("/img/") or p.startswith("/label/")) and p not in open_paths and not p.startswith("/api/shared/"):
         if not code_ok(request):
             return JSONResponse({"detail": "Adgangskode mangler eller er forkert"}, status_code=401)
@@ -3507,122 +3505,25 @@ def community(filament_id: int):
     return {"groups": gs, "min": idx.get("min_contributors", 3), "generated": idx.get("generated"), "error": bool(idx.get("error")), "repo": PROFILES_REPO}
 
 
-# ------------------------------------------------------------------ trusted people: see each other's stock
-# Each person gives the other a private link with a key. The servers fetch from each other directly – no shared server.
-# Only filament (brand, name, material, colour) and grams left – and, if chosen per person, the number of spools and where they are.
+# ------------------------------------------------------------------ sharing: my own name and e-mail, as the others see them
 import hmac as _hmac
 import secrets as _secrets
-_trusted_cache: dict = {}
 
 
-def _share_link(request, t):
-    return f"{base_url(request)}/share/{t['token']}"     # one plain web address: clickable, and pasted whole
-
-
-def _trusted_out(request, t):
-    return {"id": t["id"], "name": t["name"], "email": t.get("email") or "", "share_counts": bool(t["share_counts"]), "share_locations": bool(t["share_locations"]),
-            "sharing": bool(t["token"]), "link": _share_link(request, t) if t["token"] else "", "seen": t["seen"],
-            "their_url": t["their_url"], "following": bool(t["their_url"] and t["their_token"]), "invited": t.get("invited")}
-
-
-@app.get("/api/trusted")
-def trusted_list(request: Request):
+@app.get("/api/me")
+def me_get():
     with tx() as c:
-        return {"me": _meta(c, "share_name") or "", "me_email": _meta(c, "share_email") or "", "items": [_trusted_out(request, t) for t in rows(c.execute("SELECT * FROM trusted ORDER BY name"))]}
+        return {"name": _meta(c, "share_name") or "", "email": _meta(c, "share_email") or ""}
 
 
-@app.put("/api/trusted/me")
-def trusted_me(body: dict = Body(...)):
+@app.put("/api/me")
+def me_put(body: dict = Body(...)):
     with tx() as c:
         if "name" in body:
             _set_meta(c, "share_name", str(body.get("name") or "").strip()[:60])
         if "email" in body:
             _set_meta(c, "share_email", str(body.get("email") or "").strip()[:120])
-    return {"ok": True}
-
-
-@app.post("/api/trusted/{tid}/invited")
-def trusted_invited(tid: int):
-    """The invitation was opened in the mail program – remember when, so the card can say so."""
-    with tx() as c:
-        c.execute("UPDATE trusted SET invited=? WHERE id=?", (now(), tid))
-    applog("trusted", f"Invitation åbnet i mailprogrammet for betroet #{tid}")
-    return {"ok": True}
-
-
-def _parse_link(link):
-    """A share link: https://address/share/KEY (one plain web address – clickable in a mail, pasted whole),
-    or the older form https://address|KEY."""
-    link = str(link or "").strip().strip("<>").strip()
-    m = re.match(r"^(https?://[^\s|]+?)/share/([A-Za-z0-9_\-]{20,100})/?$", link)
-    if m:
-        url, tok = m.group(1), m.group(2)
-    elif "|" in link:
-        url, tok = link.rsplit("|", 1)
-    else:
-        raise HTTPException(400, "Indsæt hele linket fra mailen – det ser sådan ud: https://adresse/share/…")
-    url = _norm_url(url)
-    if not re.match(r"^https?://[^\s/]+", url) or not re.fullmatch(r"[A-Za-z0-9_\-]{20,100}", tok.strip()):
-        raise HTTPException(400, "Indsæt hele linket fra mailen – det ser sådan ud: https://adresse/share/…")
-    return url, tok.strip()
-
-
-@app.post("/api/trusted")
-def trusted_add(request: Request, body: dict = Body(...)):
-    """{"name", "share": true → make a link for them, "their_link": "https://their-server|key" → see their stock}"""
-    name = str(body.get("name") or "").strip()[:60]
-    if not name:
-        raise HTTPException(400, "Navn mangler")
-    url, tok = _parse_link(body["their_link"]) if body.get("their_link") else ("", "")
-    with tx() as c:
-        tid = c.execute("INSERT INTO trusted(name,email,token,share_counts,share_locations,their_url,their_token,created) VALUES(?,?,?,?,?,?,?,?)",
-                        (name, str(body.get("email") or "").strip()[:120], _secrets.token_urlsafe(24) if body.get("share", True) else "", 1 if body.get("share_counts", True) else 0,
-                         1 if body.get("share_locations") else 0, url, tok, now())).lastrowid
-        return _trusted_out(request, one(c, "SELECT * FROM trusted WHERE id=?", tid))
-
-
-@app.put("/api/trusted/{tid}")
-def trusted_update(tid: int, request: Request, body: dict = Body(...)):
-    with tx() as c:
-        t = one(c, "SELECT * FROM trusted WHERE id=?", tid)
-        if not t:
-            raise HTTPException(404, "Personen findes ikke")
-        if "name" in body and str(body["name"]).strip():
-            c.execute("UPDATE trusted SET name=? WHERE id=?", (str(body["name"]).strip()[:60], tid))
-        if "email" in body:
-            c.execute("UPDATE trusted SET email=? WHERE id=?", (str(body["email"] or "").strip()[:120], tid))
-        for k in ("share_counts", "share_locations"):
-            if k in body:
-                c.execute(f"UPDATE trusted SET {k}=? WHERE id=?", (1 if body[k] else 0, tid))
-        if "sharing" in body:     # off = the old link stops working at once; on again = a new link
-            c.execute("UPDATE trusted SET token=? WHERE id=?", (_secrets.token_urlsafe(24) if body["sharing"] else "", tid))
-        if "their_link" in body:
-            url, tok = _parse_link(body["their_link"]) if body["their_link"] else ("", "")
-            c.execute("UPDATE trusted SET their_url=?, their_token=? WHERE id=?", (url, tok, tid))
-            _trusted_cache.pop(tid, None)
-        return _trusted_out(request, one(c, "SELECT * FROM trusted WHERE id=?", tid))
-
-
-@app.delete("/api/trusted/{tid}")
-def trusted_delete(tid: int):
-    with tx() as c:
-        c.execute("DELETE FROM trusted WHERE id=?", (tid,))
-    _trusted_cache.pop(tid, None)
-    return {"ok": True}
-
-
-@app.get("/share/{tok}")
-def share_page(tok: str):
-    """Someone opened a share link in a browser: say what it is and where it goes – nothing of the stock is shown."""
-    da = ui_lang() == "da"
-    txt = ("Dette er et delings-link til KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
-           "Indstillinger → Deling → + Ny betroet → »Personens link«." if da else
-           "This is a KOCH Spool Tracker share link. Copy the whole address from the address bar and paste it into your own app: "
-           "Settings → Sharing → + New trusted person → “Their link”.")
-    return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
-<body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
-<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
-<p style="line-height:1.5">{txt}</p></div></body>""")
+    return me_get()
 
 
 def _share_items(c, counts, locations):
@@ -3645,52 +3546,6 @@ def _share_items(c, counts, locations):
 def _clean_items(raw):
     return [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
             for it in (raw or [])[:5000] if isinstance(it, dict)]
-
-
-@app.get("/api/shared/stock")
-def shared_stock(t: str = ""):
-    """What a trusted person sees – only with their own key."""
-    if not t or len(t) < 20:
-        raise HTTPException(401, "Nøgle mangler")
-    with tx() as c:
-        who = next((x for x in rows(c.execute("SELECT * FROM trusted WHERE token<>''")) if _hmac.compare_digest(x["token"], t)), None)
-        if not who:
-            time.sleep(0.5)
-            raise HTTPException(401, "Ugyldig nøgle")
-        c.execute("UPDATE trusted SET seen=? WHERE id=?", (now(), who["id"]))
-        items = _share_items(c, who["share_counts"], who["share_locations"])
-        return {"owner": _meta(c, "share_name") or APP_NAME, "for": who["name"], "generated": now(), "items": items}
-
-
-@app.get("/api/trusted/{tid}/stock")
-def trusted_stock(tid: int, fresh: int = 0):
-    """Their stock, fetched from their server (kept for 5 minutes)."""
-    with tx() as c:
-        t = one(c, "SELECT * FROM trusted WHERE id=?", tid)
-    if not t or not t["their_url"]:
-        raise HTTPException(404, "Du har ikke et link til denne persons lager")
-    hit = _trusted_cache.get(tid)
-    if hit and not fresh and time.time() - hit[0] < 300:
-        return hit[1]
-    import urllib.parse
-    url = f"{t['their_url'].rstrip('/')}/api/shared/stock?{urllib.parse.urlencode({'t': t['their_token']})}"
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "koch-spool", "Accept": "application/json"}), timeout=10) as r:
-            raw, final = r.read(), r.geturl()
-        if "cloudflareaccess.com" in final or raw.lstrip()[:1] == b"<":
-            # their app sits behind a login (e.g. Cloudflare Access) – their server must let /api/shared/ through
-            raise HTTPException(424, "Personens app ligger bag et login (fx Cloudflare Access). De skal lade adressen /api/shared/ komme igennem uden login – se vejledningen under »Del med betroede«")
-        data = json.loads(raw)
-    except HTTPException:
-        raise
-    except urllib.error.HTTPError as e:
-        raise HTTPException(424, "Linket virker ikke længere – bed om et nyt" if e.code == 401 else f"Kunne ikke hente lageret: HTTP {e.code}")
-    except Exception as e:  # noqa: BLE001
-        raise HTTPException(424, f"Kunne ikke nå {t['their_url']}: {e}")
-    out = {"owner": str(data.get("owner") or t["name"])[:60], "generated": data.get("generated"), "fetched": now(),
-           "items": _clean_items(data.get("items"))}
-    _trusted_cache[tid] = (time.time(), out)
-    return out
 
 
 # ------------------------------------------------------------------ the shared pool: one app is the host, the others only call OUT to it,
@@ -5144,7 +4999,7 @@ def stock_csv():
                     headers={"Content-Disposition": f'attachment; filename="{T('lagerstatus', 'stock')}-{time.strftime("%Y%m%d")}.csv"'})
 
 
-# ------------------------------------------------------------------ the app's own address from outside (QR codes, links for trusted people)
+# ------------------------------------------------------------------ the app's own address from outside (QR codes, invitation links)
 def _public_url_load():
     global PUBLIC_URL
     try:
@@ -6749,26 +6604,16 @@ def _mcp_printers(args):
             for p in printers_status()]
 
 
-def _mcp_trusted(args):
+def _mcp_friends(args):
     q = _norm_q(args.get("query"))
     out = []
-    with tx() as c:
-        ts = rows(c.execute("SELECT id, name FROM trusted WHERE their_url<>'' AND their_token<>''"))
-    for t in ts:
-        try:
-            st = trusted_stock(t["id"])
-        except Exception as e:  # noqa: BLE001
-            out.append({"person": t["name"], "error": str(getattr(e, "detail", e))})
-            continue
-        items = [i for i in st["items"] if not q or all(w in _norm_q(f"{i.get('brand')} {i.get('name')} {i.get('type')}") for w in q.split())]
-        out.append({"person": st.get("owner") or t["name"], "items": items[:100]})
-    try:   # and the people in a shared pool
+    try:   # the people you share stock with
         ps = pool_stock()
     except Exception:  # noqa: BLE001
         ps = {"members": []}
     for m in ps.get("members") or []:
         items = [i for i in m.get("items") or [] if not q or all(w in _norm_q(f"{i.get('brand')} {i.get('name')} {i.get('type')}") for w in q.split())]
-        out.append({"person": m.get("name"), "via": "pool", "items": items[:100]})
+        out.append({"person": m.get("name"), "items": items[:100]})
     return out
 
 
@@ -6785,7 +6630,7 @@ MCP_TOOLS = [
     ("material_combinations", "For one material: which materials work as support or release layer (don't bond or dissolve), which bond well, which to avoid – with what is in stock.",
      {"material": "string*"}, lambda a: pairs_for(a.get("material") or "")),
     ("next_spool_number", "The K-number the next new spool gets.", {}, lambda a: next_code()),
-    ("trusted_people_stock", "Search the stock of trusted people (friends who share their stock with me).", {"query": "string"}, _mcp_trusted),
+    ("friends_stock", "Search the stock of the friends I share filament stock with.", {"query": "string"}, _mcp_friends),
 ]
 
 

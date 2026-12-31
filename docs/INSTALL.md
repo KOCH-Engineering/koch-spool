@@ -158,7 +158,7 @@ Everything below is set in the app itself – no need to edit Docker or Portaine
 
 | What | Where in the app | What to type |
 |---|---|---|
-| **The app's address from outside** | Settings → Sharing → *The app's address from outside* | The address people reach the app on, e.g. `https://spool.yourdomain.com`. Used in the QR codes on labels and in links for trusted people. Without it QR codes only work on your own network. |
+| **The app's address from outside** | Settings → Sharing → *The app's address from outside* | The address people reach the app on, e.g. `https://spool.yourdomain.com`. Used in the QR codes on labels and in invitation links. Without it QR codes only work on your own network. |
 | **Brother label printer** | Settings → Printers & devices → *Label printer* | The printer's IP address, e.g. `192.168.1.150`. Then *Save and test*. |
 | **3D printers (PrusaLink)** | Settings → Printers & devices → *+ 3D printer* | The printer's IP address and its PrusaLink API key (shown in the printer's network / PrusaLink settings). |
 | **AI look-ups (OpenRouter)** | Settings → Sources → *OpenRouter* | Your own OpenRouter key. It stays on the server and is never shown again. |
@@ -221,10 +221,6 @@ The members' apps reach the host on `https://<host address>/api/shared/…`. A l
 | ✕ *not sharing right now* (member) with a message | The host couldn't be reached, or the member was removed. The message says which. |
 | *The invitation no longer works* | Used, deleted or over 7 days old – ask for a new one. |
 | *… is behind a login (e.g. Cloudflare Access)* | The host must let `/api/shared/` through – see above. |
-
-### The older way: trusted people with direct links
-
-Before invitations there were *trusted people*: one link each way, and both apps had to be reachable from outside. Links you already have keep working and are shown under Settings → Sharing → *Trusted people – direct links*.
 
 ## Reporting a problem
 

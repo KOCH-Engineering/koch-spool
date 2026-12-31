@@ -498,7 +498,7 @@ def test_demo_is_read_only_scrubbed_and_cannot_be_escaped(srv):
     st = c.get("/api/stock", headers=D).text
     assert '"price"' not in st and '"value"' not in st and "secret note" not in c.get(f"/api/filaments/{f}", headers=D).text
     assert "zzzzzz" not in c.get("/api/ai/credit", headers=D).text           # credit may be read, never a key
-    for u in ("/api/ai", "/api/export", "/api/portainer", "/api/mcp", "/api/trusted", "/api/demo", "/api/log"):
+    for u in ("/api/ai", "/api/export", "/api/portainer", "/api/mcp", "/api/pool", "/api/smtp", "/api/reports", "/api/demo", "/api/log"):
         assert c.get(u, headers=D).status_code in (403, 404), u
     assert c.get("/mcp/abc", headers=D).status_code == 404
     assert c.put(f"/api/spools/{sid}", json={"remaining_g": 1}, headers=D).status_code == 403
@@ -687,7 +687,7 @@ def test_demo_link_robots_are_counted_apart_and_free_their_place(srv):
     assert sum(1 for t in s._demo_in.values() if _t.time() - t <= s.DEMO_IDLE - 60) == 1   # the robot's place runs out in ~10 s
 
 
-# ---------------- trusted people only learn where the spools lie when the owner switches it on
+# ---------------- friends only learn where the spools lie when the owner switches it on
 def test_shared_stock_hides_locations(srv):
     s, c = srv
     fid = c.post("/api/filaments", json={"brand": "Test", "name": "PETG Black", "type": "PETG"}).json()["id"]
@@ -696,16 +696,14 @@ def test_shared_stock_hides_locations(srv):
         rid = db.execute("INSERT INTO rooms(name) VALUES('Værksted')").lastrowid
         lid = db.execute("INSERT INTO locations(name, room_id) VALUES('Hylde 3', ?)", (rid,)).lastrowid
         db.execute("UPDATE spools SET location_id=?", (lid,))
-    t = c.post("/api/trusted", json={"name": "Kim", "share": True}).json()   # default: place not shared
-    with s.tx() as db:
-        tok = s.one(db, "SELECT token FROM trusted WHERE id=?", t["id"])["token"]
-    out = c.get(f"/api/shared/stock?t={tok}").json()
+    inv = c.post("/api/pool/invite", json={"name": "Kim"}).json()
+    key = c.post("/api/shared/pool/join", json={"code": inv["code"]}).json()["key"]
+    out = c.post("/api/shared/pool/sync", json={"hash": "x", "items": []}, headers={"X-Pool-Key": key}).json()["members"][0]   # what Kim sees of the host
     assert out["items"][0]["grams"] > 0 and out["items"][0]["spools"] == 2
     blob = json.dumps(out)
-    assert "Værksted" not in blob and "Hylde" not in blob and "locations" not in blob
-    assert t["share_locations"] is False
-    c.put(f"/api/trusted/{t['id']}", json={"share_locations": True})
-    assert "Hylde 3" in json.dumps(c.get(f"/api/shared/stock?t={tok}").json())
+    assert "Værksted" not in blob and "Hylde" not in blob and "locations" not in blob     # default: place not shared
+    c.put("/api/pool", json={"locations": True})
+    assert "Hylde 3" in json.dumps(c.post("/api/shared/pool/sync", json={"hash": "x"}, headers={"X-Pool-Key": key}).json())
 
 
 # ---------------- Part-DB's address typed in the app wins over the stack's PARTDB_URL
@@ -808,17 +806,6 @@ def test_base_url_is_own_address_when_not_demo(srv):
         assert s.base_url(R) == "https://spool.example.com"
     finally:
         s.PUBLIC_URL = old
-
-
-# ---------------- a share link is one plain web address; the older address|key form still works
-def test_share_link_forms(srv):
-    s, c = srv
-    k = "A" * 32
-    assert s._parse_link(f"https://spool.example.com/share/{k}") == ("https://spool.example.com", k)
-    assert s._parse_link(f" <https://spool.example.com/share/{k}/> ") == ("https://spool.example.com", k)
-    assert s._parse_link(f"https://spool.example.com|{k}") == ("https://spool.example.com", k)
-    r = c.get(f"/share/{k}")
-    assert r.status_code == 200 and "KOCH Spool" in r.text and k not in r.text
 
 
 # ---------------- the shared pool: a member only calls OUT to the host, joins once with a short code, and is refused after removal

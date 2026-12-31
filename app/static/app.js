@@ -143,7 +143,7 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
-  if (VERSION.demo && ["log", "trusted", "ocr", "join"].includes(name)) {   // private pages: a friendly note instead of an error
+  if (VERSION.demo && ["log", "ocr", "join"].includes(name)) {   // private pages: a friendly note instead of an error
     app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:var(--sp-2)"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
     window.scrollTo(0, 0); return;
   }
@@ -199,77 +199,9 @@ function spoolItem(s) {   // one line: dot · K-number · name · material · pl
 }
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
-// ------------------------------------------------------------------ trusted people: see each other's stock
-// an invitation e-mail opened in your own mail program (nothing is sent by the server)
-function inviteMail(t, me, myEmail) {
-  const who = me || "KOCH Spool";
-  // Danish and English in the same mail – the receiver may use the app in either language
-  const subject = `${who} deler sit filamentlager med dig · shares their filament stock with you`;
-  const body = `Hej ${t.name}
-
-${who} vil gerne dele sit filamentlager med dig i KOCH Spool Tracker, så du kan se, hvad der er på lager (filament og mængde).
-
-Sådan gør du:
-1. Åbn din KOCH Spool Tracker → Lager → Betroede → + Ny betroet
-2. Skriv mit navn, og kopiér linket herunder ind i feltet "Personens link":
-
-${t.link}
-
-3. Gem. Send mig gerne dit eget link tilbage (samme sted: "Kopiér link"), så kan jeg også se dit lager.
-
-Har du ikke KOCH Spool Tracker endnu? Den er gratis og kører på din egen Raspberry Pi eller NAS:
-Brochure: https://koch-engineering.github.io/koch-spool/docs/brochure/
-Installation: https://koch-engineering.github.io/koch-spool/docs/install/
-
-Linket er personligt – del det ikke videre. Priser og K-numre deles aldrig.
-
-Venlig hilsen
-${who}
-
-— English —
-
-Hi ${t.name}
-
-${who} would like to share their filament stock with you in KOCH Spool Tracker, so you can see what is in stock (filament and amount).
-
-1. Open your KOCH Spool Tracker → Stock → Trusted people → + New trusted person
-2. Enter my name and paste the whole line above into "Their link"
-3. Save. Please send me your own link back ("Copy link"), so I can see your stock too.
-
-Don't have KOCH Spool Tracker yet? It's free and runs on your own Raspberry Pi or NAS – see the brochure and install guide above.
-
-The link is personal – please don't pass it on. Prices and K-numbers are never shared.
-
-Best regards
-${who}`;
-  // a copy to yourself (cc) is your receipt – it lands in your own inbox as well as in Sent
-  return `mailto:${encodeURIComponent(t.email || "")}?${myEmail ? `cc=${encodeURIComponent(myEmail)}&` : ""}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
-async function copyText(t) { try { await navigator.clipboard.writeText(t); toast(L("Kopieret")); } catch { prompt(L("Kopiér linket:"), t); } }
-function trustedDialog(t, done) {
-  t = t || { share_counts: true, share_locations: false, sharing: true };
-  dialog(L`<h2>${t.id ? L("Ret betroet") : L("Ny betroet")}</h2>
-    <div class="form"><label class="f full">Navn<input name="name" required value="${esc(t.name || "")}" placeholder="fx Martin" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><label class="f full">E-mail (til invitationen)<input name="email" type="email" value="${esc(t.email || "")}" placeholder="navn@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
-    <label class="row small full"><input type="checkbox" name="sharing" ${t.sharing ? "checked" : ""}> Personen må se mit lager (filament og mængde)</label>
-    <label class="row small full"><input type="checkbox" name="share_counts" ${t.share_counts ? "checked" : ""}> … og antal ruller</label>
-    <label class="row small full"><input type="checkbox" name="share_locations" ${t.share_locations ? "checked" : ""}> Del også hvor rullerne ligger (rum og placering)</label><div class="small muted">Fra som standard – uden den kan personen ikke se, hvor dine ruller er.</div>
-    <label class="f full">Personens link (valgfrit – så kan du se personens lager)<input name="their_link" value="" placeholder="${t.following ? L("gemt – lad stå tomt for at beholde det") : "https://…|…"}"></label></div>
-    <p class="small muted">Priser og K-numre deles aldrig. Slår du delingen fra, holder linket op med at virke med det samme.</p>
-    <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button>${t.id ? L`<button type="button" class="del" id="tDel">Slet</button>` : ""}</div>`,
-  async (f) => {
-    const b = { name: f.name.value, email: f.email.value, share_counts: f.share_counts.checked, share_locations: f.share_locations.checked };
-    if (f.their_link.value.trim()) b.their_link = f.their_link.value.trim();
-    if (t.id) { if (f.sharing.checked !== !!t.sharing) b.sharing = f.sharing.checked; await run(() => put(`/api/trusted/${t.id}`, b), L("Gemt")); }
-    else { b.share = f.sharing.checked; await run(() => post("/api/trusted", b), L("Gemt")); }
-    done();
-  });
-  if (t.id) $("#tDel").onclick = async () => { if (await confirmDlg(L`Slet ${t.name}? Personens link til dit lager holder op med at virke.`)) { await run(() => del(`/api/trusted/${t.id}`), L("Slettet")); $("#dlg").close(); done(); } };
-}
-// the Trusted page moved: setting up sharing is under Settings → Sharing, looking at friends' stock is on Stock
-route("trusted", async () => { location.replace("#/settings?tab=deling"); });
-
+// ------------------------------------------------------------------ sharing with friends
 // Settings → Sharing: share with friends – type a name and an e-mail, they click the link in the mail and say yes, and both see each
-// other's stock (one invitation, both ways). Old one-way trusted links are still shown while there are any. The stock itself is on Stock.
+// other's stock (one invitation, both ways). The stock itself is on Stock.
 function poolMail(inv, me, myEmail) {
   const who = me || "KOCH Spool";
   const subject = `${who} vil dele filamentlager med dig · would like to share filament stock with you`;
@@ -309,7 +241,8 @@ const mailVia = () => lsGet("mailVia") || "gmail";
 async function sharingSetup(root) {
   if (!root) return;
   const paint = () => sharingSetup(root);
-  const [d, pool, sm] = await Promise.all([api("/api/trusted"), api("/api/pool").catch(() => null), api("/api/smtp").catch(() => ({}))]);
+  const [me, pool, sm] = await Promise.all([api("/api/me"), api("/api/pool").catch(() => null), api("/api/smtp").catch(() => ({}))]);
+  const d = { me: me.name, me_email: me.email };
   const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
   const member = pool && pool.member;
   const people = pool && pool.host ? pool.members : [];
@@ -336,12 +269,9 @@ async function sharingSetup(root) {
         <div class="row full"><button class="pri">${L("Gem og send testmail")}</button>${sm.pass_set ? `<button type="button" class="del" id="smClr">${L("Fjern adgangskoden")}</button>` : ""}</div>
         <div class="small full" id="smMsg"></div></form>
       ${sm.ready ? `<div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm" id="smTest">${L("Send testmail til mig")}</button><span class="small" id="smMsg2"></span></div>` : ""}</div>
-    ${d.items.length ? L`<h2>Betroede – direkte links</h2><p class="small muted" style="margin-top:0">Den gamle måde: et link hver vej, og begge apps skal kunne nås udefra. De bliver ved med at virke – nye deler du med »Send invitation« ovenfor.</p>
-      ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
-      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`${t.name} ser dit lager · senest hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button></div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
-      <div class="small muted" data-ts="${t.id}">${t.following ? L("Tjekker dit link…") : L`Du ser ikke ${esc(t.name)}s lager ad denne vej – det gør du, når personen har sagt ja til din invitation ovenfor.`}</div></div>`).join("")}` : ""}`;
-  $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
-  $("#tMeMail").onchange = async (e) => { await run(() => put("/api/trusted/me", { email: e.target.value }), L("Gemt")); paint(); };
+    `;
+  $("#tMe").onchange = (e) => run(() => put("/api/me", { name: e.target.value }), L("Gemt"));
+  $("#tMeMail").onchange = async (e) => { await run(() => put("/api/me", { email: e.target.value }), L("Gemt")); paint(); };
   $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
   $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));
   const f = $("#pInvF");
@@ -397,13 +327,6 @@ async function sharingSetup(root) {
     const m2 = $("#smMsg2"); m2.textContent = L("Sender …");
     try { const t = await post("/api/smtp/test"); m2.innerHTML = stPill(true, L`testmail sendt til ${t.to}`); } catch (er) { m2.innerHTML = stPill(false, L("virker ikke")) + ` <span style="color:var(--err)">${esc(LS(er.message))}</span>`; }
   };
-  $$("[data-tedit]", root).forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), paint)));
-  $$("[data-tcopy]", root).forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
-  d.items.filter((t) => t.following).forEach(async (t) => {
-    const el = $(`[data-ts="${t.id}"]`, root); if (!el) return;
-    try { const st = await api(`/api/trusted/${t.id}/stock`); el.innerHTML = `${stPill(true, L("dit link virker"))} ${st.items.length === 1 ? L("1 filament") : L`${st.items.length} filamenter`} · <a href="#/stock?who=${t.id}">${L("Se lageret →")}</a>`; }
-    catch (e) { el.innerHTML = `${stPill(false, L("dit link virker ikke"))} <span style="color:var(--err)">${esc(e.message)}</span>`; }
-  });
 }
 
 // the receiver clicked "Open my app and share" on the invitation page: say who is inviting, and share with one tap
@@ -1218,7 +1141,8 @@ route("spool", async ([id]) => {
   const loanWeigh = (pk) => L`<label class="f">Bruttovægt (g)<input name="g" inputmode="decimal"></label>
     <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag"> I plastikpose (−${pk.bag_g} g)</label><label class="row small" style="gap:.4rem"><input type="checkbox" name="box"> I papæske (−${pk.box_g} g)</label>`;
   if ($("#lend")) $("#lend").onclick = async () => {
-    const [pk, tr] = await Promise.all([api("/api/packaging"), api("/api/trusted").catch(() => ({ items: [] }))]);
+    const [pk, pl] = await Promise.all([api("/api/packaging"), api("/api/pool/stock").catch(() => ({ members: [] }))]);
+    const tr = { items: (pl.members || []).map((m) => ({ name: m.name })) };
     dialog(L`<h2>Lån ${esc(s.code)} ud</h2>
       <label class="f">Til hvem?<input name="to" list="lendTo" required autofocus placeholder="fx Martin"><datalist id="lendTo">${tr.items.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist></label>
       <p class="small muted" style="margin:.6rem 0 .3rem">Vej rullen, før den går – så kan du se, hvor meget der er brugt, når den kommer tilbage. Lad feltet stå tomt for at bruge den nuværende mængde (${gr(s.remaining_g)}).</p>
@@ -2052,13 +1976,11 @@ const CURS = ["DKK", "EUR", "SEK", "NOK", "USD", "GBP", "CHF", "PLN", "CZK"];
 const curSel = (name, v) => { v = (v || "DKK").toUpperCase(); return `<select name="${name}" class="cursel">${(CURS.includes(v) ? CURS : [v, ...CURS]).map((c) => `<option ${c === v ? "selected" : ""}>${c}</option>`).join("")}</select>`; };
 const kr = (v, c = "DKK") => v == null ? "–" : v.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + (c === "DKK" ? "kr" : c);
 route("stock", async (_, q) => {
-  // whose stock: mine (default), one trusted friend's (their id) or everybody's ("all") – friends only share totals per filament
-  const [d, tr, pl] = await Promise.all([api("/api/stock"), VERSION.demo ? null : api("/api/trusted").catch(() => null), VERSION.demo ? null : api("/api/pool/stock").catch(() => null)]);
+  // whose stock: mine (default), one friend's or everybody's ("all") – friends only share totals per filament
+  const [d, pl] = await Promise.all([api("/api/stock"), VERSION.demo ? null : api("/api/pool/stock").catch(() => null)]);
   // the people in a shared pool count as friends too – their stock comes with the pool's last sync
   const poolF = (pl?.members || []).map((m, i) => ({ id: "p" + i, name: m.name, pool: { items: m.items || [], fetched: m.synced } }));
-  // someone both trusted and in the pool shows once – the pool's copy (it works even when their app can't be reached)
-  const inPool = new Set(poolF.map((f) => f.name.trim().toLowerCase()));
-  const friends = (tr?.items || []).filter((t) => t.following && !inPool.has(t.name.trim().toLowerCase())).concat(poolF), who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
+  const friends = poolF, who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
   if (who) return stockOthers(d, friends, who, q);
   const view = q.view || "spools";
   // sorting: click a column heading (again = the other way); remembered per view
@@ -2122,7 +2044,7 @@ route("stock", async (_, q) => {
   }
   // one compact card: totals on one line, then a row per material you actually have (no 0 kr tiles)
   const types = d.types.filter((t) => t.spools).sort((a, b) => b.grams - a.grams), maxG = Math.max(1, ...types.map((t) => t.grams)), priced = d.total.value > 0;
-  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo hbtns"><a class="btn" href="#/settings?tab=deling">👥 Betroede</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>Lagerstatus</h1><div class="row nodemo hbtns"><a class="btn" href="#/settings?tab=deling">👥 Deling</a><a class="btn" href="/api/stock.csv">⬇️ Regneark (CSV)</a></div></div>
   ${whoTabs(friends, "")}<div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(d.total.grams)}</b> <span class="muted">· ${d.total.spools} aktive ruller</span></div>
     <div class="small">${priced ? L`Lagerværdi <b>${kr(d.total.value)}</b>` : L`<span class="muted">Ingen priser endnu</span>`}</div></div>
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
@@ -2135,7 +2057,7 @@ route("stock", async (_, q) => {
 // phone: the stock tables become one compact row per item – colour, name on one line, details below, grams on the right
 const mrow = (x) => `<a class="mrow"${x.href ? ` href="${x.href}"` : ""}><span class="swc">${sw(x.color)}</span><span class="mmain"><span class="mname">${x.code ? `<span class="kbox sm">${esc(x.code)}</span> ` : ""}${esc(x.name)}</span><span class="small muted msub">${x.sub}</span></span><span class="mright"><b>${gr(x.grams)}</b>${x.right ? `<span class="small muted">${x.right}</span>` : ""}</span></a>`;
 const mlist = (rows, total) => `<div class="card mlist">${rows.join("") || `<div class="muted small">${L("Ingen ruller her.")}</div>`}${total ? `<div class="mrow mtot"><span></span><span class="mmain small muted">${total[0]}</span><span class="mright"><b>${total[1]}</b>${total[2] ? `<span class="small muted">${total[2]}</span>` : ""}</span></div>` : ""}</div>`;
-// "Mit lager · Kim · Alle" – only when you follow at least one trusted person's stock
+// "Mit lager · Kim · Alle" – only when you share with at least one person
 function whoTabs(friends, who) {
   if (!friends.length) return "";
   const t = [["", L("📦 Mit lager")], ...friends.map((f) => [String(f.id), "👤 " + f.name]), ["all", L("Alle")]];
@@ -2145,7 +2067,7 @@ const whoTag = (n) => (n ? `<span class="pill who">👤 ${esc(n)}</span>` : "");
 // a friend's stock, or everybody's together – one row per filament, the owner's name on the rows that are not yours
 async function stockOthers(d, friends, who, q) {
   const pick = who === "all" ? friends : friends.filter((f) => String(f.id) === who);
-  const got = await Promise.all(pick.map(async (f) => { if (f.pool) return { f, s: f.pool }; try { return { f, s: await api(`/api/trusted/${f.id}/stock`) }; } catch (e) { return { f, err: e.message }; } }));
+  const got = pick.map((f) => ({ f, s: f.pool }));
   let rowsA = [];
   if (who === "all") rowsA = d.items.filter((i) => i.spools).map((i) => ({ id: i.id, brand: i.brand, name: i.name, type: i.type, color: i.color, grams: i.grams, spools: i.spools, owner: "" }));
   for (const g of got) if (g.s) rowsA.push(...g.s.items.map((i) => ({ ...i, owner: g.f.name })));
@@ -2171,7 +2093,7 @@ async function stockOthers(d, friends, who, q) {
   const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
   const when = got.find((g) => g.s?.fetched)?.s.fetched;
-  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/settings?tab=deling">👥 Betroede</a></div></div>
+  app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/settings?tab=deling">👥 Deling</a></div></div>
   ${whoTabs(friends, who)}${errs}
   <div class="card"><input id="oQ" value="${esc(q.q || "")}" placeholder="${esc(L("Hvem har …? fx petg sort"))}" style="width:100%" autocomplete="off"></div>
   <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${L`${list.length} filamenter`}</span></div>
@@ -2642,7 +2564,7 @@ const settingsPage = async () => {
     $("#pdbTokClr").onclick = async () => { const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value, host: pdbU.host.value, clear_token: true }), L("Fjernet")); if (u) { showU(u); render(); } };
     pdbU.onsubmit = async (e) => { e.preventDefault(); const u = await run(() => put("/api/partdb/url", { url: pdbU.url.value, host: pdbU.host.value, token: pdbU.token.value }), L("Gemt")); if (u) { showU(u); render(); } };
   }
-  // the app's own address from outside: used in QR codes on labels and in links for trusted people
+  // the app's own address from outside: used in QR codes on labels and in invitation links
   const puF = $("#puF");
   if (puF) {
     // an address from the stack's PUBLIC_URL is shown in the field itself – an empty field looked like something was missing
