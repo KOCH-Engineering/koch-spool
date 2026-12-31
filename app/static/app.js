@@ -71,6 +71,11 @@ function toast(msg, err = false) {
 }
 
 let downTries = 0;
+// the last few errors, for "Report a problem" – paths only (no query: it may hold a key or an invitation code)
+const REP_ERRS = [];
+function repErr(t) { REP_ERRS.push(`${new Date().toLocaleTimeString(LOCALE)} ${String(t).slice(0, 200)}`); if (REP_ERRS.length > 8) REP_ERRS.shift(); }
+addEventListener("error", (e) => repErr(`JS: ${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`));
+addEventListener("unhandledrejection", (e) => repErr(`JS: ${e.reason && e.reason.message || e.reason}`));
 async function api(path, opt = {}) {
   const o = { headers: {}, ...opt };
   if (o.body && !(o.body instanceof FormData)) { o.headers["Content-Type"] = "application/json"; o.body = JSON.stringify(o.body); }
@@ -86,7 +91,7 @@ async function api(path, opt = {}) {
   if (r.status === 401 && !path.startsWith("/api/login")) { await login(); return api(path, opt); }
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : (r.statusText || `HTTP ${r.status}`); throw new Error(LS(m)); }
+  if (!r.ok) { const m = data && data.detail ? (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)) : (r.statusText || `HTTP ${r.status}`); repErr(`${r.status} ${path.split("?")[0]}: ${m}`); throw new Error(LS(m)); }
   return typeof data === "object" ? trData(data) : data;
 }
 const post = (p, b) => api(p, { method: "POST", body: b || {} });
@@ -146,7 +151,7 @@ async function render() {
     if (e.down && downTries < 24) {   // the Pi is swapping to a new version: wait and try again by itself (up to 2 min)
       downTries++; app.innerHTML = `<div class="card">⏳ ${esc(e.message)} ${L("Prøver igen om lidt…")}</div>`;
       const h = location.hash; setTimeout(() => { if (location.hash === h) render(); }, 5000);
-    } else app.innerHTML = L`<div class="card"><b>Fejl:</b> ${esc(e.message || L("ukendt fejl"))}</div>`;
+    } else { repErr(e.message); app.innerHTML = L`<div class="card"><b>Fejl:</b> ${esc(e.message || L("ukendt fejl"))} · <a href="#" class="replink">✎ Rapportér</a></div>`; }
   }
   window.scrollTo(0, 0);
 }
@@ -2997,11 +3002,119 @@ function updBanner() {
   el.title = (VERSION.building && VERSION.pending_msg ? VERSION.pending_msg + "\n\n" : "") + (list ? L("På vej:\n") + list : "") + (VERSION.update ? "\n\n" + L("Eller tryk Pull and redeploy på stakken i Portainer.") : "");
   el.hidden = false;
 }
+// ------------------------------------------------------------------ "Report a problem": a picture of the page with arrows, rings and text,
+// the person's own words and the technical facts – saved as one PNG to send on. Nothing leaves the browser by itself.
+function loadH2C() {
+  if (window.html2canvas) return Promise.resolve();
+  return new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "/static/vendor/html2canvas.min.js"; sc.onload = ok; sc.onerror = bad; document.head.append(sc); });
+}
+function repDescribe(el) {
+  // what was pointed at, in words a developer can find: the nearest heading, the field's label, the element's own text
+  if (!el || el === document.body) return "";
+  const first = (x) => (x.innerText || x.textContent || "").trim().split("\n")[0].replace(/\s+/g, " ");
+  const head = (x) => [...x.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join(" ").trim() || first(x);   // the heading's own words, not its badges
+  const own = (el.getAttribute("aria-label") || el.title || el.placeholder || first(el) || "").trim().slice(0, 60);
+  const lab = el.closest("label")?.childNodes[0]?.textContent?.trim() || "";
+  let h = "", n = el;
+  while (n && n !== document.body && !h) { let p = n.previousElementSibling; while (p && !h) { if (/^H[1-4]$/.test(p.tagName)) h = head(p); p = p.previousElementSibling; } const hh = n.querySelector?.(":scope > h1,:scope > h2,:scope > h3,:scope > .row h3"); if (!h && hh && n !== el) h = head(hh); n = n.parentElement; }
+  const id = el.id ? "#" + el.id : el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+  return [h && `«${h.slice(0, 50)}»`, lab && `${L("felt")} «${lab.slice(0, 40)}»`, `${el.tagName.toLowerCase()}${id}`, own && `"${own}"`].filter(Boolean).join(" › ");
+}
+async function reportProblem() {
+  toast(L("Tager et billede af siden …"));
+  try { await loadH2C(); } catch { toast(L("Kunne ikke hente værktøjet til skærmbilleder"), true); return; }
+  const vw = innerWidth, vh = innerHeight;
+  let shot;
+  try {
+    shot = await html2canvas(document.body, { x: scrollX, y: scrollY, width: vw, height: vh, windowWidth: document.documentElement.clientWidth, scale: Math.min(2, devicePixelRatio || 1), logging: false, useCORS: true,
+      ignoreElements: (e) => e.id === "toast" || e.id === "repBox" || (e.tagName === "INPUT" && e.type === "password") || (e.tagName === "IMG" && /\.svg/.test(e.src || "")),
+      // the picture tool draws an example text (placeholder) like a typed value – leave empty fields empty, so nothing looks filled in
+      onclone: (d) => d.querySelectorAll("input,textarea").forEach((i) => { if (!i.value) i.placeholder = ""; }) });
+  } catch (e) { toast(L("Kunne ikke tage billedet") + ": " + e.message, true); return; }
+  const k = shot.width / vw;     // picture pixels per page pixel
+  const shapes = []; let tool = "arrow", drag = null;
+  const box = document.createElement("div"); box.id = "repBox";
+  box.innerHTML = L`<div class="reptools"><b>Rapportér et problem</b><div class="tabs seg">${[["arrow", L("➚ Pil")], ["ring", L("◯ Ring")], ["text", L("T Tekst")]].map(([t, n]) => `<a href="#" data-rt="${t}" class="${t === tool ? "on" : ""}">${n}</a>`).join("")}</div>
+      <button type="button" class="sm" id="repUndo">↶ Fortryd</button><button type="button" class="sm" id="repClr">Ryd</button><span class="small muted">Tegn en pil eller ring om det, det handler om – og skriv kort, hvad der er galt.</span></div>
+    <div class="repstage"><canvas id="repCv"></canvas></div>
+    <div class="repfoot"><textarea id="repTxt" rows="2" placeholder="${esc(L("Hvad er galt? Hvad forventede du?"))}"></textarea>
+      <div class="row" style="gap:.4rem"><button type="button" class="pri" id="repSave">Gem rapport (PNG)</button>${navigator.clipboard && window.ClipboardItem ? `<button type="button" id="repCopy">${L("Kopiér billedet")}</button>` : ""}<button type="button" id="repNo">Annullér</button></div></div>`;
+  document.body.append(box);
+  const cv = $("#repCv"), cx = cv.getContext("2d");
+  cv.width = shot.width; cv.height = shot.height;
+  const RED = "#e03131", LW = Math.max(3, 4 * k);
+  const arrow = (c, a, b, w) => {
+    const ang = Math.atan2(b.y - a.y, b.x - a.x), hl = w * 5;
+    c.strokeStyle = c.fillStyle = RED; c.lineWidth = w; c.lineCap = "round";
+    c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x - Math.cos(ang) * hl * .6, b.y - Math.sin(ang) * hl * .6); c.stroke();
+    c.beginPath(); c.moveTo(b.x, b.y); c.lineTo(b.x - hl * Math.cos(ang - .45), b.y - hl * Math.sin(ang - .45)); c.lineTo(b.x - hl * Math.cos(ang + .45), b.y - hl * Math.sin(ang + .45)); c.closePath(); c.fill();
+  };
+  const label = (c, p, t, w) => {
+    c.font = `600 ${Math.round(w * 4.5)}px system-ui, sans-serif`; const m = c.measureText(t), pad = w * 1.5;
+    c.fillStyle = RED; c.fillRect(p.x, p.y - w * 5.5, m.width + pad * 2, w * 7); c.fillStyle = "#fff"; c.fillText(t, p.x + pad, p.y);
+  };
+  const draw1 = (c, sh) => {
+    if (sh.t === "arrow") arrow(c, sh.a, sh.b, LW);
+    else if (sh.t === "ring") { c.strokeStyle = RED; c.lineWidth = LW; c.beginPath(); c.ellipse((sh.a.x + sh.b.x) / 2, (sh.a.y + sh.b.y) / 2, Math.abs(sh.b.x - sh.a.x) / 2 + 1, Math.abs(sh.b.y - sh.a.y) / 2 + 1, 0, 0, Math.PI * 2); c.stroke(); }
+    else if (sh.t === "text") label(c, sh.a, sh.text, LW);
+  };
+  const redraw = () => { cx.drawImage(shot, 0, 0); shapes.forEach((sh) => draw1(cx, sh)); if (drag) draw1(cx, drag); };
+  redraw();
+  const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
+  cv.onpointerdown = (e) => {
+    e.preventDefault(); const p = pt(e);
+    if (tool === "text") { const t = prompt(L("Tekst ved pilen:")); if (t) { shapes.push({ t: "text", a: p, text: t.slice(0, 80) }); redraw(); } return; }
+    drag = { t: tool, a: p, b: p }; cv.setPointerCapture(e.pointerId);
+  };
+  cv.onpointermove = (e) => { if (!drag) return; drag.b = pt(e); redraw(); };
+  cv.onpointerup = () => { if (!drag) return; if (Math.hypot(drag.b.x - drag.a.x, drag.b.y - drag.a.y) > 8) shapes.push(drag); drag = null; redraw(); };
+  $$("[data-rt]", box).forEach((a) => (a.onclick = (e) => { e.preventDefault(); tool = a.dataset.rt; $$("[data-rt]", box).forEach((x) => x.classList.toggle("on", x === a)); }));
+  $("#repUndo").onclick = () => { shapes.pop(); redraw(); };
+  $("#repClr").onclick = () => { shapes.length = 0; redraw(); };
+  const close = () => box.remove();
+  $("#repNo").onclick = close;
+  // what was pointed at: the element under the arrow head (or the ring's centre) on the page itself
+  const pointed = () => {
+    box.style.visibility = "hidden";
+    const out = shapes.filter((sh) => sh.t !== "text").map((sh) => { const p = sh.t === "arrow" ? sh.b : { x: (sh.a.x + sh.b.x) / 2, y: (sh.a.y + sh.b.y) / 2 }; return repDescribe(document.elementFromPoint(p.x / k, p.y / k)); }).filter(Boolean);
+    box.style.visibility = ""; return [...new Set(out)];
+  };
+  const build = () => {
+    const words = $("#repTxt").value.trim();
+    // the page, with only harmless parts of the query (an invitation link or a key must never end up in a picture that is sent on)
+    const hq = new URLSearchParams(location.hash.split("?")[1] || ""), safe = ["tab", "who", "view", "sort"].filter((x) => hq.get(x)).map((x) => `${x}=${hq.get(x)}`).join("&");
+    const page = (location.hash.split("?")[0] || "#/") + (safe ? "?" + safe : "");
+    const facts = [`KOCH Spool Tracker ${VERSION.short || "?"} (${VERSION.sha ? VERSION.sha.slice(0, 7) : "dev"})`, `${L("Side")}: ${page} · ${L("sprog")} ${LANG} · ${vw}×${vh} · ${new Date().toLocaleString(LOCALE)}`,
+      `${L("Browser")}: ${(navigator.userAgent.match(/(Chrome|Firefox|Safari|Edg)\/[\d.]+/g) || [navigator.userAgent.slice(0, 60)]).join(" ")} · ${/iPad|iPhone|Android|Mobile/.test(navigator.userAgent) ? L("telefon/tablet") : L("computer")}`];
+    const pts = pointed();
+    const lines = [...(words ? [words] : [L("(ingen tekst skrevet)")]), "", ...pts.map((p, i) => `➚ ${i + 1}: ${p}`), ...(pts.length ? [""] : []), ...facts, ...(REP_ERRS.length ? ["", L("Seneste fejl:"), ...REP_ERRS] : [])];
+    // the picture, then a panel with the text below it
+    const W = cv.width, fs = Math.round(13 * k), lh = Math.round(fs * 1.45), pad = Math.round(14 * k);
+    const m = document.createElement("canvas").getContext("2d"); m.font = `${fs}px system-ui, sans-serif`;
+    const wrap = []; lines.forEach((ln) => { if (!ln) { wrap.push(""); return; } let cur = ""; ln.split(" ").forEach((w) => { const t = cur ? cur + " " + w : w; if (m.measureText(t).width > W - pad * 2 && cur) { wrap.push(cur); cur = w; } else cur = t; }); wrap.push(cur); });
+    const out = document.createElement("canvas"); out.width = W; out.height = cv.height + pad * 2 + wrap.length * lh;
+    const o = out.getContext("2d"); o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(cv, 0, 0);
+    o.fillStyle = "#e8590c"; o.fillRect(0, cv.height, W, Math.max(2, 2 * k));
+    o.font = `${fs}px system-ui, sans-serif`; o.fillStyle = "#1f2933";
+    wrap.forEach((ln, i) => { if (i === 0 && words) o.font = `600 ${fs}px system-ui, sans-serif`; else o.font = `${fs}px system-ui, sans-serif`; o.fillText(ln, pad, cv.height + pad + (i + 0.8) * lh); });
+    return out;
+  };
+  const fname = () => `koch-spool-rapport-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").replace(/^(\d{8})/, "$1-")}.png`;
+  $("#repSave").onclick = () => build().toBlob((b) => {
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(b), download: fname() }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); close(); toast(L("Rapporten er gemt som billede – send den til den, der hjælper dig"));
+  }, "image/png");
+  const cp = $("#repCopy");
+  if (cp) cp.onclick = () => build().toBlob(async (b) => { try { await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]); close(); toast(L("Billedet er kopieret – sæt det ind i en mail eller chat")); } catch (e) { toast(L("Kunne ikke kopiere – brug Gem rapport"), true); } }, "image/png");
+}
+
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "");
+  $("#foot").innerHTML = `<span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · <a href="#" class="replink">✎ Rapportér</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "");
   // the dot stays at the end of the line before; the server line breaks as one piece, never right before a dot
 }
+// one listener for every "Report" link (footer, error cards)
+document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest(".replink"); if (a) { e.preventDefault(); reportProblem(); } });
 async function boot() {
   try { VERSION = await api("/api/version?fresh=1"); } catch { VERSION = {}; }
   // on the demo address: tell the server so (a cookie), even if the tunnel does not pass the address on

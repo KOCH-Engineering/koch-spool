@@ -224,6 +224,16 @@ The members' apps reach the host on `https://<host address>/api/shared/…`. A l
 
 Before invitations there were *trusted people*: one link each way, and both apps had to be reachable from outside. Links you already have keep working and are shown under Settings → Sharing → *Trusted people – direct links*.
 
+## Reporting a problem
+
+Something looks wrong? Press **✎ Report** at the bottom of any page (or next to an error message). The app takes a picture of the page you are on. Then:
+
+1. Choose **➚ Arrow**, **◯ Ring** or **T Text**, and draw on the picture what it is about. **↶ Undo** and **Clear** fix mistakes.
+2. Write briefly what is wrong and what you expected.
+3. Press **Save report (PNG)** – or **Copy the picture** and paste it straight into a mail or chat.
+
+The picture gets your text and the technical facts below it: version, page, language, browser, what the arrow points at, and the latest errors. Keys, passwords and invitation codes are never included, and empty fields stay empty. Nothing is sent by itself – you send the picture to whoever helps you.
+
 ## KOCH Spool station (scale + NFC tags)
 
 Optional: a small Raspberry Pi next to the printers with a **DYMO USB scale** (M5, M10 …) and an **ACS ACR1552U** NFC reader. Then the weigh dialog fills in the weight by itself, and the spool page gets **📶 Write NFC tag**, which writes an OpenPrintTag tag (Prusa's blank tags, ICODE SLIX2) that the printer can read – with the K-number on it.

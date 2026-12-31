@@ -609,3 +609,10 @@ h2 .pill,h2 button{font-weight:400}
 /* the next K-number on the dashboard: the framed brand look, just bigger */
 .kbox.xl{font-size:2.4rem;border-width:3px;border-radius:9px}
 
+
+/* Report a problem: the picture of the page, drawn on, full screen */
+#repBox{position:fixed;inset:0;z-index:1000;background:rgba(20,24,30,.78);display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3);box-sizing:border-box}
+#repBox .repbar,#repBox .reptools,#repBox .repfoot{background:#fff;border-radius:10px;padding:.55rem .8rem;display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center}
+#repBox .repstage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#repBox canvas{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 4px 24px rgba(0,0,0,.4);cursor:crosshair;touch-action:none;background:#fff}
+#repBox textarea{flex:1;min-width:14rem;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical}
