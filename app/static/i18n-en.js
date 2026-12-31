@@ -1,5 +1,9 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "sat forkert op – bruges ikke": "set up wrongly – not used",
+  "Fjern afsendermail": "Remove sender mail",
+  "Ret …": "Edit …",
+
   "✉️ Send med Gmail": "✉️ Send with Gmail",
   "✉️ Send med Outlook": "✉️ Send with Outlook",
   "Skift mellem Gmail og Outlook": "Switch between Gmail and Outlook",

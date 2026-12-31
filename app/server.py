@@ -3952,11 +3952,13 @@ def pool_invite(request: Request, body: dict = Body(default={})):
         if _meta(c, "pool_host") != "1":
             _set_meta(c, "pool_host", "1")
         code = _pool_code()
+        # a new invitation to the same person replaces the open ones – one row per person, never three
+        c.execute("DELETE FROM pool_invites WHERE used IS NULL AND (lower(name)=lower(?) OR (email<>'' AND lower(email)=lower(?)))", (name, email))
         c.execute("INSERT INTO pool_invites(code, name, email, created) VALUES(?,?,?,?)", (code, name, email, time.time()))
     applog("pool", f"Invitation til {name}")
     out = {"code": code, "link": _pool_link(request, code), "name": name, "email": email, "sent": False}
     with tx() as c:
-        ready = bool(_smtp_conf(c)["host"] and _smtp_conf(c)["from"])
+        ready = _smtp_ok(_smtp_conf(c))
     if email and ready:
         try:
             _invite_send(request, code)
@@ -3998,7 +4000,14 @@ def _smtp_conf(c):
 def smtp_get():
     with tx() as c:
         cf = _smtp_conf(c)
-    return {"host": cf["host"], "port": cf["port"], "user": cf["user"], "from": cf["from"], "pass_set": bool(cf["pass"]), "ready": bool(cf["host"] and cf["from"])}
+    # a sender mail saved with the usual mix-ups (an e-mail as server, a name as From) is not "ready" – the invitation then opens in Gmail instead
+    ok = _smtp_ok(cf)
+    return {"host": cf["host"], "port": cf["port"], "user": cf["user"], "from": cf["from"], "pass_set": bool(cf["pass"]), "ready": ok,
+            "broken": bool(cf["host"] or cf["user"] or cf["pass"]) and not ok}
+
+
+def _smtp_ok(cf):
+    return bool(cf["host"] and "@" not in cf["host"] and " " not in cf["host"] and "@" in (cf["from"] or ""))
 
 
 @app.put("/api/smtp")
@@ -4020,6 +4029,9 @@ def smtp_put(body: dict = Body(...)):
             except (TypeError, ValueError):
                 raise HTTPException(400, "Porten skal være et tal, fx 587")
             _set_meta(c, "smtp_port", str(port))
+        if body.get("clear_all"):
+            for k in ("host", "port", "user", "from", "pass"):
+                _set_meta(c, f"smtp_{k}", "")
         if body.get("clear_pass"):
             _set_meta(c, "smtp_pass", "")
         elif body.get("pass"):
@@ -4033,7 +4045,7 @@ def _send_mail(to, subject, text, reply_to="", bcc=""):
     from email.utils import formataddr, make_msgid
     with tx() as c:
         cf, me = _smtp_conf(c), _meta(c, "share_name") or APP_NAME
-    if not cf["host"] or not cf["from"]:
+    if not _smtp_ok(cf):
         raise HTTPException(400, "Der er ingen afsendermail sat op")
     m = EmailMessage()
     m["From"], m["To"], m["Subject"] = formataddr((me, cf["from"])), to, subject

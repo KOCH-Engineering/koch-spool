@@ -866,3 +866,18 @@ def test_smtp_password_stays_on_server(srv):
     assert r["pass_set"] and r["ready"] and "hunter2" not in json.dumps(r)
     assert "hunter2" not in c.get("/api/smtp").text and "hunter2" not in c.get("/api/export").text
     assert c.put("/api/smtp", json={"port": "abc"}).status_code == 400
+
+
+# ---------------- a sender mail saved wrongly is not used (the invitation falls back to Gmail), and a new invitation replaces the open ones
+def test_smtp_broken_not_ready_and_invites_replaced(srv):
+    s, c = srv
+    with s.tx() as cc:
+        s._set_meta(cc, "smtp_host", "me@example.com"); s._set_meta(cc, "smtp_from", "Henrik"); s._set_meta(cc, "smtp_pass", "x")
+    g = c.get("/api/smtp").json()
+    assert not g["ready"] and g["broken"]
+    r = c.post("/api/pool/invite", json={"name": "Kim", "email": "kim@example.com"}).json()
+    assert r["sent"] is False and not r["smtp"]
+    c.post("/api/pool/invite", json={"name": "Kim", "email": "kim@example.com"})
+    assert len(c.get("/api/pool").json()["invites"]) == 1
+    c.put("/api/smtp", json={"clear_all": True})
+    assert not c.get("/api/smtp").json()["broken"]
