@@ -896,3 +896,17 @@ def test_quick_text_label(srv):
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     assert c.get("/label/text.pdf", params={"t": "  ", "tape": 12}).status_code == 400
     assert c.get("/label/preview.png", params={"src": "/label/text.pdf?t=Hej&tape=12"}).headers["content-type"] == "image/png"
+
+
+# ---------------- which NFC tag a spool has: Prusament made from Oct 2025 has one from the factory
+def test_spool_nfc_state(srv):
+    s, c = srv
+    assert s._prusament_nfc("2025-11-03 10:12") == ("factory", "2025-11-03")
+    assert s._prusament_nfc("2025-03-14") == ("none", "2025-03-14")
+    assert s._prusament_nfc("03.11.2025")[0] == "factory" and s._prusament_nfc("")[0] == ""
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG"}).json()["id"]
+    r = c.post("/api/scan/add", json={"filament_id": fid, "ext_id": "prusament:abc123", "made": "2025-12-01"}).json()
+    sp = c.get(f"/api/spools/{r['id']}").json()
+    assert sp["nfc_state"] == "factory" and sp["nfc_info"] == "2025-12-01"
+    assert c.post(f"/api/spools/{r['id']}/nfc", json={"state": "none"}).json()["nfc_state"] == "none"
+    assert c.post(f"/api/spools/{r['id']}/nfc", json={"state": "weird"}).status_code == 400

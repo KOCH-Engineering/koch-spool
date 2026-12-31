@@ -193,8 +193,9 @@ function bar(pct, low) { return pct == null ? "" : `<div class="bar ${low ? "low
 function spoolItem(s) {   // one line: dot · K-number · name · material · place … short bar · grams
   const f = s.filament || {};
   const extra = `${s.status !== "active" ? ` <span class="pill">${s.status === "empty" ? L("tom") : L("arkiveret")}</span>` : ""}${s.loan_to ? L` <span class="pill warn">udlånt til ${esc(s.loan_to)}</span>` : ""}`;
+  const tag = s.nfc_state === "factory" || s.nfc_state === "app" ? `<span class="nfcmark" title="${esc(s.nfc_state === "factory" ? L("Har NFC-tag fra fabrikken") : L("Har NFC-tag skrevet af appen"))}">${IC.nfc}</span>` : "";
   return `<a class="item srow1" href="#/spool/${s.id}">${sw(f.color)}<span class="kbox sm">${esc(s.code)}</span>
-    <span class="tline"><span class="t">${esc(f.brand)} ${esc(f.name)}</span><span class="smat">${mt(f.type)}</span></span>
+    <span class="tline"><span class="t">${esc(f.brand)} ${esc(f.name)}</span><span class="smat">${mt(f.type)}</span>${tag}</span>
     <span class="sloc muted small">${esc([s.location, s.slot].filter(Boolean).join(" · "))}${extra}</span>
     <span class="sbar1">${bar(s.pct, s.pct != null && s.pct < 15)}</span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small">${s.pct != null ? s.pct + "%" : ""}</span></a>`;
 }
@@ -1052,7 +1053,7 @@ route("spools", async (_, q) => {
         <select id="fBrand"><option value="">Alle producenter</option>${brands.map((t) => opt(t, F.brand)).join("")}</select>
         <select id="fLoc"><option value="">Alle placeringer</option>${places.map((t) => opt(t, F.loc)).join("")}</select>
         <select id="fCond"><option value="">Ny og brugt</option>
-          ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")], ["lent", L("Lånt ud")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+          ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")], ["lent", L("Lånt ud")], ["nfc", L("Har NFC-tag")], ["nonfc", L("Mangler NFC-tag")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <button type="button" class="clearf" id="fClear" hidden>✕ Nulstil filtre</button>
       </div>
@@ -1074,6 +1075,8 @@ route("spools", async (_, q) => {
       if (F.cond === "used" && !(s.opened_at || !full)) return false;
       if (F.cond === "low" && !(s.pct != null && s.pct < 15)) return false;
       if (F.cond === "lent" && !s.loan_to) return false;
+      if (F.cond === "nfc" && !["factory", "app"].includes(s.nfc_state)) return false;
+      if (F.cond === "nonfc" && ["factory", "app"].includes(s.nfc_state)) return false;
       if (words.length) { const hay = [s.code, f.brand, f.name, f.type, s.location, s.slot].join(" ").toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
       return true;
     }).map((s) => ({ s, c: F.colour ? colourScore((s.filament || {}).color, F.colour, (s.filament || {}).name) : 0 })).filter((x) => x.c != null);
@@ -1144,11 +1147,21 @@ route("spool", async ([id]) => {
     const pre = await api(`/api/spools/${s.id}/openprinttag`).catch(() => null);
     const st = on ? await api("/api/station").catch(() => null) : null, rd = st?.status?.reader;
     body.className = "";
-    body.innerHTML = `<div class="tagrow"><div class="tagmain" id="tagShow"><div class="small muted">${L("Følgende bliver skrevet på tagget")}</div>${pre ? tagTable(pre) : ""}</div>
+    // what tag the spool has: factory (e.g. Prusament from Oct 2025), written by the app, none – or not known yet; settable by hand
+    const ns = s.nfc_state || "";
+    const made = /^\d{4}-\d\d/.test(s.nfc_info || "") ? s.nfc_info : "";
+    const nLine = ns === "factory" ? stPill(true, L("Har tag fra fabrikken")) + ` <span class="small muted">${made ? L`Prusament lavet ${made} – fra okt. 2025 har Prusament OpenPrintTag fra fabrikken` : s.nfc_info === "station" ? L("læst på stationen") : L("du behøver ikke skrive et – Læs tagget for at tjekke det")}</span>`
+      : ns === "app" ? stPill(true, L("Har tag skrevet af appen"))
+      : ns === "none" ? stPill(false, L("Intet tag")) + ` <span class="small muted">${made ? L`Prusament lavet ${made} – før okt. 2025, så uden tag` : L("skriv et, så printeren kender rullen")}</span>`
+      : `<span class="small muted">${L("Ukendt, om rullen har et tag")}${on ? L(" – læg den på stationen, og tryk Læs tagget") : ""}</span>`;
+    const nSel = `<select id="nfcSet" class="sm" title="${esc(L("Ret, hvilket tag rullen har"))}">${[["", L("ukendt")], ["factory", L("tag fra fabrikken")], ["app", L("tag skrevet af appen")], ["none", L("intet tag")]].map(([k, v]) => `<option value="${k}" ${k === ns ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    body.innerHTML = `<div class="row sp nfcstate" style="margin-bottom:var(--sp-2)"><div>${nLine}</div>${nSel}</div><div class="tagrow"><div class="tagmain" id="tagShow"><div class="small muted">${ns === "factory" ? L("Det appen ville skrive – ikke nødvendigt, rullen har sit eget tag") : L("Følgende bliver skrevet på tagget")}</div>${pre ? tagTable(pre) : ""}</div>
       <div class="tagside">${on ? `<div class="stst small"><span class="muted">${esc(L("NFC-læser"))}</span> ${rdLine(rd)}</div>
         <button class="pri" id="tagW">${I_NFC} ${L("Skriv NFC-tag")}</button><button id="tagR">${I_NFC} ${L("Læs tagget")}</button>`
         : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>
         <div class="small muted">${L("Med en KOCH Spool-station skrives tagget herfra.")}</div>`}<div class="small" id="tagMsg"></div></div></div>`;
+    $("#nfcSet").onchange = async (e) => { await run(() => post(`/api/spools/${s.id}/nfc`, { state: e.target.value }), L("Gemt")); render(); };
+    if (ns === "factory" && $("#tagW")) { $("#tagW").classList.remove("pri"); $("#tagR").classList.add("pri"); $("#tagW").title = L("Skriver appens data oven i fabrikkens – normalt ikke nødvendigt"); }
     if (!on) return;
     $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagMsg").innerHTML = `<span class="muted">${L("Skriver … lad tagget ligge på læseren")}</span>`;
       try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); }
@@ -1158,7 +1171,11 @@ route("spool", async ([id]) => {
         const code = (r.aux || {})["65400"] || (r.code && (r.aux || {}).general_purpose_range_user === "KOCHSPL" ? r.code : "");
         $("#tagShow").innerHTML = `<div class="small muted">${L("På tagget nu")}</div>` + tagTable({ ...r, code: null, tag_code: code });
         $("#tagMsg").innerHTML = r.spool_id === s.id ? `<span class="ok">✓ ${L`Tagget er ${esc(s.code)}`}</span>`
-          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${esc(r.code)}</a></span>` : `<span class="muted">${L("Tagget er ikke skrevet til en rulle endnu")}</span>`;
+          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${esc(r.code)}</a></span>`
+          : (r.main && (r.main.brand_name || r.main.material_name)) ? `<span class="ok">✓ ${L("Tagget har data fra fabrikken")}</span> <button class="sm pri" id="tagMine">${L`Det er ${esc(s.code)}s tag – gem det`}</button>`
+          : `<span class="muted">${L("Tagget er tomt eller ikke skrevet til en rulle endnu")}</span>`;
+        const tm = $("#tagMine");
+        if (tm) tm.onclick = async () => { await run(() => post(`/api/spools/${s.id}/nfc`, { state: "factory", uid: r.uid, info: "station" }), L("Gemt")); render(); };
       } catch (e) { $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
   })();
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
@@ -1806,7 +1823,7 @@ route("scan", async () => {
     } else if (r.kind === "catalog" || r.kind === "prusament") {
       const pr = r.prusament || {};
       const head = r.kind === "prusament" ? L`<div class="small muted">Prusament-rulle ${esc(pr.id)}${pr.weight_g ? L` · ${gr(pr.weight_g)} ifølge Prusa` : ""}${pr.made ? L` · lavet ${esc(pr.made)}` : ""} · <a href="${esc(pr.url)}" target="_blank" rel="noopener">prusament.com ↗</a></div>${pr.error ? `<div class="issue warn">${esc(pr.error)}</div>` : ""}${pr.name ? L`<div class="small muted">Prusa kalder den: <b>${esc(pr.name)}</b></div>` : ""}` : "";
-      const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, notes: pr.id ? `Prusament ${pr.id}` : "" });
+      const extra = () => ({ image: pr.image || null, remaining_g: $("#sG").value || null, ext_id: pr.id ? `prusament:${pr.id}` : null, made: pr.made || null, notes: pr.id ? `Prusament ${pr.id}` : "" });
       const grams = L`<label class="f" style="max-width:9rem">Filament (g)<input id="sG" inputmode="decimal" value="${esc(pr.weight_g || "")}" placeholder="fra katalog"></label>`;
       const show = (cs, exact, q0) => {
         if (exact && cs.length) {

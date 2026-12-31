@@ -119,7 +119,7 @@ MIGRATE = [("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
-           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"),
+           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"), ("spools", "nfc", "TEXT DEFAULT ''"), ("spools", "nfc_info", "TEXT DEFAULT ''"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
            ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("locations", "area_id", "INTEGER"), ("spools", "batch", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
@@ -2270,6 +2270,8 @@ def spool_out(c, s):
     s["empty_eff"] = s["empty_g"] if s.get("empty_g") is not None else (f or {}).get("empty_g")
     nom = (f or {}).get("nominal_g") or 0
     s["pct"] = round(100 * (s["remaining_g"] or 0) / nom) if nom else None
+    # the spool's NFC tag: written by this app, from the factory (e.g. Prusament made from Oct 2025), none – or not known yet
+    s["nfc_state"] = s.get("nfc") or ("app" if s.get("nfc_uid") else "")
     return s
 
 
@@ -2412,10 +2414,27 @@ def spool_tag_write(sid: int):
     with tx() as c:
         if uid:
             c.execute("UPDATE spools SET nfc_uid=NULL WHERE nfc_uid=? AND id<>?", (uid, sid))   # a tag re-used for another spool
-            c.execute("UPDATE spools SET nfc_uid=?, updated=? WHERE id=?", (uid, now(), sid))
+            c.execute("UPDATE spools SET nfc_uid=?, nfc='app', nfc_info='', updated=? WHERE id=?", (uid, now(), sid))
         c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (sid, now(), "tag", f"OpenPrintTag skrevet ({uid or 'ukendt UID'})"))
     applog("station", f"{spool_code(sid)}: OpenPrintTag skrevet på tag {uid}")
     return {"ok": True, "uid": uid, "code": spool_code(sid), "check": opt_tag.read(img)["errors"]}
+
+
+@app.post("/api/spools/{sid}/nfc")
+def spool_nfc(sid: int, body: dict = Body(...)):
+    """Which NFC tag the spool has: {"state": "factory" | "none" | "", "uid": the tag's id when read on the station}."""
+    st = str(body.get("state") or "")
+    if st not in ("factory", "none", "", "app"):
+        raise HTTPException(400, "Ukendt tag-tilstand")
+    uid = str(body.get("uid") or "").upper()[:40]
+    with tx() as c:
+        if not one(c, "SELECT id FROM spools WHERE id=?", sid):
+            raise HTTPException(404, "Rullen findes ikke")
+        if uid:
+            c.execute("UPDATE spools SET nfc_uid=NULL WHERE nfc_uid=? AND id<>?", (uid, sid))
+            c.execute("UPDATE spools SET nfc_uid=? WHERE id=?", (uid, sid))
+        c.execute("UPDATE spools SET nfc=?, nfc_info=?, updated=? WHERE id=?", (st, str(body.get("info") or "")[:200], now(), sid))
+        return spool_out(c, c.execute("SELECT * FROM spools WHERE id=?", (sid,)).fetchone())
 
 
 @app.post("/api/station/tag/read")
@@ -2895,6 +2914,21 @@ def _prusament_id(code):
     return m.group(1) if m else None
 
 
+PRUSAMENT_TAG_FROM = (2025, 10)      # every new Prusament spool made since October 2025 carries an OpenPrintTag (Prusa's help pages)
+
+
+def _prusament_nfc(made):
+    """("factory" | "none" | "", note) from the production date on the spool's prusament.com page."""
+    t = str(made or "")
+    m = re.search(r"(20\d\d)-(\d\d?)", t) or re.search(r"(\d\d?)[./](\d\d?)[./](20\d\d)", t)
+    if not m:
+        return "", ""
+    y, mo = (int(m.group(1)), int(m.group(2))) if len(m.groups()) == 2 else (int(m.group(3)), int(m.group(2)))
+    if (y, mo) >= PRUSAMENT_TAG_FROM:
+        return "factory", t[:10]        # the note is the production date – the page words it in the user's language
+    return "none", t[:10]
+
+
 def _prusament_lookup(pid):
     """Fetch the spool's page on prusament.com and pull out what we can (name, weight, date)."""
     url = f"https://prusament.com/spool/{pid}/" if "/" in pid else f"https://prusament.com/spool/?spoolId={pid}"
@@ -2958,6 +2992,7 @@ def _prusament_lookup(pid):
     d = _find(data, "manufacture_date", "date") if data else None
     if d:
         out["made"] = str(d)
+        out["nfc"], out["nfc_info"] = _prusament_nfc(d)
     return out
 
 
@@ -3123,8 +3158,9 @@ def scan_add(body: dict = Body(...)):
                    "notes": body.get("notes", "")})
     sid = r["ids"][0]
     if ext:
+        nfc, info = _prusament_nfc(body.get("made")) if ext.startswith("prusament:") else ("", "")
         with tx() as c:
-            c.execute("UPDATE spools SET ext_id=? WHERE id=?", (ext, sid))
+            c.execute("UPDATE spools SET ext_id=?, nfc=?, nfc_info=? WHERE id=?", (ext, nfc, info, sid))
     return {"id": sid, "code": spool_code(sid), "filament_id": fid}
 
 
