@@ -2785,7 +2785,7 @@ async function tapeFromPrinter(sel, after) {
   const b = await brotherInfo(true);
   const w = b.status && b.status.width_mm;
   let note = sel.parentElement.querySelector(".tapenote");
-  if (!note) { note = Object.assign(document.createElement("div"), { className: "small muted tapenote" }); note.style.flexBasis = "100%"; sel.parentElement.append(note); }
+  if (!note) { note = Object.assign(document.createElement("div"), { className: "small muted tapenote", hidden: true }); note.style.flexBasis = "100%"; sel.parentElement.append(note); }
   if (b.configured && [12, 18, 24, 36].includes(w)) {
     // the printer says which tape is loaded: show it as a fact instead of a locked dropdown
     sel.value = String(w); sel.disabled = true; sel.hidden = true; note.textContent = ""; note.hidden = true;
@@ -2805,7 +2805,10 @@ async function tapeFromPrinter(sel, after) {
     box.querySelectorAll("a[data-print]").forEach((a) => { a.classList.add("offline"); a.title = L("Printeren svarer ikke lige nu"); });
   }
   else if (b.configured) {
-    note.textContent = b.note ? L("Vælg tapen, der sidder i") : b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+    // "choose the tape that is loaded" is a hint, not news: a tooltip on the dropdown, so nothing jumps 1–2 s after the page has drawn
+    const errs = b.status && b.status.errors.length ? " – " + b.status.errors.join(", ") : "";
+    note.textContent = errs; note.hidden = !errs;
+    if (b.note) sel.title = L("Vælg tapen, der sidder i");
     const box = sel.closest(".card") || document;
     box.querySelectorAll("a[data-print].offline").forEach((a) => { a.classList.remove("offline"); a.title = ""; });
   }
