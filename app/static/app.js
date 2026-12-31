@@ -2996,19 +2996,19 @@ function updBanner() {
   } else if (VERSION.building) {
     el.className = "updbar building";
     el.innerHTML = L`⏳ Ny version <b>${esc(VERSION.pending)}</b> bygges på GitHub – ca. 3–4 min` + (VERSION.pending_msg ? ` · <span class="msg">${esc(VERSION.pending_msg)}</span>` : "");
-  } else { el.hidden = true; return; }
+  } else { el.hidden = true; updPlace(); return; }
   // the change itself is in the tooltip, so the bar stays one short line
   el.title = (VERSION.building && VERSION.pending_msg ? VERSION.pending_msg + "\n\n" : "") + (list ? L("På vej:\n") + list : "") + (VERSION.update ? "\n\n" + L("Eller tryk Pull and redeploy på stakken i Portainer.") : "");
   el.hidden = false;
   updPlace();
 }
-// the bar floats just under the menu, over the page – it never pushes the page down when it appears, changes or goes
 function updPlace() {
-  const el = $("#updBar"), h = $("header.top"); if (!el || !h) return;
-  // on a phone the menu scrolls away and takes two lines: there the bar sits at the bottom of the screen instead
-  el.style.top = innerWidth <= 700 ? "auto" : Math.max(6, Math.round(h.getBoundingClientRect().bottom - el.offsetHeight / 2)) + "px";
+  // the bar sits at the bottom of the screen: it never covers a page's title or buttons, and never pushes anything –
+  // the page only gets room at the very end, so the footer is not hidden behind it
+  const el = $("#updBar"); if (!el) return;
+  document.body.style.paddingBottom = el.hidden ? "" : el.offsetHeight + 16 + "px";
 }
-addEventListener("resize", updPlace); addEventListener("scroll", updPlace, { passive: true });
+addEventListener("resize", updPlace);
 // ------------------------------------------------------------------ "Report a problem": a picture of the page with arrows, rings and text,
 // the person's own words and the technical facts – saved as one PNG to send on. Nothing leaves the browser by itself.
 function loadH2C() {
