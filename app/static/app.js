@@ -138,7 +138,7 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
-  if (VERSION.demo && ["log", "trusted", "ocr"].includes(name)) {   // private pages: a friendly note instead of an error
+  if (VERSION.demo && ["log", "trusted", "ocr", "join"].includes(name)) {   // private pages: a friendly note instead of an error
     app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:var(--sp-2)"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
     window.scrollTo(0, 0); return;
   }
@@ -263,76 +263,108 @@ function trustedDialog(t, done) {
 // the Trusted page moved: setting up sharing is under Settings → Sharing, looking at friends' stock is on Stock
 route("trusted", async () => { location.replace("#/settings?tab=deling"); });
 
-// Settings → Sharing: my name, trusted people (links both ways) and the shared pool – the set-up; the stock itself is on Stock (👤 tabs)
+// Settings → Sharing: share with friends – type a name and an e-mail, they click the link in the mail and say yes, and both see each
+// other's stock (one invitation, both ways). Old one-way trusted links are still shown while there are any. The stock itself is on Stock.
+function poolMail(inv, me, myEmail) {
+  const who = me || "KOCH Spool";
+  const subject = `${who} vil dele filamentlager med dig · would like to share filament stock with you`;
+  const body = `Hej ${inv.name}
+
+${who} vil gerne dele filamentlager med dig i KOCH Spool Tracker – så ser vi begge, hvad den anden har (filament og mængde, aldrig priser).
+
+Klik her, og tryk "Ja, del" i din egen app:
+${inv.link}
+
+Linket virker én gang, i 7 dage. Har du ikke KOCH Spool Tracker endnu? Den er gratis og kører på din egen Raspberry Pi eller NAS:
+https://koch-engineering.github.io/koch-spool/docs/install/
+
+Venlig hilsen
+${who}
+
+— English —
+
+Hi ${inv.name}
+
+${who} would like to share filament stock with you in KOCH Spool Tracker – then we both see what the other has (filament and amount, never prices).
+
+Click the link above and press "Yes, share" in your own app. It works once, for 7 days.
+
+Best regards
+${who}`;
+  return `mailto:${encodeURIComponent(inv.email || "")}?${myEmail ? `cc=${encodeURIComponent(myEmail)}&` : ""}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
 async function sharingSetup(root) {
   if (!root) return;
   const paint = () => sharingSetup(root);
-  const d = await api("/api/trusted");
-  root.innerHTML = L`<h2>Betroede</h2>
-    <p class="small muted" style="margin-top:0">Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden, og du kan trække det tilbage når som helst. Kan I ikke nå hinanden direkte, så brug en fælles pool nedenfor. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.</p>
-    <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de betroede ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
-      <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div></div>
-    ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
-      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button> ${t.link ? L`<a class="btn sm" data-tmail="${t.id}" href="${inviteMail(t, d.me, d.me_email)}">✉️ Send invitation</a>${t.invited ? ` <span class="muted">${L`invitation sendt ${dt(t.invited)}`}</span>` : ""}` : ""}</div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
-      <div class="small muted" data-ts="${t.id}">${t.following ? L("Tjekker dit link…") : L`Du har ikke et link til ${esc(t.name)}s lager – bed om det og indsæt det under Ret.`}</div></div>`).join("") || L`<div class="card small muted">Ingen betroede endnu. Tryk "+ Ny betroet", send linket til personen, og bed om personens link tilbage.</div>`}
-    <div class="row" style="margin-top:var(--sp-2)"><button class="pri" id="tAdd">+ Ny betroet</button></div>
-    <h2>Fælles pool</h2><div class="card" id="poolCard"></div>`;
-  $("#tAdd").onclick = () => trustedDialog(null, paint);
+  const [d, pool] = await Promise.all([api("/api/trusted"), api("/api/pool").catch(() => null)]);
+  const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
+  const member = pool && pool.member;
+  const people = pool && pool.host ? pool.members : [];
+  root.innerHTML = L`<h2>Del med andre</h2>
+    <p class="small muted" style="margin-top:0">Skriv navn og e-mail på en, der også har KOCH Spool Tracker. Personen klikker på linket i mailen og trykker »Ja, del« – så ser I begge hinandens lager under Lagerstatus. Delt: filament (brand, navn, materiale, farve) og gram – og hvis du vælger det, antal ruller og placering. Aldrig priser. Den anden behøver hverken åbne porte eller Cloudflare.</p>
+    <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de andre ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+      <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div>
+      <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${!pool || pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool && pool.locations ? "checked" : ""}>Del placering</label></div></div>
+    ${member ? L`<div class="card"><div class="row sp"><div><b>${esc(pool.joined_title || L("Delingen"))}</b> ${pool.last_ok && !pool.last_err ? stPill(true, L`I deler · opdateret ${dt(pool.last_ok)}`) : stPill(false, L("deler ikke lige nu"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pLeave">Stop delingen</button></div>
+      ${pool.last_err ? `<div class="small" style="color:var(--err);margin-top:var(--sp-1)">${esc(LS(pool.last_err))}</div>` : ""}</div>`
+    : L`<div class="card"><form id="pInvF" class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:9rem;margin:0">Navn<input name="name" required placeholder="${esc(L("fx Kim"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+      <label class="f" style="flex:2;min-width:14rem;margin:0">E-mail<input name="email" type="email" placeholder="${esc(L("navn@eksempel.dk"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+      <button class="pri">✉️ Send invitation</button></form><div id="pNew"></div></div>
+    ${people.map((m) => `<div class="card row sp"><div><b>${esc(m.name)}</b> ${recent(m.seen) ? stPill(true, L`I deler · opdateret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke delt endnu"))} ${m.seen ? `<a class="small" href="#/stock?who=all">${L("Se lageret →")}</a>` : ""}</div><button class="sm" data-pdel="${m.id}" title="${esc(L("Stop delingen med personen"))}">✕</button></div>`).join("")}
+    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email ? `<a class="btn sm" href="${poolMail(i, d.me, d.me_email)}">${L("✉️ Send igen")}</a>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
+    ${d.items.length ? L`<h2>Betroede – direkte links</h2><p class="small muted" style="margin-top:0">Den gamle måde: et link hver vej, og begge apps skal kunne nås udefra. De bliver ved med at virke – nye deler du med »Send invitation« ovenfor.</p>
+      ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
+      <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button></div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
+      <div class="small muted" data-ts="${t.id}">${t.following ? L("Tjekker dit link…") : L`Du har ikke et link til ${esc(t.name)}s lager.`}</div></div>`).join("")}` : ""}`;
   $("#tMe").onchange = (e) => run(() => put("/api/trusted/me", { name: e.target.value }), L("Gemt"));
   $("#tMeMail").onchange = async (e) => { await run(() => put("/api/trusted/me", { email: e.target.value }), L("Gemt")); paint(); };
-  $$("[data-tmail]", root).forEach((a) => (a.onclick = () => {
-    // the mail program opens; the app can't see it being sent – so it says what to look for
-    setTimeout(async () => { try { await post(`/api/trusted/${a.dataset.tmail}/invited`); } catch {} ;
-      toast(d.me_email ? L`Invitationen er åbnet i dit mailprogram – når du sender den, får du en kopi på ${d.me_email}` : L("Invitationen er åbnet i dit mailprogram – når du har sendt den, ligger den i Sendt. Skriv din e-mail øverst for at få en kopi")); paint(); }, 300);
-  }));
+  $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
+  $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));
+  const f = $("#pInvF");
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!$("#tMe").value.trim()) { toast(L("Skriv først dit eget navn – det er det, den anden ser"), true); $("#tMe").focus(); return; }
+    let r; try { r = await run(() => post("/api/pool/invite", { name: f.name.value, email: f.email.value })); } catch { return; }
+    // the mail program opens with everything filled in; the app can't see it being sent
+    if (r.email) location.href = poolMail(r, $("#tMe").value.trim(), d.me_email);
+    await paint();
+    toast(r.email ? (d.me_email ? L`Mailen er åbnet i dit mailprogram – tryk Send. Du får en kopi på ${d.me_email}` : L("Mailen er åbnet i dit mailprogram – tryk Send")) : L("Invitationen er lavet – kopiér linket, og send det"));
+  };
+  const lv = $("#pLeave");
+  if (lv) lv.onclick = async () => { if (await confirmDlg(L("Stop delingen? I ser ikke længere hinandens lager – en ny invitation sætter det op igen."), L("Ja, stop"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
+  $$("[data-pdel]", root).forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Stop delingen med personen? I ser ikke længere hinandens lager."), L("Ja, stop"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Gemt")); paint(); } }));
+  $$("[data-pidel]", root).forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); paint(); }));
+  $$("[data-pcopy]", root).forEach((b) => (b.onclick = () => copyText(b.dataset.pcopy)));
   $$("[data-tedit]", root).forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), paint)));
   $$("[data-tcopy]", root).forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
-  // my link to them: does it work? The stock itself is shown on Stock
   d.items.filter((t) => t.following).forEach(async (t) => {
     const el = $(`[data-ts="${t.id}"]`, root); if (!el) return;
     try { const st = await api(`/api/trusted/${t.id}/stock`); el.innerHTML = `${stPill(true, L("dit link virker"))} ${st.items.length === 1 ? L("1 filament") : L`${st.items.length} filamenter`} · <a href="#/stock?who=${t.id}">${L("Se lageret →")}</a>`; }
     catch (e) { el.innerHTML = `${stPill(false, L("dit link virker ikke"))} <span style="color:var(--err)">${esc(e.message)}</span>`; }
   });
-  // the shared pool: one app is the host, the others only call out to it – for people who can't reach each other directly
-  const pool = await api("/api/pool").catch(() => null);
-  const pc = $("#poolCard");
-  const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
-  const poolHelp = L`<p class="small muted" style="margin:0 0 var(--sp-2)">Til dem, der ikke kan nå hinanden direkte – fx bag en router uden åbne porte. Én app er vært; de andre ringer selv ud til den hvert 15. minut og behøver hverken åbne porte eller Cloudflare. Værten kan se alt i poolen.</p>`;
-  if (!pool) pc.hidden = true;
-  else if (pool.host) {
-    pc.innerHTML = L`<div class="row sp"><div>${stPill(true, L("din app er vært"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pInv">+ Invitér</button></div>${poolHelp}
-      <div id="pNew"></div>
-      ${pool.members.length ? `<table class="small"><tbody>${pool.members.map((m) => `<tr><td><b>${esc(m.name)}</b></td><td>${recent(m.seen) ? stPill(true, L`synkroniseret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke synkroniseret endnu"))}</td><td style="text-align:right"><button class="sm" data-pdel="${m.id}" title="${esc(L("Fjern fra poolen"))}">✕</button></td></tr>`).join("")}</tbody></table>` : L`<div class="small muted">Ingen medlemmer endnu – tryk »+ Invitér«, og send linket.</div>`}
-      ${pool.invites.length ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Ubrugte invitationer (gælder i 7 dage):")} ${pool.invites.map((i) => `<span class="row" style="display:inline-flex;gap:.3rem;margin-right:.6rem"><code>${esc(i.code)}</code>${i.name ? esc(i.name) : ""}<button class="sm" data-pcopy="${esc(i.link)}">📋</button><button class="sm" data-pidel="${esc(i.code)}">✕</button></span>`).join("")}</div>` : ""}
-      <div class="row" style="margin-top:var(--sp-2)"><button class="sm" id="pOff">Stop med at være vært</button></div>`;
-    $("#pInv").onclick = async () => {  // a fresh one-person invitation each time
-      const r = await run(() => post("/api/pool/invite", {}));
-      $("#pNew").innerHTML = L`<div class="card" style="background:#f8f9fa;margin:0 0 var(--sp-2)"><div class="small muted">Send dette link til den, du inviterer – det virker for én person, i 7 dage:</div><div class="row" style="margin-top:var(--sp-1)"><span class="mcpurl" id="pLink">${esc(r.link)}</span><button class="sm" id="pCopy">📋 Kopiér</button></div><div class="small muted" style="margin-top:var(--sp-1)">Koden alene: <code>${esc(r.code)}</code></div></div>`;
-      $("#pCopy").onclick = () => copyText(r.link);
-    };
-    $("#pOff").onclick = async () => { if (await confirmDlg(L("Stop med at være vært? Medlemmerne kan ikke længere synkronisere."), L("Ja, stop"))) { await run(() => put("/api/pool", { host: false }), L("Gemt")); paint(); } };
-    $$("[data-pdel]").forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Fjern personen fra poolen? Nøglen holder op med at virke."), L("Ja, fjern"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Fjernet")); paint(); } }));
-    $$("[data-pidel]").forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); paint(); }));
-    $$("[data-pcopy]").forEach((b) => (b.onclick = () => copyText(b.dataset.pcopy)));
-  } else if (pool.member) {
-    const ok = pool.last_ok && !pool.last_err;
-    pc.innerHTML = L`<div class="row sp"><div>${ok ? stPill(true, L`med i »${pool.joined_title}« · synkroniseret ${dt(pool.last_ok)}`) : stPill(false, L("synkroniserer ikke"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pLeave">Forlad poolen</button></div>
-      ${pool.last_err ? `<div class="small" style="color:var(--err);margin-top:var(--sp-1)">${esc(LS(pool.last_err))}</div>` : ""}
-      <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool.locations ? "checked" : ""}>Del placering</label></div>`;
-    $("#pLeave").onclick = async () => { if (await confirmDlg(L("Forlad poolen? Du skal have en ny invitation for at komme med igen."), L("Ja, forlad"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
-    $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
-    $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));
-  } else {
-    pc.innerHTML = L`${poolHelp}
-      <div class="row" style="align-items:flex-end;gap:.6rem"><label class="f" style="flex:1;min-width:16rem;margin:0">Gå med i en pool – indsæt invitationslinket<input id="pJoin" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><button class="pri" id="pJoinB">Gå med</button></div>
-      <div class="row small" style="margin-top:var(--sp-2)"><span class="muted">${L("eller")}</span> <button class="sm" id="pHost">Gør min app til vært for en pool</button></div>`;
-    $("#pJoinB").onclick = async () => {
-      if (!d.me) { toast(L("Skriv først dit navn øverst – det er det, de andre i poolen ser"), true); $("#tMe").focus(); return; }
-      try { await run(() => post("/api/pool/connect", { link: $("#pJoin").value }), L("Du er med i poolen")); paint(); } catch {}
-    };
-    $("#pHost").onclick = async () => { await run(() => put("/api/pool", { host: true }), L("Din app er vært")); paint(); };
-  }
 }
+
+// the receiver clicked "Open my app and share" on the invitation page: say who is inviting, and share with one tap
+route("join", async (_, q) => {
+  const link = q.i || "";
+  app.innerHTML = `<div class="card" style="max-width:34rem;margin:var(--sp-4) auto"><div class="small muted">…</div></div>`;
+  const box = $("#app .card");
+  let p; try { p = await post("/api/pool/peek", { link }); } catch (e) { box.innerHTML = `${stPill(false, L("invitationen kan ikke læses"))}<p class="small">${esc(LS(e.message))}</p>`; return; }
+  if (!p.ok) { box.innerHTML = L`<h2 style="margin-top:0">Invitationen virker ikke længere</h2><p class="small muted">Den er brugt, slettet eller over 7 dage gammel. Bed om en ny.</p><a class="btn" href="#/stock?who=all">Se lageret →</a>`; return; }
+  box.innerHTML = L`<h2 style="margin-top:0">Del filamentlager med ${esc(p.from)}?</h2>
+    <p class="small muted">I kommer begge til at se hinandens lager under Lagerstatus – filament og mængde, aldrig priser. Din app ringer selv ud til ${esc(p.from)}s app; du behøver ingen åbne porte.</p>
+    ${p.busy ? L`<p class="small" style="color:var(--err)">Din app deler allerede via en anden – ja her stopper den deling.</p>` : ""}
+    <label class="f" style="margin:var(--sp-2) 0">Dit navn, som ${esc(p.from)} ser<input id="jMe" value="${esc(p.me)}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+    <div class="row"><button class="pri" id="jYes">Ja, del</button><a class="btn" href="#/">Nej tak</a></div>`;
+  $("#jYes").onclick = async () => {
+    const me = $("#jMe").value.trim(); if (!me) { $("#jMe").focus(); return; }
+    try {
+      if (p.busy) await del("/api/pool/connect");
+      await run(() => post("/api/pool/connect", { link, name: me }), L`Du deler nu med ${p.from}`);
+      go("#/stock?who=all");
+    } catch {}
+  };
+});
 
 // ------------------------------------------------------------------ material combinations: support / release layers and materials that bond, for multi-material prints
 const PAIR_REL = { bonds: L("Hæfter godt"), weak: L("Hæfter dårligt / slip-lag"), soluble: L("Opløselig støtte"), avoid: L("Bør ikke kombineres") };
@@ -2237,8 +2269,9 @@ const settingsPage = async () => {
   <div class="card"><form id="puF"><label class="small muted" for="puUrl">Appens adresse udefra</label>
     <div class="row" style="flex-wrap:nowrap;margin-top:var(--sp-1)"><input id="puUrl" name="url" placeholder="fx https://spool.example.com" style="flex:1;min-width:0"><button style="min-width:6.5rem;justify-content:center">Gem</button></div>
     <div class="small muted" id="puInfo" style="margin-top:var(--sp-1)"></div></form></div>
-  <div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   <div id="shareSetup"></div>
+  <h2>Fællesskab og AI</h2>
+  <div class="card settings-rows"><div class="srow"><b>Fællesskabet</b><div><label class="row small"><input type="checkbox" id="comOn" ${com.on ? "checked" : ""}> Vis hvad der virkede for andre med samme filament og printer (hentes fra GitHub: koch-spool-profiles)</label><p class="small muted" style="margin:.3rem 0 0">Dine egne print deles kun, når du selv trykker 🌍 Del på et print-resultat.</p></div></div><div class="srow"><b>AI (MCP)</b><div id="mcpBox" class="small muted">…</div></div></div>
   <h2>Demo</h2><div class="card" id="demoStats"><div class="small muted">…</div></div><div class="card" id="demoLoad"><div class="small muted">…</div></div><div class="card" id="demoBox"><div class="small muted">…</div></div>
   </section>
   <section class="stab" data-tab="system">

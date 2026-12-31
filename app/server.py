@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS trusted(
   their_url TEXT DEFAULT '', their_token TEXT DEFAULT '', created REAL, seen REAL);
 CREATE TABLE IF NOT EXISTS pool_members(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL, created REAL, seen REAL, generated TEXT, items TEXT DEFAULT '[]');
-CREATE TABLE IF NOT EXISTS pool_invites(code TEXT PRIMARY KEY, name TEXT DEFAULT '', created REAL, used REAL);
+CREATE TABLE IF NOT EXISTS pool_invites(code TEXT PRIMARY KEY, name TEXT DEFAULT '', email TEXT DEFAULT '', created REAL, used REAL);
 CREATE TABLE IF NOT EXISTS jobs(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, printer_id INTEGER REFERENCES printers(id), ts REAL,
   status TEXT DEFAULT 'done', notes TEXT DEFAULT '');
@@ -3699,6 +3699,16 @@ _pool_tries: dict = {}                          # ip -> recent join attempts (a 
 _pool_lock = threading.Lock()
 
 
+def _pool_migrate():
+    with tx() as c:
+        cols = [r[1] for r in c.execute("PRAGMA table_info(pool_invites)")]
+        if "email" not in cols:
+            c.execute("ALTER TABLE pool_invites ADD COLUMN email TEXT DEFAULT ''")
+
+
+_pool_migrate()
+
+
 def _pool_code():
     import secrets
     raw = "".join(secrets.choice(POOL_ABC) for _ in range(8))
@@ -3737,17 +3747,39 @@ def _pool_others(c, skip_id=None):
 
 
 @app.get("/api/shared/pool/{code}")
-def pool_invite_page(code: str):
-    """The invitation opened in a browser: say what it is – nothing of the pool is shown."""
+def pool_invite_page(code: str, info: int = 0):
+    """The invitation opened from the mail: one button that opens the receiver's own app, which asks "Share with …? Yes".
+    With info=1 the receiver's app asks who is inviting – nothing of the stock is shown."""
+    cd = _norm_code(code)
+    with tx() as c:
+        host = _meta(c, "pool_host") == "1"
+        inv = one(c, "SELECT * FROM pool_invites WHERE code=?", cd) if cd and host else None
+        who = _meta(c, "share_name") or APP_NAME
+    ok = bool(inv and not inv["used"] and time.time() - (inv["created"] or 0) <= 7 * 86400)
+    if info:
+        return {"ok": ok, "from": who if ok else "", "used": bool(inv and inv["used"])}
     da = ui_lang() == "da"
-    txt = ("Dette er en invitation til en fælles pool i KOCH Spool Tracker. Kopiér hele adressen fra adresselinjen, og sæt den ind i din egen app: "
-           "Indstillinger → Deling → Fælles pool → »Gå med i en pool«. Din app ringer selv ud – du behøver ingen åbne porte." if da else
-           "This is an invitation to a shared pool in KOCH Spool Tracker. Copy the whole address from the address bar and paste it into your own app: "
-           "Settings → Sharing → Shared pool → “Join a pool”. Your app calls out by itself – you need no open ports.")
+    T = (lambda d_, e_: d_ if da else e_)
+    import html as _h
+    w = _h.escape(who)
+    if not ok:
+        body = f"<h2 style='margin:.6rem 0'>{T('Invitationen virker ikke længere', 'This invitation no longer works')}</h2><p>{T('Den er brugt, slettet eller over 7 dage gammel. Bed om en ny.', 'It has been used, deleted or is more than 7 days old. Ask for a new one.')}</p>"
+    else:
+        body = f"""<h2 style='margin:.6rem 0'>{T(f'{w} vil dele filamentlager med dig', f'{w} would like to share filament stock with you')}</h2>
+<p>{T('I kommer til at se hinandens lager (filament og mængde – aldrig priser). Det sættes op med ét tryk i din egen KOCH Spool Tracker.', 'You will see each other’s stock (filament and amount – never prices). It is set up with one tap in your own KOCH Spool Tracker.')}</p>
+<label style="display:block;font-size:.85rem;color:#5f6b7a;margin-top:1rem">{T('Adressen på din egen KOCH Spool Tracker', 'The address of your own KOCH Spool Tracker')}
+<input id="a" style="display:block;width:100%;box-sizing:border-box;margin-top:.3rem;padding:.55rem .7rem;font:inherit;border:1px solid #cfd4da;border-radius:8px" autocomplete="url"></label>
+<div style="font-size:.8rem;color:#5f6b7a;margin-top:.3rem">{T('Den du plejer at åbne – fx en adresse på dit eget netværk. Browseren husker den til næste gang.', 'The one you usually open – e.g. an address on your own network. The browser remembers it for next time.')}</div>
+<button id="g" style="margin-top:1rem;background:#e8590c;color:#fff;border:0;border-radius:8px;padding:.65rem 1.1rem;font:inherit;font-weight:600;cursor:pointer">{T('Åbn min app og del', 'Open my app and share')}</button>
+<p style="font-size:.8rem;color:#5f6b7a;margin-top:1.2rem">{T('Har du ikke KOCH Spool Tracker endnu? Den er gratis:', 'No KOCH Spool Tracker yet? It is free:')} <a href="https://koch-engineering.github.io/koch-spool/docs/install/">{T('installation', 'install guide')}</a></p>
+<script>
+const a=document.getElementById("a");try{{a.value=localStorage.getItem("myKochSpool")||""}}catch(e){{}}
+document.getElementById("g").onclick=()=>{{let v=a.value.trim().replace(/[/]+$/,"");if(!v){{a.focus();return}}if(!/^https?:[/][/]/i.test(v))v="http://"+v;
+try{{localStorage.setItem("myKochSpool",v)}}catch(e){{}}location.href=v+"/#/join?i="+encodeURIComponent(location.origin+location.pathname)}};
+</script>"""
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
 <body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
-<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">
-<p style="line-height:1.5">{txt}</p></div></body>""")
+<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem;line-height:1.5"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">{body}</div></body>""")
 
 
 @app.post("/api/shared/pool/join")
@@ -3770,8 +3802,10 @@ def pool_join(request: Request, body: dict = Body(...)):
             time.sleep(0.5)
             raise HTTPException(401, "Koden er ugyldig, brugt eller over 7 dage gammel – bed om en ny invitation")
         key = secrets.token_urlsafe(32)
-        nm = name or inv["name"] or "Medlem"
+        nm = inv["name"] or name or "Medlem"      # the name the host typed is the one in the host's lists
         c.execute("UPDATE pool_invites SET used=? WHERE code=?", (t, code))
+        if inv["name"]:     # other open invitations to the same person are no longer needed
+            c.execute("DELETE FROM pool_invites WHERE used IS NULL AND name=? AND code<>?", (inv["name"], code))
         c.execute("INSERT INTO pool_members(name, key, created) VALUES(?,?,?)", (nm, key, t))
         title = _pool_conf(c)["title"]
     applog("pool", f"{nm} gik med i poolen")
@@ -3793,8 +3827,7 @@ def pool_sync_in(request: Request, body: dict = Body(...)):
     with tx() as c:
         m = _pool_member(c, request)
         items = _clean_items(body.get("items"))
-        nm = str(body.get("name") or "").strip()[:60] or m["name"]
-        c.execute("UPDATE pool_members SET seen=?, items=?, generated=?, name=? WHERE id=?", (now(), json.dumps(items), str(body.get("generated") or "")[:40], nm, m["id"]))
+        c.execute("UPDATE pool_members SET seen=?, items=?, generated=? WHERE id=?", (now(), json.dumps(items), str(body.get("generated") or "")[:40], m["id"]))
         return {"pool": _pool_conf(c)["title"], "members": _pool_others(c, skip_id=m["id"])}
 
 
@@ -3872,7 +3905,7 @@ def pool_get(request: Request):
         out["member"] = bool(cf["url"] and cf["key"])
         if cf["host"]:
             out["members"] = [{"id": m["id"], "name": m["name"], "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
-            out["invites"] = [{"code": i["code"], "name": i["name"], "created": i["created"], "link": _pool_link(request, i["code"])}
+            out["invites"] = [{"code": i["code"], "name": i["name"], "email": i["email"] or "", "created": i["created"], "link": _pool_link(request, i["code"])}
                               for i in rows(c.execute("SELECT * FROM pool_invites WHERE used IS NULL AND created>? ORDER BY created DESC", (time.time() - 7 * 86400,)))]
     return out
 
@@ -3895,12 +3928,39 @@ def pool_put(body: dict = Body(...)):
 
 @app.post("/api/pool/invite")
 def pool_invite(request: Request, body: dict = Body(default={})):
+    """Invite one person by name and e-mail. The inviting app becomes the one the others call (the host) by itself."""
+    name, email = str(body.get("name") or "").strip()[:60], str(body.get("email") or "").strip()[:120]
+    if not name:
+        raise HTTPException(400, "Skriv personens navn")
     with tx() as c:
+        if _meta(c, "pool_url"):
+            raise HTTPException(400, "Din app er med i en anden persons deling – inviter fra den app, der deler med alle, eller forlad den først")
         if _meta(c, "pool_host") != "1":
-            raise HTTPException(400, "Slå »Min app er vært for poolen« til først")
+            _set_meta(c, "pool_host", "1")
         code = _pool_code()
-        c.execute("INSERT INTO pool_invites(code, name, created) VALUES(?,?,?)", (code, str(body.get("name") or "").strip()[:60], time.time()))
-    return {"code": code, "link": _pool_link(request, code)}
+        c.execute("INSERT INTO pool_invites(code, name, email, created) VALUES(?,?,?,?)", (code, name, email, time.time()))
+    applog("pool", f"Invitation til {name}")
+    return {"code": code, "link": _pool_link(request, code), "name": name, "email": email}
+
+
+@app.post("/api/pool/peek")
+def pool_peek(body: dict = Body(...)):
+    """Before joining: who is inviting? (asked of the inviter's app, through the server – the browser can't ask another address)"""
+    url, code = _pool_parse(body.get("link"))
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{url}/api/shared/pool/{code}?info=1", headers={"User-Agent": "koch-spool", "Accept": "application/json"}), timeout=10) as r:
+            raw, final = r.read(), r.geturl()
+        if "cloudflareaccess.com" in final or raw.lstrip()[:1] == b"<":
+            raise HTTPException(424, "Den, der inviterer, har appen bag et login (fx Cloudflare Access). De skal lade /api/shared/ komme igennem uden login")
+        d = json.loads(raw)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"Kunne ikke nå {url}: {e}")
+    with tx() as c:
+        me = _meta(c, "share_name") or ""
+        busy = bool(_meta(c, "pool_url") and _meta(c, "pool_url") != url)
+    return {"ok": bool(d.get("ok")), "from": str(d.get("from") or "")[:60], "used": bool(d.get("used")), "url": url, "me": me, "busy": busy}
 
 
 @app.delete("/api/pool/invite/{code}")
@@ -3920,21 +3980,29 @@ def pool_member_del(mid: int):
     return {"ok": True}
 
 
-@app.post("/api/pool/connect")
-def pool_connect(body: dict = Body(...)):
-    """Join a pool from the invitation link (https://address/api/shared/pool/ABCD-EFGH)."""
-    link = str(body.get("link") or "").strip().strip("<>").strip()
+def _pool_parse(link):
+    link = str(link or "").strip().strip("<>").strip()
     m = re.match(r"^(https?://[^\s]+?)/api/shared/pool/([A-Za-z0-9\-]{8,12})/?$", link)
     if not m or not _norm_code(m.group(2)):
         raise HTTPException(400, "Indsæt hele invitationslinket – det ser sådan ud: https://adresse/api/shared/pool/ABCD-EFGH")
-    url = _norm_url(m.group(1))
+    return _norm_url(m.group(1)), _norm_code(m.group(2))
+
+
+@app.post("/api/pool/connect")
+def pool_connect(body: dict = Body(...)):
+    """Say yes to an invitation (https://address/api/shared/pool/ABCD-EFGH): from then on both see each other's stock."""
+    url, code = _pool_parse(body.get("link"))
+    with tx() as c:
+        already = bool(_meta(c, "pool_url"))
+    if already:                 # a new yes replaces the old sharing – leave it first, so the host has no stale copy of us
+        pool_disconnect()
     with tx() as c:
         if _meta(c, "pool_host") == "1":
             raise HTTPException(400, "Din app er selv vært for en pool – slå den fra først")
         name = str(body.get("name") or "").strip()[:60] or _meta(c, "share_name") or ""
         if body.get("name"):
             _set_meta(c, "share_name", name)
-    req = urllib.request.Request(url + "/api/shared/pool/join", data=json.dumps({"code": m.group(2), "name": name}).encode(), method="POST",
+    req = urllib.request.Request(url + "/api/shared/pool/join", data=json.dumps({"code": code, "name": name}).encode(), method="POST",
                                  headers={"User-Agent": "koch-spool", "Accept": "application/json", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:

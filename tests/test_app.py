@@ -825,11 +825,13 @@ def test_share_link_forms(srv):
 def test_pool_host_and_member(srv):
     s, c = srv
     assert c.post("/api/shared/pool/join", json={"code": "ABCD-EFGH"}).status_code == 404      # no pool here yet
-    assert c.put("/api/pool", json={"host": True}).json()["ok"]
-    inv = c.post("/api/pool/invite", json={}).json()
+    assert c.post("/api/pool/invite", json={}).status_code == 400                      # a name is needed
+    inv = c.post("/api/pool/invite", json={"name": "Kim", "email": "kim@example.com"}).json()   # inviting makes the app the host by itself
     assert inv["link"].endswith("/api/shared/pool/" + inv["code"]) and len(inv["code"]) == 9
-    assert c.get(inv["link"].split("testserver")[1]).status_code == 200                 # the link opened in a browser explains itself
-    r = c.post("/api/shared/pool/join", json={"code": inv["code"].lower().replace("-", " "), "name": "Kim"})
+    page = c.get(inv["link"].split("testserver")[1])
+    assert page.status_code == 200 and "#/join?i=" in page.text                       # one button that opens the receiver's own app
+    assert c.get(inv["link"].split("testserver")[1] + "?info=1").json()["ok"]
+    r = c.post("/api/shared/pool/join", json={"code": inv["code"].lower().replace("-", " "), "name": "Kim O."})
     assert r.status_code == 200
     key = r.json()["key"]
     assert c.post("/api/shared/pool/join", json={"code": inv["code"], "name": "Ole"}).status_code == 401     # the code works once
@@ -837,7 +839,7 @@ def test_pool_host_and_member(srv):
     r = c.post("/api/shared/pool/sync", json={"name": "Kim", "items": items}, headers={"X-Pool-Key": key})
     assert r.status_code == 200 and r.json()["members"][0]["host"]
     st = c.get("/api/pool/stock").json()
-    assert st["role"] == "host" and st["members"][0]["name"] == "Kim" and "price" not in st["members"][0]["items"][0]
+    assert st["role"] == "host" and st["members"][0]["name"] == "Kim" and "price" not in st["members"][0]["items"][0]   # the host's own name for them
     assert c.post("/api/shared/pool/sync", json={}, headers={"X-Pool-Key": "x" * 40}).status_code == 401
     mid = c.get("/api/pool").json()["members"][0]["id"]
     c.delete(f"/api/pool/member/{mid}")
