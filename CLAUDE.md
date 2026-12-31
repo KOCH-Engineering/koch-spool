@@ -42,3 +42,6 @@ Anything that only works for one setup must be settable in the app (with clear h
 
 - Er noget aftalt med Henrik (placering, udseende, en regel i DESIGN.md), så **spørg ham først**, før du ændrer det – også når du mener, at din nye løsning er bedre. Fortæl kort, hvad du vil ændre og hvorfor, og vent på et ja. Han vil være med i beslutningerne.
 
+
+## Når en rettelse "ikke virker" på Henriks enhed
+Tjek først, at enheden kører den nye kode, før du ændrer mere. Passer hans billede ikke med den nye kode (gamle tekster, gammel datoformat, gamle mål), så er det den gamle kode, han ser. Versionsnummeret i bunden viser den kode, browseren kører (meta app-sha), ikke serverens. Ret aldrig videre i blinde: find årsagen først, og afprøv i den rigtige motor (WebKit for iPhone/Safari).
