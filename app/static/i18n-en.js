@@ -1,5 +1,8 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Søg: K007, EAN, NFC…": "Search: K007, EAN, NFC…",
+  "Scan eller skriv en kode – K-nummer, stregkode (EAN) eller NFC – eller søg på navn": "Scan or type a code – K-number, barcode (EAN) or NFC – or search by name",
+
   "Tjekker dit link…": "Checking your link…",
   "Se lageret →": "See the stock →",
   "Personer, du stoler på, kan se dit filamentlager – og du kan se deres. Hver får sit eget link med en nøgle; jeres servere henter direkte fra hinanden, og du kan trække det tilbage når som helst. Kan I ikke nå hinanden direkte, så brug en fælles pool nedenfor. Delt: filament (brand, navn, materiale, farve) og gram tilbage – og hvis du vælger det, antal ruller og placering. Aldrig priser.": "People you trust can see your filament stock – and you can see theirs. Each gets their own link with a key; your servers fetch directly from each other, and you can take it back at any time. If you can't reach each other directly, use a shared pool below. Shared: filament (brand, name, material, colour) and grams left – and, if you choose, the number of spools and where they are. Never prices.",

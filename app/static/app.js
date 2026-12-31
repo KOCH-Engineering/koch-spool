@@ -2983,7 +2983,7 @@ async function boot() {
     addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/demo/leave"); } catch (e) { /* old browser */ } });
   }
   $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
-  $("#scanIn").placeholder = L($("#scanIn").placeholder);
+  $("#scanIn").placeholder = L($("#scanIn").placeholder); $("#scanIn").title = L($("#scanIn").title);
   try { SYS = await api("/api/system"); } catch { SYS = null; }
   const stn = async () => { if (VERSION.demo) return; try { const d = await api("/api/station"); STN = d.configured ? d : null; } catch { STN = null; } };
   await stn();
