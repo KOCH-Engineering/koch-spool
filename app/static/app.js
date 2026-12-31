@@ -44,6 +44,7 @@ const IC = {
   phone: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6 5a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-14" /> <path d="M11 4h2" /> <path d="M12 17v.01" /></svg>`,
   laptop: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 19l18 0" /> <path d="M5 7a1 1 0 0 1 1 -1h12a1 1 0 0 1 1 1v8a1 1 0 0 1 -1 1h-12a1 1 0 0 1 -1 -1l0 -8" /></svg>`,
   pin: `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0z"/></svg>`,
+  help: `<svg class="ico" viewBox="0 0 24 24" width="1.25em" height="1.25em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 17v.01"/><path d="M12 13.5a1.5 1.5 0 0 1 1 -1.5a2.6 2.6 0 1 0 -3 -4"/></svg>`,
   label: `<svg class="ico icok" viewBox="0 0 40 24" width="1.85em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="37" height="16" rx="3"/><text x="20" y="16.3" text-anchor="middle" font-family="Varela Round, VAG Rounded, sans-serif" font-size="11.4" fill="currentColor" stroke="currentColor" stroke-width=".55" paint-order="stroke" letter-spacing=".2">K001</text></svg>`,
 };
 const IC_EMOJI = [["📷", "scan"], ["🖨️", "printer"], ["🖨", "printer"], ["📶", "nfc"], ["⚖️", "scale"], ["✍️", "pen"], ["🔖", "label"], ["📍", "pin"]];
@@ -3144,7 +3145,7 @@ async function reportsCard(el) {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span><a href="#/glossary">Ordliste</a> · version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
+  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span>version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? L` · <b title="${esc((VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n"))}">ny version ${esc(VERSION.latest)} klar</b>` : VERSION.building ? L` · <span title="${esc((VERSION.coming || []).length ? (VERSION.coming || []).map((c) => "• " + c.sha + " " + c.msg).join("\n") : VERSION.pending_msg || "")}">⏳ ny ændring <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.pending || "")}" target="_blank" rel="noopener">${esc(VERSION.pending)}</a> bygges</span>` : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
   // the footer may wrap, but never with a "·" at the start of a line: the dot stays with the word before it
   $("#foot").innerHTML = $("#foot").innerHTML.replace(/ · /g, "\u00a0· ").replace(/ %/g, "\u00a0%");
   // the dot stays at the end of the line before; the server line breaks as one piece, never right before a dot
@@ -3170,6 +3171,18 @@ async function boot() {
   }
   $$("#nav a").forEach((a) => (a.innerHTML = L(a.innerHTML)));
   $("#scanIn").placeholder = L($("#scanIn").placeholder); $("#scanIn").title = L($("#scanIn").title);
+  // the ? menu: glossary, guide, brochure and "Report a problem" – help in one place, not in the footer
+  const hb = $("#helpBtn"), hm = $("#helpMenu");
+  if (hb && hm) {
+    hb.innerHTML = IC.help; hb.title = L("Hjælp"); hb.setAttribute("aria-label", L("Hjælp"));
+    $$("a", hm).forEach((a) => (a.innerHTML = L(a.innerHTML)));
+    const shut = () => { hm.hidden = true; hb.setAttribute("aria-expanded", "false"); };
+    hb.onclick = (e) => { e.stopPropagation(); hm.hidden = !hm.hidden; hb.setAttribute("aria-expanded", String(!hm.hidden)); };
+    document.addEventListener("click", (e) => { if (!hm.hidden && !hm.contains(e.target)) shut(); });
+    hm.addEventListener("click", () => setTimeout(shut, 0));
+    addEventListener("keydown", (e) => { if (e.key === "Escape") shut(); });
+    if (VERSION.demo) $$(".replink", hm).forEach((a) => a.remove());
+  }
   try { SYS = await api("/api/system"); } catch { SYS = null; }
   const stn = async () => { if (VERSION.demo) return; try { const d = await api("/api/station"); STN = d.configured ? d : null; } catch { STN = null; } };
   await stn();

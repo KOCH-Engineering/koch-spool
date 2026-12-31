@@ -635,3 +635,9 @@ h2 .pill,h2 button{font-weight:400}
 #foot .fv,#foot .fs{white-space:normal;overflow:visible}
 /* a count in the menu (labels waiting): a solid little badge, so it never looks like the highlight of the chosen page */
 .nbadge{display:inline-block;min-width:1.35em;padding:0 .35em;border-radius:999px;background:var(--acc);color:#fff;font-size:.72rem;font-weight:600;line-height:1.45;text-align:center;vertical-align:.1em;margin-left:.15em}
+/* the ? help menu at the end of the menu bar */
+.helpwrap{position:relative;display:flex;align-items:center}
+.helpbtn{background:none;border:0;padding:.3rem;border-radius:8px;color:var(--muted);cursor:pointer;display:inline-flex}.helpbtn:hover,.helpbtn[aria-expanded="true"]{background:#fff0e6;color:var(--acc2)}
+.helpmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:70;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:.3rem;min-width:13rem;display:flex;flex-direction:column}
+.helpmenu[hidden]{display:none}.helpmenu a{padding:.45rem .7rem;border-radius:7px;color:var(--ink);text-decoration:none;white-space:nowrap}.helpmenu a:hover{background:#fff0e6;color:var(--acc2)}
+@media(max-width:700px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}}
