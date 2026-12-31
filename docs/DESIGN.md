@@ -72,3 +72,7 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 
 - Baren (blå: bygges · gul: klar) **svæver nederst på skærmen**. Den dækker aldrig en sides overskrift eller knapper, den skubber aldrig siden, når den kommer, skifter eller går, og siden tegnes ikke om, når den skifter (det, man skriver, bliver stående). Siden får kun luft i bunden, så bundlinjen ikke skjules.
 
+## Tabeller
+
+- **Totalen nederst** (antal, gram, værdi) står i samme størrelse som rækkerne og med fed skrift – aldrig i den lille grå skrift, som kolonneoverskrifterne bruger. Totalen er den linje, man leder efter.
+

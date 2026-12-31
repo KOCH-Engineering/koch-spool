@@ -643,3 +643,5 @@ h2 .pill,h2 button{font-weight:400}
 @media(max-width:700px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}}
 /* the label queue: every preview at the same scale (same height for the same tape), so a long label is not shown smaller – a very long one may be cut off at the right of its card */
 .qgrid .lprev.sm{height:64px;max-height:none;width:auto;max-width:none}.qgrid .item .grow{min-width:0;overflow:hidden}
+/* the total at the bottom of a table: as big as the rows (and bold) – the sum is the line you look for, so it is not the small grey heading style */
+tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px solid var(--line);padding-top:.45rem}
