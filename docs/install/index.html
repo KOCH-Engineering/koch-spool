@@ -221,9 +221,10 @@ DATA_DIR=../data ACCESS_CODE=change-me python -m uvicorn server:app --host 0.0.0
 <li>Type <strong>your own name</strong> in <em>My name, as the others see it</em> (e.g. <code>Henrik</code>). Optionally your e-mail, to get a copy of each invitation.</li>
 <li>Tick what you share: <em>Share number of spools</em>, <em>Share locations</em> (off by default).</li>
 <li>In the row below, type your friend's <strong>name</strong> (the short name you want in your lists, e.g. <code>Kim</code>) and <strong>e-mail</strong>, and press <strong>✉️ Send invitation</strong>.</li>
-<li>Your mail program opens with the mail written for you (Danish and English). Press <strong>Send</strong>. The app can't send mail by itself, so this step is yours.</li>
-<li>Your friend now shows as <em>invited · waiting for a yes</em>. You can <em>Send again</em>, <em>Copy link</em> (e.g. for a text message) or delete the invitation with ✕.</li>
+<li>With a <strong>sender mail</strong> set up (below), the app sends the mail itself and shows <em>✓ mail sent 13:30</em>. Without one, use <em>Copy link</em> or <em>Share…</em> (the phone's share menu: text message, Messenger, mail …), or <em>Open in mail program</em>.</li>
+<li>Your friend now shows as <em>invited · waiting for a yes</em>. You can <em>Send again</em>, <em>Copy link</em> or delete the invitation with ✕.</li>
 </ol>
+<p><strong>Sender mail (so the app sends invitations itself).</strong> Settings → Sharing → <em>Sender mail</em>: your mail provider's <strong>SMTP server</strong>, <strong>port</strong> (usually <code>587</code>, or <code>465</code>), <strong>user name</strong> (often your e-mail address) and the mail account's <strong>password</strong>, and optionally the <em>From</em> address. Press <strong>Save and send a test mail</strong> – a test mail goes to your own e-mail at once, so you know it works. The password stays on the server: it is never shown again and is not in backups. With Gmail you need an <em>app password</em> (Google account → Security → App passwords) instead of your normal password.</p>
 <p><strong>Your friend (the one who is invited):</strong></p>
 <ol>
 <li>Click the link in the mail. A page opens: <em>Henrik would like to share filament stock with you</em>.</li>

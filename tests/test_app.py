@@ -857,3 +857,12 @@ def test_pool_sync_unchanged_keeps_list(srv):
     assert r["have"] == "h1"
     r = c.post("/api/shared/pool/sync", json={"hash": "h1"}, headers={"X-Pool-Key": key}).json()
     assert r["have"] == "h1" and c.get("/api/pool/stock").json()["members"][0]["items"][0]["grams"] == 850
+
+
+# ---------------- the sender mail: its password is never sent back to the browser
+def test_smtp_password_stays_on_server(srv):
+    s, c = srv
+    r = c.put("/api/smtp", json={"host": "smtp.example.com", "port": "587", "user": "me@example.com", "pass": "hunter2-secret"}).json()
+    assert r["pass_set"] and r["ready"] and "hunter2" not in json.dumps(r)
+    assert "hunter2" not in c.get("/api/smtp").text and "hunter2" not in c.get("/api/export").text
+    assert c.put("/api/smtp", json={"port": "abc"}).status_code == 400

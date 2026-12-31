@@ -3704,6 +3704,8 @@ def _pool_migrate():
         cols = [r[1] for r in c.execute("PRAGMA table_info(pool_invites)")]
         if "email" not in cols:
             c.execute("ALTER TABLE pool_invites ADD COLUMN email TEXT DEFAULT ''")
+        if "sent" not in cols:
+            c.execute("ALTER TABLE pool_invites ADD COLUMN sent REAL")
 
 
 _pool_migrate()
@@ -3917,7 +3919,7 @@ def pool_get(request: Request):
         out["member"] = bool(cf["url"] and cf["key"])
         if cf["host"]:
             out["members"] = [{"id": m["id"], "name": m["name"], "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
-            out["invites"] = [{"code": i["code"], "name": i["name"], "email": i["email"] or "", "created": i["created"], "link": _pool_link(request, i["code"])}
+            out["invites"] = [{"code": i["code"], "name": i["name"], "email": i["email"] or "", "created": i["created"], "sent": i["sent"], "link": _pool_link(request, i["code"])}
                               for i in rows(c.execute("SELECT * FROM pool_invites WHERE used IS NULL AND created>? ORDER BY created DESC", (time.time() - 7 * 86400,)))]
     return out
 
@@ -3952,7 +3954,17 @@ def pool_invite(request: Request, body: dict = Body(default={})):
         code = _pool_code()
         c.execute("INSERT INTO pool_invites(code, name, email, created) VALUES(?,?,?,?)", (code, name, email, time.time()))
     applog("pool", f"Invitation til {name}")
-    return {"code": code, "link": _pool_link(request, code), "name": name, "email": email}
+    out = {"code": code, "link": _pool_link(request, code), "name": name, "email": email, "sent": False}
+    with tx() as c:
+        ready = bool(_smtp_conf(c)["host"] and _smtp_conf(c)["from"])
+    if email and ready:
+        try:
+            _invite_send(request, code)
+            out["sent"] = True
+        except HTTPException as e:
+            out["send_error"] = e.detail
+    out["smtp"] = ready
+    return out
 
 
 @app.post("/api/pool/peek")
@@ -3973,6 +3985,134 @@ def pool_peek(body: dict = Body(...)):
         me = _meta(c, "share_name") or ""
         busy = bool(_meta(c, "pool_url") and _meta(c, "pool_url") != url)
     return {"ok": bool(d.get("ok")), "from": str(d.get("from") or "")[:60], "used": bool(d.get("used")), "url": url, "me": me, "busy": busy}
+
+
+# ------------------------------------------------------------------ sender mail (SMTP): the server sends invitations itself – no mail program needed.
+# The password is kept on the server only: never sent back to the browser, never in a backup (backups hold no settings).
+def _smtp_conf(c):
+    return {"host": _meta(c, "smtp_host") or "", "port": int(_meta(c, "smtp_port") or 587), "user": _meta(c, "smtp_user") or "",
+            "from": _meta(c, "smtp_from") or _meta(c, "smtp_user") or "", "pass": _meta(c, "smtp_pass") or ""}
+
+
+@app.get("/api/smtp")
+def smtp_get():
+    with tx() as c:
+        cf = _smtp_conf(c)
+    return {"host": cf["host"], "port": cf["port"], "user": cf["user"], "from": cf["from"], "pass_set": bool(cf["pass"]), "ready": bool(cf["host"] and cf["from"])}
+
+
+@app.put("/api/smtp")
+def smtp_put(body: dict = Body(...)):
+    with tx() as c:
+        for k in ("host", "user", "from"):
+            if k in body:
+                _set_meta(c, f"smtp_{k}", str(body[k] or "").strip()[:200])
+        if "port" in body:
+            try:
+                port = int(body["port"] or 587)
+            except (TypeError, ValueError):
+                raise HTTPException(400, "Porten skal være et tal, fx 587")
+            _set_meta(c, "smtp_port", str(port))
+        if body.get("clear_pass"):
+            _set_meta(c, "smtp_pass", "")
+        elif body.get("pass"):
+            _set_meta(c, "smtp_pass", str(body["pass"])[:300])
+    return smtp_get()
+
+
+def _send_mail(to, subject, text, reply_to="", bcc=""):
+    import smtplib, ssl
+    from email.message import EmailMessage
+    from email.utils import formataddr, make_msgid
+    with tx() as c:
+        cf, me = _smtp_conf(c), _meta(c, "share_name") or APP_NAME
+    if not cf["host"] or not cf["from"]:
+        raise HTTPException(400, "Der er ingen afsendermail sat op")
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = formataddr((me, cf["from"])), to, subject
+    m["Message-ID"] = make_msgid(domain=cf["from"].split("@")[-1] or None)
+    if reply_to:
+        m["Reply-To"] = reply_to
+    m.set_content(text)
+    rcpt = [to] + ([bcc] if bcc and bcc.lower() != to.lower() else [])
+    try:
+        ctx = ssl.create_default_context()
+        if cf["port"] == 465:
+            with smtplib.SMTP_SSL(cf["host"], cf["port"], context=ctx, timeout=20) as sv:
+                if cf["user"]:
+                    sv.login(cf["user"], cf["pass"])
+                sv.send_message(m, to_addrs=rcpt)
+        else:
+            with smtplib.SMTP(cf["host"], cf["port"], timeout=20) as sv:
+                sv.ehlo()
+                if sv.has_extn("starttls"):
+                    sv.starttls(context=ctx)
+                    sv.ehlo()
+                if cf["user"]:
+                    sv.login(cf["user"], cf["pass"])
+                sv.send_message(m, to_addrs=rcpt)
+    except smtplib.SMTPAuthenticationError:
+        raise HTTPException(424, "Mailserveren afviste brugernavn eller adgangskode")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(424, f"Kunne ikke sende mailen: {e}")
+
+
+@app.post("/api/smtp/test")
+def smtp_test():
+    with tx() as c:
+        to = _meta(c, "share_email") or _smtp_conf(c)["from"]
+    if not to:
+        raise HTTPException(400, "Skriv din egen e-mail under »Del med andre« først")
+    _send_mail(to, "KOCH Spool Tracker – testmail", "Afsendermailen virker. Invitationer sendes nu direkte fra din KOCH Spool Tracker.\n\nThe sender mail works. Invitations are now sent straight from your KOCH Spool Tracker.")
+    return {"ok": True, "to": to}
+
+
+def _invite_text(who, name, link):
+    subject = f"{who} vil dele filamentlager med dig · would like to share filament stock with you"
+    text = f"""Hej {name}
+
+{who} vil gerne dele filamentlager med dig i KOCH Spool Tracker – så ser I begge, hvad den anden har (filament og mængde, aldrig priser).
+
+Klik her, og tryk "Ja, del" i din egen app:
+{link}
+
+Linket virker én gang, i 7 dage. Har du ikke KOCH Spool Tracker endnu? Den er gratis og kører på din egen Raspberry Pi eller NAS:
+https://koch-engineering.github.io/koch-spool/docs/install/
+
+Venlig hilsen
+{who}
+
+— English —
+
+Hi {name}
+
+{who} would like to share filament stock with you in KOCH Spool Tracker – then you both see what the other has (filament and amount, never prices).
+
+Click the link above and press "Yes, share" in your own app. It works once, for 7 days.
+
+Best regards
+{who}
+"""
+    return subject, text
+
+
+def _invite_send(request, code):
+    with tx() as c:
+        inv = one(c, "SELECT * FROM pool_invites WHERE code=?", code)
+        who, mine = _meta(c, "share_name") or APP_NAME, _meta(c, "share_email") or ""
+    if not inv or not inv["email"]:
+        raise HTTPException(400, "Invitationen har ingen e-mail")
+    subject, text = _invite_text(who, inv["name"], _pool_link(request, code))
+    _send_mail(inv["email"], subject, text, reply_to=mine, bcc=mine)
+    with tx() as c:
+        c.execute("UPDATE pool_invites SET sent=? WHERE code=?", (time.time(), code))
+    applog("pool", f"Invitation sendt til {inv['email']}")
+
+
+@app.post("/api/pool/invite/{code}/send")
+def pool_invite_send(request: Request, code: str):
+    _invite_send(request, _norm_code(code))
+    return {"ok": True}
 
 
 @app.delete("/api/pool/invite/{code}")

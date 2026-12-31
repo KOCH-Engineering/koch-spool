@@ -301,7 +301,7 @@ ${who}`;
 async function sharingSetup(root) {
   if (!root) return;
   const paint = () => sharingSetup(root);
-  const [d, pool] = await Promise.all([api("/api/trusted"), api("/api/pool").catch(() => null)]);
+  const [d, pool, sm] = await Promise.all([api("/api/trusted"), api("/api/pool").catch(() => null), api("/api/smtp").catch(() => ({}))]);
   const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
   const member = pool && pool.member;
   const people = pool && pool.host ? pool.members : [];
@@ -316,7 +316,17 @@ async function sharingSetup(root) {
       <label class="f" style="flex:2;min-width:14rem;margin:0">E-mail<input name="email" type="email" placeholder="${esc(L("navn@eksempel.dk"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <button class="pri">✉️ Send invitation</button></form><div id="pNew"></div></div>
     ${people.map((m) => `<div class="card row sp"><div><b>${esc(m.name)}</b> ${recent(m.seen) ? stPill(true, L`I deler · opdateret ${dt(m.seen)}`) : stPill(false, m.seen ? L`ikke hørt fra siden ${dt(m.seen)}` : L("har ikke delt endnu"))} ${m.seen ? `<a class="small" href="#/stock?who=all">${L("Se lageret →")}</a>` : ""}</div><button class="sm" data-pdel="${m.id}" title="${esc(L("Stop delingen med personen"))}">✕</button></div>`).join("")}
-    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email ? `<a class="btn sm${i.created > Date.now() / 1000 - 120 ? " pri" : ""}" href="${poolMail(i, d.me, d.me_email)}">${L("✉️ Send mail")}</a>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
+    ${(pool?.invites || []).map((i) => `<div class="card row sp"><div><b>${esc(i.name || "–")}</b> ${i.sent ? stPill(true, L`mail sendt ${dt(i.sent)}`) : ""} <span class="small muted">${L`inviteret ${dt(i.created)}${i.email ? " · " + esc(i.email) : ""} · venter på ja`}</span></div><div class="row" style="gap:.3rem">${i.email && sm.ready ? `<button class="sm" data-psend="${esc(i.code)}">${i.sent ? L("✉️ Send igen") : L("✉️ Send mail")}</button>` : i.email ? `<a class="btn sm" href="${poolMail(i, d.me, d.me_email)}" title="${esc(L("Åbner dit mailprogram – eller sæt en afsendermail op nedenfor, så sender appen selv"))}">${L("✉️ Åbn i mailprogram")}</a>` : ""}${navigator.share ? `<button class="sm" data-pshare="${esc(i.code)}">${L("Del…")}</button>` : ""}<button class="sm" data-pcopy="${esc(i.link)}">${L("📋 Kopiér link")}</button><button class="sm" data-pidel="${esc(i.code)}" title="${esc(L("Slet invitationen"))}">✕</button></div></div>`).join("")}`}
+    <div class="card" id="smCard"><div class="row sp"><div><b>${L("Afsendermail")}</b> ${sm.ready ? stPill(true, L`sender fra ${sm.from}`) : stPill(false, L("ikke sat op – invitationer åbnes i dit mailprogram"))}</div>${sm.ready ? `<button type="button" class="sm" id="smEdit">${L("Ret")}</button>` : ""}</div>
+      <form id="smF" class="form" style="margin-top:var(--sp-2)" ${sm.ready ? "hidden" : ""}><p class="small muted full" style="margin:0">${L("Så sender appen selv invitationerne gennem din egen mailkonto – uden mailprogram. Oplysningerne finder du hos din mailudbyder (søg efter »SMTP«). Adgangskoden bliver på serveren og vises aldrig igen.")}</p>
+        <label class="f">${L("Mailserver (SMTP)")}<input name="host" value="${esc(sm.host || "")}" placeholder="${esc(L("fx smtp.ditdomæne.dk"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+        <label class="f" style="max-width:7rem">${L("Port")}<input name="port" value="${esc(sm.port || 587)}" inputmode="numeric"></label>
+        <label class="f">${L("Brugernavn")}<input name="user" value="${esc(sm.user || "")}" placeholder="${esc(L("ofte din e-mail"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+        <label class="f">${L("Mailens adgangskode")}<input name="pass" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore placeholder="${esc(sm.pass_set ? L("gemt – skriv en ny for at skifte") : "")}"></label>
+        <label class="f">${L("Afsender (Fra)")}<input name="from" value="${esc(sm.from || "")}" placeholder="${esc(L("tom = brugernavnet"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
+        <div class="row full"><button class="pri">${L("Gem og send testmail")}</button>${sm.pass_set ? `<button type="button" class="del" id="smClr">${L("Fjern adgangskoden")}</button>` : ""}</div>
+        <div class="small full" id="smMsg"></div></form>
+      ${sm.ready ? `<div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm" id="smTest">${L("Send testmail til mig")}</button><span class="small" id="smMsg2"></span></div>` : ""}</div>
     ${d.items.length ? L`<h2>Betroede – direkte links</h2><p class="small muted" style="margin-top:0">Den gamle måde: et link hver vej, og begge apps skal kunne nås udefra. De bliver ved med at virke – nye deler du med »Send invitation« ovenfor.</p>
       ${d.items.map((t) => L`<div class="card" data-tp="${t.id}"><div class="row sp"><h3 style="margin:0">${esc(t.name)}</h3><button class="sm" data-tedit="${t.id}">Ret</button></div>
       <div class="small" style="margin:.3rem 0">${t.sharing ? L`👁 Ser dit lager${t.share_counts ? L(" · antal ruller") : ""}${t.share_locations ? L(" · placering") : ""}${t.seen ? ` ${stPill(true, L`linket virker · hentet ${dt(t.seen)}`, L("Personens app har hentet dit lager med nøglen"))}` : L(" · har ikke hentet endnu")}<div class="row" style="margin-top:var(--sp-1)"><button class="sm" data-tcopy="${t.id}">📋 Kopiér link til ${esc(t.name)}</button></div>` : L`<span class="muted">Ser ikke dit lager</span>`}</div>
@@ -331,16 +341,39 @@ async function sharingSetup(root) {
     if (!$("#tMe").value.trim()) { toast(L("Skriv først dit eget navn – det er det, den anden ser"), true); $("#tMe").focus(); return; }
     let r; try { r = await run(() => post("/api/pool/invite", { name: f.name.value, email: f.email.value })); } catch { return; }
     // the mail program opens with everything filled in; the app can't see it being sent
-    // open the mail the same way a click on a mail link does (a script setting location.href after a server call can be blocked)
-    if (r.email) { const a = Object.assign(document.createElement("a"), { href: poolMail(r, $("#tMe").value.trim(), d.me_email) }); document.body.append(a); a.click(); a.remove(); }
     await paint();
-    toast(r.email ? L`Invitationen til ${r.name} er klar – åbnede mailprogrammet ikke, så tryk »✉️ Send mail« ved ${r.name}` : L("Invitationen er lavet – kopiér linket, og send det"));
+    if (r.sent) toast(L`Invitationen er sendt til ${r.email}`);
+    else if (r.send_error) toast(L`Kunne ikke sende mailen: ${LS(r.send_error)}`, true);
+    else toast(r.email ? L`Invitationen til ${r.name} er klar – sæt en afsendermail op nedenfor, så sender appen selv. Eller brug »Kopiér link« / »Del…«` : L("Invitationen er lavet – kopiér linket, og send det"));
   };
   const lv = $("#pLeave");
   if (lv) lv.onclick = async () => { if (await confirmDlg(L("Stop delingen? I ser ikke længere hinandens lager – en ny invitation sætter det op igen."), L("Ja, stop"))) { await run(() => del("/api/pool/connect"), L("Gemt")); paint(); } };
   $$("[data-pdel]", root).forEach((b) => (b.onclick = async () => { if (await confirmDlg(L("Stop delingen med personen? I ser ikke længere hinandens lager."), L("Ja, stop"))) { await run(() => del(`/api/pool/member/${b.dataset.pdel}`), L("Gemt")); paint(); } }));
   $$("[data-pidel]", root).forEach((b) => (b.onclick = async () => { await run(() => del(`/api/pool/invite/${b.dataset.pidel}`), L("Slettet")); paint(); }));
   $$("[data-pcopy]", root).forEach((b) => (b.onclick = () => copyText(b.dataset.pcopy)));
+  $$("[data-psend]", root).forEach((b) => (b.onclick = async () => { b.disabled = true; try { await run(() => post(`/api/pool/invite/${b.dataset.psend}/send`), L("Mailen er sendt")); } catch {} paint(); }));
+  $$("[data-pshare]", root).forEach((b) => (b.onclick = async () => {
+    const i = pool.invites.find((x) => x.code === b.dataset.pshare);
+    try { await navigator.share({ title: L("KOCH Spool – del filamentlager"), text: L`${d.me || "KOCH Spool"} vil dele filamentlager med dig – klik på linket, og tryk »Ja, del« i din egen app:`, url: i.link }); } catch {}
+  }));
+  // sender mail: saved, then a test mail to yourself at once – so you know it works before an invitation depends on it
+  const smF = $("#smF");
+  if ($("#smEdit")) $("#smEdit").onclick = () => { smF.hidden = false; $("#smEdit").hidden = true; smF.host.focus(); };
+  if (smF) smF.onsubmit = async (e) => {
+    e.preventDefault();
+    const msg = $("#smMsg"); msg.innerHTML = L("Gemmer og sender testmail …");
+    try {
+      await put("/api/smtp", { host: smF.host.value, port: smF.port.value, user: smF.user.value, from: smF.from.value, ...(smF.pass.value ? { pass: smF.pass.value } : {}) });
+      const t = await post("/api/smtp/test");
+      msg.innerHTML = stPill(true, L`testmail sendt til ${t.to}`) + " " + L("– tjek din indbakke");
+      setTimeout(paint, 2500);
+    } catch (er) { msg.innerHTML = stPill(false, L("virker ikke")) + ` <span style="color:var(--err)">${esc(LS(er.message))}</span>`; }
+  };
+  if ($("#smClr")) $("#smClr").onclick = async () => { await run(() => put("/api/smtp", { clear_pass: true }), L("Fjernet")); paint(); };
+  if ($("#smTest")) $("#smTest").onclick = async () => {
+    const m2 = $("#smMsg2"); m2.textContent = L("Sender …");
+    try { const t = await post("/api/smtp/test"); m2.innerHTML = stPill(true, L`testmail sendt til ${t.to}`); } catch (er) { m2.innerHTML = stPill(false, L("virker ikke")) + ` <span style="color:var(--err)">${esc(LS(er.message))}</span>`; }
+  };
   $$("[data-tedit]", root).forEach((b) => (b.onclick = () => trustedDialog(d.items.find((x) => x.id === +b.dataset.tedit), paint)));
   $$("[data-tcopy]", root).forEach((b) => (b.onclick = () => copyText(d.items.find((x) => x.id === +b.dataset.tcopy).link)));
   d.items.filter((t) => t.following).forEach(async (t) => {

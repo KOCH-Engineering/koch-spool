@@ -181,8 +181,10 @@ Friends who also run KOCH Spool Tracker can see each other's filament: brand, na
 2. Type **your own name** in *My name, as the others see it* (e.g. `Henrik`). Optionally your e-mail, to get a copy of each invitation.
 3. Tick what you share: *Share number of spools*, *Share locations* (off by default).
 4. In the row below, type your friend's **name** (the short name you want in your lists, e.g. `Kim`) and **e-mail**, and press **✉️ Send invitation**.
-5. Your mail program opens with the mail written for you (Danish and English). Press **Send**. The app can't send mail by itself, so this step is yours.
-6. Your friend now shows as *invited · waiting for a yes*. You can *Send again*, *Copy link* (e.g. for a text message) or delete the invitation with ✕.
+5. With a **sender mail** set up (below), the app sends the mail itself and shows *✓ mail sent 13:30*. Without one, use *Copy link* or *Share…* (the phone's share menu: text message, Messenger, mail …), or *Open in mail program*.
+6. Your friend now shows as *invited · waiting for a yes*. You can *Send again*, *Copy link* or delete the invitation with ✕.
+
+**Sender mail (so the app sends invitations itself).** Settings → Sharing → *Sender mail*: your mail provider's **SMTP server**, **port** (usually `587`, or `465`), **user name** (often your e-mail address) and the mail account's **password**, and optionally the *From* address. Press **Save and send a test mail** – a test mail goes to your own e-mail at once, so you know it works. The password stays on the server: it is never shown again and is not in backups. With Gmail you need an *app password* (Google account → Security → App passwords) instead of your normal password.
 
 **Your friend (the one who is invited):**
 
