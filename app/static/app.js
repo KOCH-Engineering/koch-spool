@@ -2135,7 +2135,8 @@ const settingsPage = async () => {
       <label class="f" style="width:13.2rem;max-width:100%">Stationens nøgle<input id="stKey" name="key" type="password" autocomplete="off" placeholder="indsæt nøglen, installationen viste"></label>
       <button class="pri ctl">Gem og test</button></form>
       <div class="small" id="stInfo" style="margin-top:var(--sp-2)"></div>
-      <p class="small muted" id="stOpen" hidden style="margin:var(--sp-2) 0 0">Bruges på hver rulles side: <b>Vej</b> og <b>NFC-tag</b> – og på Scan: <b>Læs tag</b>.</p></div>
+      <div class="stdevs" id="stDevs" hidden></div>
+      <p class="small muted" id="stOpen" hidden style="margin:var(--sp-2) 0 0"></p></div>
   <h2>Labelprinter (Brother P-touch)</h2><div class="card" id="bCard"><p class="small muted">Med Brother PT-P900W på netværket printer serveren selv – uden driver, PC eller printvindue – og bruger automatisk den tape, der sidder i printeren.</p>
     <form id="bForm" class="row"><label class="f" style="flex:1;min-width:12rem">Printerens IP-adresse<input name="host" placeholder="fx 10.0.0.150"></label>
       <label class="f" style="width:9.5rem" title="Sidder printet for højt på tapen, så skriv et større tal; for lavt, et mindre (kan være negativt)">Topmargen (mm)<input name="shift" inputmode="decimal"></label>
@@ -2657,6 +2658,14 @@ async function stationSettings() {
     $("#stSetup").hidden = !ok;
     $("#stSetup").innerHTML = ok ? L`<span class="muted">Adresse</span> ${esc(d.url)} · <span class="muted">nøgle gemt</span> · <a href="#" id="stEdit">Ret</a>` : "";
     $("#stOpen").hidden = !ok;
+    $("#stOpen").innerHTML = `${L("Bruges på rullens side")}: <b>${L("Vej")}</b> · <b>${L("NFC-tag")}</b> – ${L("og på Scan")}: <b>${L("Læs tag")}</b>`;
+    // what is plugged into the station – each device by its own name, with its own state
+    $("#stDevs").hidden = !d.status;
+    if (d.status) {
+      const dev = (ok, name, txt, tip) => `<span class="stdev"><span class="dot${ok ? "" : " bad"}"></span><b>${esc(name)}</b> <span class="muted" title="${esc(tip || "")}">${esc(txt)}</span></span>`;
+      $("#stDevs").innerHTML = dev(sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? "" : LS(sc?.error || ""))
+        + dev(rd?.ok, L("NFC-læser"), rd?.ok ? (rd.readers || [])[0] || L("tilsluttet") : L("ikke fundet"), rd?.ok ? "" : LS(rd?.error || ""));
+    }
     if ($("#stEdit")) $("#stEdit").onclick = (e) => { e.preventDefault(); f.hidden = false; $("#stSetup").hidden = true; f.url.focus(); };
     STRD = rd;
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
@@ -2680,6 +2689,9 @@ async function stationSettings() {
   };
   const d0 = await api("/api/station?fresh=1").catch((e) => ({ configured: true, error: e.message }));   // the page (re)loaded: ask GitHub now
   show(d0);
+  const again = async () => { if (!document.body.contains(f) || !f.hidden) return;   // stop when the page is left or the form is open
+    const d = await api("/api/station").catch(() => null); if (d && f.hidden) show(d); setTimeout(again, 5000); };
+  if (d0.status) setTimeout(again, 5000);
   f.onsubmit = async (e) => { e.preventDefault(); $("#stInfo").textContent = L("Tester…"); const d = await run(() => put("/api/station", { url: f.url.value, key: f.key.value })); if (d) { show(d); STN = d.configured ? d : null; navStation(); } };
 }
 
