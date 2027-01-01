@@ -910,3 +910,11 @@ def test_spool_nfc_state(srv):
     assert sp["nfc_state"] == "factory" and sp["nfc_info"] == "2025-12-01"
     assert c.post(f"/api/spools/{r['id']}/nfc", json={"state": "none"}).json()["nfc_state"] == "none"
     assert c.post(f"/api/spools/{r['id']}/nfc", json={"state": "weird"}).status_code == 400
+    # a page that sends no date (an older page): the server looks the spool up at Prusa itself
+    s._prusament_lookup = lambda pid: {"made": "2026-11-19T04:04:08+01:00"}
+    r2 = c.post("/api/scan/add", json={"filament_id": fid, "ext_id": "prusament:17781/7dbb40f983"}).json()
+    assert c.get(f"/api/spools/{r2['id']}").json()["nfc_state"] == "factory"
+    # and one already saved without a state gets it from the check
+    with s.tx() as db:
+        db.execute("UPDATE spools SET nfc='', nfc_info='' WHERE id=?", (r2["id"],))
+    assert c.post(f"/api/spools/{r2['id']}/nfc/check", json={}).json()["nfc_state"] == "factory"

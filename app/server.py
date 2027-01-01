@@ -3177,7 +3177,13 @@ def scan_add(body: dict = Body(...)):
                    "notes": body.get("notes", "")})
     sid = r["ids"][0]
     if ext:
-        nfc, info = _prusament_nfc(body.get("made")) if ext.startswith("prusament:") else ("", "")
+        made = body.get("made")
+        if ext.startswith("prusament:") and not made:   # the page that scanned did not send the date (e.g. an older page): look it up here
+            try:
+                made = _prusament_lookup(ext.split(":", 1)[1]).get("made")
+            except Exception:  # noqa: BLE001
+                made = None
+        nfc, info = _prusament_nfc(made) if ext.startswith("prusament:") else ("", "")
         with tx() as c:
             c.execute("UPDATE spools SET ext_id=?, nfc=?, nfc_info=? WHERE id=?", (ext, nfc, info, sid))
     return {"id": sid, "code": spool_code(sid), "filament_id": fid}
@@ -3820,6 +3826,29 @@ def _pool_loop():
 
 
 threading.Thread(target=_pool_loop, daemon=True).start()
+
+
+def _nfc_backfill():
+    """Prusament spools whose tag is not known yet: look each up at Prusa once (a short while after start, then daily),
+    so the NFC mark is right without anyone having to open the spool's page."""
+    time.sleep(45)
+    while True:
+        try:
+            with tx() as c:
+                ids = [r[0] for r in c.execute("SELECT id FROM spools WHERE ext_id LIKE 'prusament:%' AND COALESCE(nfc,'')='' AND COALESCE(nfc_uid,'')='' AND status='active'").fetchall()]
+            for sid in ids[:50]:
+                try:
+                    spool_nfc_check(sid)
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(3)
+        except Exception:  # noqa: BLE001
+            pass
+        time.sleep(86400)
+
+
+if os.environ.get("SHOPS_AUTO", "1") != "0":   # off in tests and local runs (like the shop refresh)
+    threading.Thread(target=_nfc_backfill, daemon=True).start()
 
 
 @app.get("/api/pool")
