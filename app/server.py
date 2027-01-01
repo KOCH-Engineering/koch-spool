@@ -1069,6 +1069,97 @@ def filament_prusa_price(fid: int):
     return {"url": url, "price": price, "currency": (cur or "EUR").upper(), "title": re.sub(r"\s*\|\s*Prusa.*$", "", title)}
 
 
+# ------------------------------------------------------------------ Prusa Connect (read only): what the printer's own NFC reader saw
+CONNECT = "https://connect.prusa3d.com"
+
+
+def _connect_token():
+    with tx() as c:
+        return _meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN", "")
+
+
+def _connect_get(path, token=None, timeout=15):
+    """GET from Prusa Connect with the user's access token. Returns (status, json or None)."""
+    token = token or _connect_token()
+    if not token:
+        raise HTTPException(400, "~Prusa Connect er ikke sat op – læg en adgangsnøgle ind under Indstillinger → Printere og enheder")
+    req = urllib.request.Request(CONNECT + path, headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "KOCH Spool"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read(4_000_000) or b"null")
+    except urllib.error.HTTPError as e:
+        return e.code, None
+    except Exception:  # noqa: BLE001
+        return 0, None
+
+
+def _connect_printers(token=None):
+    """The printers the token sees – Connect's app API first, then its /api path (which of them a personal token
+    may use is not documented, so both are tried and the one that answers is remembered)."""
+    for path in ("/app/printers", "/api/printers", "/api/v1/printers"):
+        st, js = _connect_get(path, token)
+        if st == 200 and js is not None:
+            items = js.get("printers") if isinstance(js, dict) else js
+            if isinstance(items, list):
+                return path, items
+        if st in (401, 403):
+            raise HTTPException(401, "~Prusa Connect afviste nøglen – lav en ny under Settings → API Access")
+    raise HTTPException(502, "~Prusa Connect svarede ikke på printerlisten")
+
+
+@app.get("/api/connect")
+def connect_get():
+    with tx() as c:
+        return {"set": bool(_meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN")), "path": _meta(c, "connect_path") or ""}
+
+
+@app.put("/api/connect")
+def connect_put(body: dict = Body(...)):
+    """Save (and test) the Prusa Connect access token. It stays on the server – never sent back, never in a backup."""
+    tok = re.sub(r"\s+", "", str(body.get("token") or ""))
+    if tok == "" and body.get("clear"):
+        with tx() as c:
+            _set_meta(c, "connect_token", ""); _set_meta(c, "connect_path", "")
+        return {"set": False}
+    if not tok:
+        raise HTTPException(400, "~Indsæt adgangsnøglen fra Prusa Connect")
+    path, items = _connect_printers(tok)
+    with tx() as c:
+        _set_meta(c, "connect_token", tok); _set_meta(c, "connect_path", path)
+    applog("printer", f"Prusa Connect sat op: {len(items)} printer(e)")
+    return {"set": True, "printers": [str(p.get("name") or p.get("printer_name") or "?") for p in items]}
+
+
+@app.post("/api/connect/test")
+def connect_test():
+    path, items = _connect_printers()
+    return {"set": True, "printers": [str(p.get("name") or p.get("printer_name") or "?") for p in items]}
+
+
+@app.get("/api/diag/connect")
+def diag_connect():
+    """What Prusa Connect tells about each printer – the keys that are about filament, material, tools or spools,
+    with their values (read only, no secrets) – to build the printer card on facts."""
+    path, items = _connect_printers()
+    out = []
+    def walk(o, pre=""):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                yield from walk(v, f"{pre}.{k}" if pre else str(k))
+        elif isinstance(o, list):
+            for i, v in enumerate(o[:10]):
+                yield from walk(v, f"{pre}[{i}]")
+        else:
+            yield pre, o
+    for p in items[:6]:
+        uid = p.get("uuid") or p.get("id")
+        st, det = _connect_get(f"{path}/{uid}") if uid else (0, None)
+        src = det if isinstance(det, dict) else p
+        keep = [(k, v) for k, v in walk(src) if re.search(r"(?i)filament|material|slot|tool|spool|uuid|weight|nfc|tag|color", k) and not re.search(r"(?i)token|key|secret|pass", k)]
+        out.append({"name": p.get("name"), "detail_status": st, "fields": keep[:150]})
+    return {"path": path, "printers": out}
+
+
 @app.get("/api/diag/prusa-price")
 def diag_prusa_price(url: str):
     """Look at a prusa3d.com product page as THIS server gets it: where the price sits in the page (for building

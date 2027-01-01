@@ -980,3 +980,16 @@ def test_factory_tag_add_code(srv, monkeypatch):
     back = opt_tag.read(bytes.fromhex(tag["data"]))
     assert r["tag_code"] == back["code"] == r["code"] and back["main"]["brand_name"] == "Prusament" and back["main"]["actual_netto_full_weight"] == 1047
     assert c.get(f"/api/spools/{sid}").json()["nfc_k"] == 1
+
+
+def test_connect_token_stays_on_server(srv, monkeypatch):
+    s, c = srv
+    seen = {}
+    def fake(path, token=None, timeout=15):
+        seen["tok"] = token or s._connect_token()
+        return (200, {"printers": [{"uuid": "u1", "name": "CoreOne+"}]}) if path == "/app/printers" else (404, None)
+    monkeypatch.setattr(s, "_connect_get", fake)
+    r = c.put("/api/connect", json={"token": " secret-connect-token "}).json()
+    assert r["set"] and r["printers"] == ["CoreOne+"] and seen["tok"] == "secret-connect-token"
+    assert "secret-connect" not in c.get("/api/connect").text and "secret-connect" not in c.get("/api/export").text
+    assert c.put("/api/connect", json={"token": ""}).status_code == 400

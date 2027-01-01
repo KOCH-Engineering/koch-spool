@@ -1,5 +1,18 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "læser hvilket filament printerens NFC-læser har set – kun læsning": "reads which filament the printer's NFC reader saw – read only",
+  "Adgangsnøgle fra Prusa Connect": "Access token from Prusa Connect",
+  "Lav nøglen i Prusa Connect under Settings → API Access": "Make the token in Prusa Connect under Settings → API Access",
+  "åbn Prusa Connect": "open Prusa Connect",
+  "Nøglen bliver på serveren og vises aldrig igen – heller ikke i backup.": "The token stays on the server and is never shown again – not in a backup either.",
+  "Tester …": "Testing …",
+  "Prusa Connect gemt": "Prusa Connect saved",
+  "1 printer": "1 printer",
+  "{} printere": "{} printers",
+  "~Prusa Connect er ikke sat op – læg en adgangsnøgle ind under Indstillinger → Printere og enheder": "Prusa Connect is not set up – add an access token under Settings → Printers & devices",
+  "~Prusa Connect afviste nøglen – lav en ny under Settings → API Access": "Prusa Connect refused the token – make a new one under Settings → API Access",
+  "~Prusa Connect svarede ikke på printerlisten": "Prusa Connect did not answer the printer list",
+  "~Indsæt adgangsnøglen fra Prusa Connect": "Paste the access token from Prusa Connect",
   "Identitet": "Identity",
   "Temperatur": "Temperature",
   "Vægt": "Weight",

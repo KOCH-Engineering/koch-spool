@@ -2252,8 +2252,17 @@ function quickLabel() {
     b.disabled = false;
   };
 }
+async function connectSettings() {
+  const f = $("#pcForm"); if (!f) return;
+  const show = (r) => { $("#pcStat").innerHTML = r.set ? `${stPill(true, L("Forbundet"))} ${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : ""}` : `<span class="muted">${L("Ikke sat op.")}</span>`; };
+  try { const r = await api("/api/connect"); show(r); if (r.set) post("/api/connect/test", {}).then(show).catch((e) => { $("#pcStat").innerHTML = `<div class="issue warn">${esc(LS(e.message))}</div>`; }); } catch {}
+  f.onsubmit = async (e) => { e.preventDefault(); const b = f.querySelector("button"); b.disabled = true; $("#pcStat").innerHTML = `<span class="muted">${L("Tester …")}</span>`;
+    try { show(await put("/api/connect", { token: f.token.value })); f.token.value = ""; toast(L("Prusa Connect gemt")); }
+    catch (er) { $("#pcStat").innerHTML = `<div class="issue warn">${esc(LS(er.message))}</div>`; }
+    b.disabled = false; };
+}
 async function brotherSettings() {
-  quickLabel();
+  quickLabel(); connectSettings();
   const f = $("#bForm"); if (!f) return;
   const show = (b) => {
     f.host.value = b.host || ""; f.flip.checked = !!b.flip; f.shift.value = b.shift ?? ""; f.margin.value = b.margin ?? 1; f.chain.checked = !!b.chain; f.half_cut.checked = !!b.half_cut;
@@ -2359,6 +2368,10 @@ const settingsPage = async () => {
       <label class="row small ctl" style="gap:.35rem" title="Flere labels i ét print kommer ud som én strimmel med perforering imellem – klippes kun efter den sidste"><input type="checkbox" name="half_cut"> Perforering mellem labels</label>
       <label class="row small ctl" style="gap:.35rem"><input type="checkbox" name="flip"> Vend labelen</label><button class="pri ctl">Gem og test</button></form>
     <div id="bStat" class="small" style="margin-top:var(--sp-2)"></div></div>
+  <div class="card" id="pcCard"><div class="row sp"><b>Prusa Connect</b><span class="small muted">${L("læser hvilket filament printerens NFC-læser har set – kun læsning")}</span></div>
+    <form id="pcForm" class="row" style="gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:wrap" autocomplete="off"><input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore style="flex:1;min-width:14rem" placeholder="${esc(L("Adgangsnøgle fra Prusa Connect"))}" aria-label="${esc(L("Adgangsnøgle fra Prusa Connect"))}"><button class="pri ctl">${L("Gem og test")}</button></form>
+    <div class="small muted" style="margin-top:var(--sp-1)">${L("Lav nøglen i Prusa Connect under Settings → API Access")} (<a href="https://connect.prusa3d.com/" target="_blank" rel="noopener">${L("åbn Prusa Connect")} ↗</a>). ${L("Nøglen bliver på serveren og vises aldrig igen – heller ikke i backup.")}</div>
+    <div id="pcStat" class="small" style="margin-top:var(--sp-2)"></div></div>
   <div class="card" id="qlCard"><div class="row sp"><b>${L("Hurtig label")}</b><span class="small muted">${L("din egen tekst – op til tre linjer")}</span></div>
     <div class="row" style="gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);flex-wrap:nowrap"><textarea id="qlTxt" rows="2" style="flex:1;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical" placeholder="${esc(L("fx RP4 · 10.0.0.212"))}"></textarea>
       <button class="pri" id="qlGo" type="button">${L("Print")}</button></div>
