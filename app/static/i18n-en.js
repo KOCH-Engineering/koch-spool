@@ -1,5 +1,6 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Kameraet er ikke tilladt for siden. Tillad kamera for spool-siden i browseren (aA/⋯ ved adressen) og i iPad/iPhone Indstillinger → browser-appen → Kamera – og tryk Start kamera igen.": "The camera is not allowed for this page. Allow the camera for the spool page in the browser (aA/⋯ by the address) and in iPad/iPhone Settings → the browser app → Camera – then tap Start camera again.",
   "Ligger på {}": "At {}",
   "Luk": "Close",
   "📶 Læs tag": "📶 Read tag",

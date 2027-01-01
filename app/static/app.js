@@ -1661,7 +1661,8 @@ function parseLabel(txt, brands) {
   return g;
 }
 let liveLast = "";
-function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; }
+let camStream = null;
+function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; try { camStream && camStream.getTracks().forEach((t) => t.stop()); } catch {} camStream = null; }
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
 // read a barcode/QR from a picture: the whole picture and enlarged bands across the middle, with two ways of turning it black and white
 const ZX_FORMATS = () => [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.DATA_MATRIX];
@@ -1913,13 +1914,18 @@ route("scan", async () => {
   }
   $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c); $("#sCode").value = ""; } };
   $("#sStart").onclick = async () => {
+    let stream = null;
     try {
+      // ask for the camera FIRST, straight from the tap: iPhone/iPad Safari and Chrome refuse the camera
+      // ("not allowed") if the page waits for something else (loading the reader) between the tap and the request
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } });
+      camStream = stream;
       await loadZXing();
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
-      await scanner.decodeFromConstraints({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } }, "sVid", (result) => { if (result && !kOn) { const t = result.getText(); if (/^\d+$/.test(t) && liveLast !== t) { liveLast = t; return; } liveLast = ""; const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(t); } });
-    } catch (e) { toast(L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
+      await scanner.decodeFromStream(stream, "sVid", (result) => { if (result && !kOn) { const t = result.getText(); if (/^\d+$/.test(t) && liveLast !== t) { liveLast = t; return; } liveLast = ""; const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(t); } });
+    } catch (e) { toast(e && e.name === "NotAllowedError" ? L("Kameraet er ikke tilladt for siden. Tillad kamera for spool-siden i browseren (aA/⋯ ved adressen) og i iPad/iPhone Indstillinger → browser-appen → Kamera – og tryk Start kamera igen.") : L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
   // the strong reader (zxing-cpp/WebAssembly) on the live picture three times a second – no photo needed
   let zxBusy = false;
