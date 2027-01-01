@@ -1801,12 +1801,16 @@ def update_install():
     return pt_install(new)
 
 
+_upd_seen: dict = {}
+
+
 @app.get("/api/version")
 def version(fresh: int = 0):
     new = latest_built(bool(fresh)) if SHA != "dev" else ""
     upd = bool(new) and not new.startswith(SHA[:7])
     if upd:
         _pt_auto(new)            # a new version is ready: ask Portainer to install it now (if set up)
+        _upd_seen.setdefault("t", time.time())    # since when this running version has had a newer one waiting
     cat = catalog()
     return {"name": APP_NAME, "build": os.environ.get("APP_BUILD", "0"), "sha": SHA, "short": SHA[:7],
             "date": os.environ.get("APP_BUILD_DATE", ""), "update": upd, "latest": new[:7] if upd else "", "building": bool(_latest["pending"]) and SHA != "dev" and not _latest["pending"].startswith(SHA[:7]) and not _latest["pending"].startswith(new[:7] or "-"),
@@ -1815,6 +1819,8 @@ def version(fresh: int = 0):
             "installing": upd and _pt["sha"] == new and _pt["ok"] is not False and time.time() - _pt["t"] < 300,
             "install_error": _pt["msg"] if upd and _pt["sha"] == new and _pt["ok"] is False else "",
             "can_install": bool(_pt_conf()["token"]),
+            # minutes a newer version has waited: an install without automatic updates never takes it by itself
+            "waiting_min": int((time.time() - _upd_seen["t"]) / 60) if upd and _upd_seen.get("t") else 0,
             # set to "hourly" by docs/install.sh: a systemd timer fetches new versions once an hour
             "auto_update": "" if _pt_conf()["token"] else os.environ.get("AUTO_UPDATE", "").strip(),
             "msg": next((m for c, m in _latest["commits"] if c.startswith(SHA[:7])), "") if SHA != "dev" else "",

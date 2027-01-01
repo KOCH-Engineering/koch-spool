@@ -3386,7 +3386,10 @@ function updBanner() {
     el.innerHTML = (VERSION.installing ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> installeres nu – siden genindlæser selv om et øjeblik`
       : VERSION.install_error ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – Portainer kunne ikke installere den nu (${esc(VERSION.install_error)}); den kommer inden for 5 min`
       : VERSION.auto_update === "hourly" ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres automatisk inden for en time · siden genindlæser selv`
-      : L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – installeres inden for 5 min · siden genindlæser selv`)
+      // no Portainer key and no hourly timer: the app can't tell how it was installed – after 20 minutes of waiting it says
+      // plainly that this installation doesn't fetch new versions by itself, with the way to update
+      : (VERSION.waiting_min || 0) >= 20 ? L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – denne installation henter ikke nye versioner af sig selv · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#updating" target="_blank" rel="noopener">Sådan opdaterer du ↗</a>`
+      : L`⬇️ Ny version <b>${esc(VERSION.latest)}</b> klar – siden genindlæser selv, når den er installeret`)
       + (!VERSION.installing && VERSION.can_install ? ` <button type="button" class="sm" id="updNow">${L("Installer nu")}</button>` : "")
       + ((VERSION.coming || [])[0] ? ` · <span class="msg">${esc(VERSION.coming[0].msg)}</span>` : "");
     const b = $("#updNow"); if (b) b.onclick = async (e) => { e.stopPropagation(); b.disabled = true; try { await post("/api/update/install", {}); VERSION.installing = true; updBanner(); } catch (err) { toast(err.message); b.disabled = false; } };
