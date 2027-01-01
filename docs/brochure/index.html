@@ -223,7 +223,7 @@
     <tr><td>Updates</td><td>Tested and built on GitHub; installed with the one command it updates itself every hour, with Portainer at once (see page 8). A one-line banner says what is new.</td></tr>
     <tr><td>Data</td><td>One SQLite database and your pictures in a Docker volume. Backup as JSON with one click. Prices in any currency; totals in DKK at the European Central Bank's rate of the day.</td></tr>
     <tr><td>Catalogue</td><td>16,574 filaments from the OpenPrintTag database (MIT), rebuilt every week – plus the shops you add (Shopify product lists or schema.org product data), kept in a table that grows.</td></tr>
-    <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …).</td></tr>
+    <tr><td>Printers</td><td>Prusa printers via PrusaLink (CORE One, CORE One+, INDX …) on your network, and Prusa Connect for firmware and what each tool holds – read from the spool's NFC tag.</td></tr>
     <tr><td>Labels</td><td>Brother P-touch PT-P900 series over the network (raster commands, TZe 12/18/24/36 mm; tape and colour read over SNMP); PDF for any other printer; Zebra 4×6" shelf labels.</td></tr>
     <tr><td>Scanning</td><td>Phone or webcam in the browser: QR, EAN/UPC, Code 128 and DataMatrix anywhere in the picture, the digits under the bars, and hand-written K-numbers – all on the device.</td></tr>
     <tr><td>Imports</td><td>Part-DB (by category), Prusament spool pages, product pictures from the maker's shop.</td></tr>
@@ -235,7 +235,7 @@
   </table>
   <div class="callout" style="margin-top:3mm">
     <b>Coming: KOCH Seeker</b> – a smart hand-held finder. Battery-free EPC Gen2 (ISO 18000-63) UHF tags on the spools answer an industrial Chainway CM710 reader from metres away; the wand points you to the right shelf or box, so "where is K027?" ends with a beep.<br>
-    <b>Also coming:</b> OpenPrintTag NFC tags read by the printer, and a weighing station.
+    <b>Now in:</b> the NFC tag the printer read, tied to your spool (page 14), and the KOCH Spool weighing station (page 10).
   </div>
   <div style="margin-top:3mm;display:flex;gap:8mm;align-items:center">
     <img src="img/logo.svg" alt="" style="height:13mm">
@@ -441,7 +441,7 @@
   </div>
   <div class="grid2" style="margin-top:4mm">
     <div class="tile"><div class="ic">⚖️</div><h3>The station's own page</h3><p>Open the station's address: its version with <b>✓ latest version</b>, the scale with its model, the NFC reader and the app server – each as a ✓/✕ badge – and the weight on it now in the same seven-segment display as the app.</p></div>
-    <div class="tile"><div class="ic">🏷️</div><h3>In the printer – from the NFC tag</h3><p>What the printer read from the spool's tag – <b>PETG Prusa Orange</b>, colour, 1046 g – tied to your spool: one fits, or <b>Which spool? K029 · K034</b>. Chosen once, the app knows that spool's tag from then on and takes the print off it.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>In the printer – from the NFC tag</h3><p>What the printer read from the spool's tag – <b>PETG Prusa Orange</b>, colour, 1046 g – tied to your spool: one fits, or <b>Which spool? K029 · K034</b>. Chosen once, the app knows that spool's tag from then on and takes the print off it. The Overview says <b>✕ Wrong spool</b> when the one set in the printer is not the one it read.</p></div>
   </div>
   <figure style="margin:5mm 0 0"><img src="img/printer-cards.png" alt="Two printer cards with state badges" style="width:100%;border-radius:8px"><figcaption class="small muted" style="margin-top:1.5mm">States as ✓/✕ badges in fixed columns – here the CORE One+ has a newer firmware waiting.</figcaption></figure>
   <div class="foot"><span>KOCH Spool Tracker</span><span>14</span></div>
