@@ -409,13 +409,50 @@
   <div class="callout" style="margin-top:4mm"><b>Helping a friend?</b> <b>✎ Report</b> at the bottom of every page takes a picture of the page. Draw a red arrow or ring on it, write what is wrong, and press <b>Send to …</b> – it lands with the friend you share with, under Settings → System → Reports and in their mail. The version, the page and what the arrow points at come along by themselves. Never keys or codes.</div>
   <div class="foot"><span>KOCH Spool Tracker</span><span>12</span></div>
 </section>
+<section class="page" id="lending">
+  <div class="kicker">Friends' spools and lending</div>
+  <h2>Your K033 and Kim's K033 – never mixed up.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">Friends number their spools K001, K002 … too. KOCH Spool keeps the K-box exactly as it is and tells whose spool it is in other ways – on the list, on the label and when you scan.</p>
+  <div class="grid3">
+    <div class="tile"><div class="ic">👥</div><h3>Friends' spools in your list</h3><p>On <b>Spools</b>: <i>My spools · Mine and friends' · Only Kim's</i>. A friend's spool has the same K-box and their blue name tag – never their places. Shared only when they tick <b>Share K-numbers</b>.</p></div>
+    <div class="tile"><div class="ic">🤝</div><h3>Lend to anyone</h3><p><b>Lend</b> shows the people you share with and whom you lent to before as buttons – or type any name, also someone without KOCH Spool. Weigh it before it goes; weigh it when it comes back.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>The owner on the label</h3><p>A lent spool's label carries your name, white in a black box after the K-number – so the borrower can't take it for one of his own.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:4mm">
+    <div class="tile"><div class="ic">📷</div><h3>Scan a friend's label</h3><p>The QR code holds the app's own address. Scan Kim's K029 in your app and it says <b>“This spool is not yours”</b> with a link to his app – your own K029 is not opened.</p></div>
+    <div class="tile"><div class="ic">✒️</div><h3>Or just write it</h3><p>The next free number is on the front page: write it clearly on the spool with a fine pen – or print the label once the spool is scanned in.</p></div>
+  </div>
+  <div style="margin-top:5mm;display:grid;gap:4mm">
+    <figure style="margin:0"><img src="img/friends-spools.png" alt="The spool list with Kim's spools" style="width:100%;border:1px solid #e3e6ea;border-radius:8px"><figcaption class="small muted" style="margin-top:1.5mm">Your K001 and Kim's K001 side by side – the blue tag tells them apart.</figcaption></figure>
+    <figure style="margin:0"><img src="img/label-owner.png" alt="A lent spool's label with the owner's name" style="width:60%;border:1px solid #e3e6ea;border-radius:4px"><figcaption class="small muted" style="margin-top:1.5mm">A lent spool's label: the owner's name after the K-number.</figcaption></figure>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>13</span></div>
+</section>
+<section class="page" id="printers">
+  <div class="kicker">Your printers at a glance</div>
+  <h2>PrusaLink, Prusa Connect, firmware – one card per printer.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">Each printer card shows its states first, each as a ✓/✕ badge with words (never colour alone), the plain facts after, in the same columns on every card.</p>
+  <div class="grid3">
+    <div class="tile"><div class="ic">🖨️</div><h3>PrusaLink on your network</h3><p>Live state and temperatures. A wrong key says <b>wrong key</b> – not “switched off”. The address opens the printer's own PrusaLink page.</p></div>
+    <div class="tile"><div class="ic">☁️</div><h3>Prusa Connect</h3><p>Sign in with your Prusa account (and the 6-digit code) under Settings → Printers &amp; devices. The password goes only to Prusa and is not saved. Only the printers that are also in the app are used – a workplace's printers on the same account are left out.</p></div>
+    <div class="tile"><div class="ic">⬆️</div><h3>Newer firmware?</h3><p><b>✓ newest</b>, or <b>↑ 9.2.1-beta ready</b> with a link to what's new – from Prusa Connect's own list for that printer (also alpha/beta when the printer runs one).</p></div>
+  </div>
+  <div class="grid2" style="margin-top:4mm">
+    <div class="tile"><div class="ic">⚖️</div><h3>The station's own page</h3><p>Open the station's address: its version with <b>✓ latest version</b>, the scale with its model and the weight on it now (e.g. <b>M5 · 206 g</b>), the NFC reader and the app server – each as a ✓/✕ badge.</p></div>
+    <div class="tile"><div class="ic">🔎</div><h3>Honest about what Prusa shares</h3><p>Prusa Connect tells the app the material (PETG), not yet which spool the printer's NFC reader saw. Until it does, the station's NFC reader reads the whole tag.</p></div>
+  </div>
+  <figure style="margin:5mm 0 0"><img src="img/printer-cards.png" alt="Two printer cards with state badges" style="width:100%;border-radius:8px"><figcaption class="small muted" style="margin-top:1.5mm">States as ✓/✕ badges in fixed columns – here the CORE One+ has a newer firmware waiting.</figcaption></figure>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>14</span></div>
+</section>
 
 <section class="page land" id="overview">
   <div class="kicker">How it fits together</div>
   <h2 style="margin-bottom:2mm">One server in your workshop – everything else is optional.</h2>
   <p class="lead" style="max-width:none;margin:0 0 3mm;font-size:13px">Everything talks on your own network; the printers and Part-DB are only read. The internet is only used for new versions, AI look-ups with your own key and makers' product pages – and, if you want, a Cloudflare tunnel for your phone away from home.</p>
   <img src="img/diagram.svg" alt="Block diagram: phone and PC, the KOCH Spool server, Prusa printers, Brother label printer, the KOCH Spool station with scale and NFC reader, Part-DB, and GitHub, OpenRouter, makers and Cloudflare on the internet – with what goes which way on each line" style="display:block;height:146mm;margin:0 auto">
-  <div class="foot"><span>KOCH Spool Tracker</span><span>13</span></div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>15</span></div>
 </section>
 
 </body>
