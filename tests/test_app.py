@@ -1110,3 +1110,20 @@ def test_printer_loaded_from_connect_nfc(srv, monkeypatch):
     c.put(f"/api/printers/{pid}/mounted", json={"tool": 1, "spool_id": None})
     assert c.get("/api/printers/loaded").json()["items"][0]["tools"][0]["confirmed"]["id"] == b   # known by its tag: mounted again by itself
     assert c.get(f"/api/printers/{pid}/mounted").json()[0]["spool"]["id"] == b
+
+
+def test_printer_loaded_matches_by_name_and_size(srv, monkeypatch):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG"}).json()["id"]   # no EAN here
+    big = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 2000}).json()["ids"][0]
+    one_kg = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 1047}).json()["ids"][0]
+    pid = c.post("/api/printers", json={"name": "P", "model": "CORE One", "tools": 1}).json()["id"]
+    with s.tx() as cx:
+        cx.execute("UPDATE printers SET link_info=? WHERE id=?", (s.json.dumps({"summary": {"serial": "SN9"}}), pid))
+    mpi = {"uuid": "aa", "is_from_nfc": True, "actual_netto_full_weight": 1046, "package": {"gtin": 8594173675094,
+           "material": {"name": "PETG Prusa Orange", "type": "PETG", "brand": {"name": "Prusament"}}}}
+    monkeypatch.setattr(s, "connect_get", lambda: {"set": True})
+    monkeypatch.setattr(s, "_connect_printers", lambda token=None: ("/app/printers", [{"uuid": "U9", "sn": "SN9"}]))
+    monkeypatch.setattr(s, "_connect_slicer", lambda: {"printers": [{"uuid": "U9", "tools": {"0": {"material_package_instance": mpi}}}]})
+    t = c.get("/api/printers/loaded").json()["items"][0]["tools"][0]
+    assert [x["id"] for x in t["candidates"]] == [one_kg] and big != one_kg     # the 2 kg spool can't be the 1 kg tag's spool

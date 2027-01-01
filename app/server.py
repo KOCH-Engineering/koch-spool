@@ -1443,9 +1443,16 @@ def _loaded_tool(c, pid, idx, mpi, assigned):
             if assigned.get(str(idx)) != r["id"]:     # the printer read this spool's own tag: it is in that tool – no button needed
                 _mount(c, pid, idx + 1, r["id"], " (læst fra NFC-tagget)")
             return out
-    if gtin:
-        cands = c.execute(q + " AND f.gtin=? ORDER BY s.id", (gtin,)).fetchall()
-        out["candidates"] = [sp(r) for r in cands if not r["connect_instance"]]   # a spool already tied to another tag is not this one
+    if nfc:
+        # the same filament: by the tag's EAN, else by brand and name (one filament here can hold 1 kg and 2 kg spools,
+        # and its EAN may be the other size's) – and never a spool with more left than the tag's whole spool holds
+        cands = c.execute(q + " AND f.gtin=? ORDER BY s.id", (gtin,)).fetchall() if gtin else []
+        if not cands and out["name"]:
+            cands = c.execute(q + " AND lower(trim(f.name))=lower(trim(?)) AND (?='' OR lower(trim(f.brand))=lower(trim(?))) ORDER BY s.id",
+                              (out["name"], out["brand"], out["brand"])).fetchall()
+        cap = (full + 30) if isinstance(full, (int, float)) else None
+        out["candidates"] = [sp(r) for r in cands if not r["connect_instance"]          # a spool already tied to another tag is not this one
+                             and (cap is None or r["remaining_g"] is None or r["remaining_g"] <= cap)]
     a = assigned.get(str(idx))
     if a and not inst:                  # mounted by hand in a tool without NFC: it stays until changed
         r = c.execute(q + " AND s.id=?", (a,)).fetchone()
