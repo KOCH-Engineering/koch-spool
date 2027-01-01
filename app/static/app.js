@@ -2863,16 +2863,40 @@ const settingsPage = async () => {
     $("#pdbRes").innerHTML = L`<p class="muted">Henter…</p>`;
     let r; try { r = await api("/api/import/partdb?category=" + encodeURIComponent($("#pdbCat").value)); } catch (e) { $("#pdbRes").innerHTML = L`<p class="issue error">${esc(e.message)} · <a href="#/log?area=partdb">📋 Se log</a></p>`; return; }
     if (!r.count) { $("#pdbRes").innerHTML = L`<p class="issue warn">Ingen dele fundet i den kategori. <a href="#/log?area=partdb">📋 Se log</a> – den viser, hvad Part-DB sendte, og hvorfor dele blev sorteret fra.</p>`; return; }
-    const other = r.items.filter((it) => !it.filament_like).length;
-    $("#pdbRes").innerHTML = L`<p class="small muted">${r.count} dele fundet. Vælg dem, der skal importeres. <a href="#/log?area=partdb">📋 Log</a></p>${other ? L`<label class="row small"><input type="checkbox" id="pdbOnly" checked> Vis kun det, der ligner filament (${other} andre skjult)</label>` : ""}<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
-      ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" ${it.filament_like ? "" : "hidden"}><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${mt(it.type)}</td>
-        <td class="small">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">intet</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
-      <label class="row small" style="margin-top:var(--sp-2)"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
-      <label class="row small"><input type="checkbox" id="pdbSp" checked> Opret ruller ud fra lots</label>
-      <div class="row" style="margin-top:var(--sp-2)"><button class="pri" id="pdbImp">Importér valgte</button></div>`;
-    if ($("#pdbOnly")) $("#pdbOnly").onchange = (e) => $$("#pdbRes tr[data-fl='0']").forEach((tr) => { tr.hidden = e.target.checked; if (e.target.checked) $("input", tr).checked = false; });
+    // only what is new is shown: parts already imported are hidden (a tick shows them again, with a link to the filament)
+    const done = r.items.filter((it) => it.imported).length, fresh = r.count - done;
+    const other = r.items.filter((it) => !it.filament_like && !it.imported).length;
+    const freshFl = fresh - other;            // new and looks like filament: what the list shows at first
+    const head = freshFl ? L`${freshFl} nye filamenter fundet. Vælg dem, der skal importeres.`
+      : fresh ? L`Ingen nye filamenter – ${other} nye dele ligner ikke filament.`
+      : L`Intet nyt i Part-DB – alle ${r.count} er allerede importeret.`;
+    $("#pdbRes").innerHTML = `<p class="small muted">${head} <a href="#/log?area=partdb">📋 ${L("Log")}</a></p>`
+      + (other ? `<label class="row small"><input type="checkbox" id="pdbOnly" checked> ${L`Vis kun det, der ligner filament (${other} andre skjult)`}</label>` : "")
+      + (done ? `<label class="row small"><input type="checkbox" id="pdbDone"> ${L`Vis også de ${done} allerede importerede`}</label>` : "")
+      + L`<table><tr><th></th><th>Part-DB</th><th>Type</th><th>Match i katalog</th><th>Lots</th></tr>
+      ${r.items.map((it, i) => `<tr data-fl="${it.filament_like ? 1 : 0}" data-imp="${it.imported ? 1 : 0}"><td><input type="checkbox" data-pi="${i}" ${it.imported || !it.filament_like ? "" : "checked"}></td><td><b>${esc(it.brand)} ${esc(it.name)}</b><div class="small muted">${esc(it.category)}${it.imported ? L` · <a href="#/filament/${it.imported}">allerede importeret</a>` : ""}</div></td><td>${mt(it.type)}</td>
+        <td class="small${it.catalog ? "" : " nocat"}">${it.catalog ? `${sw(it.catalog.color)} ${esc(it.catalog.brand)} ${esc(it.catalog.name)}` : `<span class="muted">${L("intet")}</span>`}</td><td class="small">${it.lots.map((l) => `${esc(l.amount)}${it.unit ? " " + esc(it.unit) : ""} ${esc(l.location)}`).join("<br>")}</td></tr>`).join("")}</table>
+      <label class="row small pdbopt" style="margin-top:var(--sp-2)"><input type="checkbox" id="pdbCatUse" checked> Brug data fra kataloget, når der er et match</label>
+      <label class="row small pdbopt"><input type="checkbox" id="pdbSp" checked> Opret ruller ud fra lots</label>
+      <div class="row pdbopt" style="margin-top:var(--sp-2)"><button class="pri" id="pdbImp">Importér valgte</button></div>`;
+    // a row shows when it is new (or "show imported" is ticked) and looks like filament (or "only filament" is off);
+    // a row that is hidden is never imported
+    const showRows = () => {
+      const onlyFl = $("#pdbOnly") ? $("#pdbOnly").checked : false, withDone = $("#pdbDone") ? $("#pdbDone").checked : false;
+      $$("#pdbRes tr[data-fl]").forEach((tr) => {
+        const hide = (tr.dataset.imp === "1" && !withDone) || (tr.dataset.fl === "0" && onlyFl);
+        tr.hidden = hide; if (hide) $("input", tr).checked = false;
+      });
+      const any = $$("#pdbRes tr[data-fl]").some((tr) => !tr.hidden);
+      $("#pdbRes table").hidden = !any;
+      $$("#pdbRes .pdbopt").forEach((x) => { x.hidden = !any; });      // nothing to import: no import options either
+    };
+    if ($("#pdbOnly")) $("#pdbOnly").onchange = showRows;
+    if ($("#pdbDone")) $("#pdbDone").onchange = showRows;
+    showRows();
     $("#pdbImp").onclick = async () => {
-      const items = $$("[data-pi]").filter((c) => c.checked).map((c) => r.items[+c.dataset.pi]);
+      const items = $$("[data-pi]").filter((c) => c.checked && !c.closest("tr").hidden).map((c) => r.items[+c.dataset.pi]);
+      if (!items.length) { toast(L("Vælg mindst én del"), true); return; }
       const res = await run(() => post("/api/import/partdb", { items, use_catalog: $("#pdbCatUse").checked, spools: $("#pdbSp").checked }));
       toast(L`${res.ids.length} filamenter importeret`); go("#/filaments");
     };
