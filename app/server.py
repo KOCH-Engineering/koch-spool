@@ -2889,9 +2889,28 @@ def search_all(q: str = ""):
             if hit(txt):
                 sp.append(spool_out(c, srow))
         fl_out = [filament_out(c, c.execute("SELECT * FROM filaments WHERE id=?", (f["id"],)).fetchone()) for f in fl[:40]]
+        # "In your stock": one entry per filament with its spools – a spool is a spool OF a filament, not a second hit.
+        # A filament that matches shows all its active spools; a spool that matches on its own (place, notes, lender …)
+        # brings its filament along with just the matching spools.
+        by_f = {}
+        for f in fl_out:
+            by_f[f["id"]] = {"filament": f, "spools": [spool_out(c, r) for r in c.execute(
+                "SELECT * FROM spools WHERE filament_id=? AND status='active' ORDER BY id", (f["id"],))]}
+        for x in sp:
+            e = by_f.get(x["filament_id"])
+            if e is None:
+                e = by_f[x["filament_id"]] = {"filament": filament_out(c, c.execute("SELECT * FROM filaments WHERE id=?", (x["filament_id"],)).fetchone()), "spools": []}
+            if not any(y["id"] == x["id"] for y in e["spools"]):
+                e["spools"].append(x)
+        mine = {(f["brand"] or "").lower().strip() + "|" + (f["name"] or "").lower().strip() for f in fs} | {f.get("catalog_slug") for f in fs if f.get("catalog_slug")}
     lo = [l for l in locs_.values() if hit(f"{l.get('label', '')} {l.get('notes') or ''}".lower())]
     sp.sort(key=lambda x: (x.get("status") != "active", x["id"]))
-    return {"spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": catalog_search(q=q, limit=8)}
+    stock = sorted(by_f.values(), key=lambda e: (not e["spools"], (e["filament"].get("brand") or "").lower(), (e["filament"].get("name") or "").lower()))
+    # the catalogue: only what you do not have already (the same filament would otherwise show twice)
+    cat = catalog_search(q=q, limit=20)
+    items = [m for m in cat["items"] if m.get("slug") not in mine and f"{(m.get('brand') or '').lower().strip()}|{(m.get('name') or '').lower().strip()}" not in mine]
+    cat = {**cat, "total": max(0, cat["total"] - (len(cat["items"]) - len(items))), "items": items[:8]}
+    return {"stock": stock[:60], "spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": cat}
 
 
 @app.get("/api/lookup")

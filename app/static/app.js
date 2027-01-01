@@ -1534,13 +1534,13 @@ route("locations", async () => {
 route("search", async (_, q) => {
   const qq = q.q || "";
   const r = await api(`/api/search?q=${encodeURIComponent(qq)}`);
-  const n = r.spools.length + r.filaments.length + r.locations.length + r.catalog.total;
+  const n = r.stock.length + r.locations.length + r.catalog.total;
   const grp = (title, count, body, more) => count ? `<h2 style="margin:1rem 0 .4rem">${title} <span class="muted small" style="font-weight:400">${count}</span>${more ? ` <a class="small" style="font-weight:400" href="${more}">${L("se alle")} →</a>` : ""}</h2>${body}` : "";
   const nr = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
   app.innerHTML = `<h1>${L`Søgning: “${esc(qq)}”`}</h1>
     ${!n ? `<div class="card muted">${L`Intet fundet for “${esc(qq)}” – hverken i dine ruller, filamenter, placeringer eller kataloget.`}</div>` : ""}
-    ${grp(L("Ruller"), r.spools.length, `<div class="list">${r.spools.map(spoolItem).join("")}</div>`)}
-    ${grp(L("Filamenter"), r.filaments.length, `<div class="list">${r.filaments.map((f) => `<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type)}</div></div><div style="text-align:right"><b>${gr(f.remaining_g)}</b><div class="small muted">${nr(f.spools_active)}</div></div></a>`).join("")}</div>`)}
+    ${grp(L("I dit lager"), r.stock.length, `<div class="list">${r.stock.map(({ filament: f, spools }) => `<div class="item stockhit"><a class="sh-f" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type)}</div></div></a>
+      <div class="ksibs sh-s">${spools.length ? spools.map((x) => `<a class="ksib" href="#/spool/${x.id}" title="${esc(x.location || "")}">${kcode(x.code, "sm")} ${gr(x.remaining_g)}</a>`).join("") : `<span class="muted small">${L("ingen ruller")}</span>`}</div></div>`).join("")}</div>`)}
     ${grp(L("Placeringer"), r.locations.length, `<div class="card room">${r.locations.map((l) => `<div class="lrow"><a class="grow" href="#/location/${l.id}"><b>${esc(l.label)}</b></a><span class="muted small nowrap">${nr(l.spools)}</span></div>`).join("")}</div>`)}
     ${grp(L("I kataloget"), r.catalog.total, `<div class="list">${r.catalog.items.map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><div class="t">${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>`, `#/catalog?q=${encodeURIComponent(qq)}`)}`;
 });

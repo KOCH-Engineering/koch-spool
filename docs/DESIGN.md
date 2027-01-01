@@ -83,3 +83,6 @@ Tag et skærmbillede af siden (bred og smal), og tjek afstande og lodret justeri
 
 ## Lange navne (filnavne)
 Printfilnavne vises altid på én linje med klassen `.fname`: de skæres af med … og det fulde navn står i tooltip. De brydes aldrig midt i navnet over flere linjer.
+
+## Søgning
+Et filament og dets ruller er én ting: søgeresultatet viser "I dit lager" med én række pr. filament og rullerne som K-bokse i rækken – aldrig rullerne som et særskilt fund. Kataloget viser kun filamenter, man ikke allerede har. Et K-nummer, en stregkode eller et NFC-tag springer direkte til rullen.

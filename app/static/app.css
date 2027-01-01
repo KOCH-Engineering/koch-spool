@@ -641,7 +641,7 @@ h2 .pill,h2 button{font-weight:400}
 .helpbtn{background:none;border:0;padding:.3rem;border-radius:8px;color:var(--muted);cursor:pointer;display:inline-flex}.helpbtn:hover,.helpbtn[aria-expanded="true"]{background:#fff0e6;color:var(--acc2)}
 .helpmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:70;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:.3rem;min-width:13rem;display:flex;flex-direction:column}
 .helpmenu[hidden]{display:none}.helpmenu a{padding:.45rem .7rem;border-radius:7px;color:var(--ink);text-decoration:none;white-space:nowrap}.helpmenu a:hover{background:#fff0e6;color:var(--acc2)}
-@media(max-width:700px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}}
+@media(max-width:1099px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}} /* the menu takes its own full line below 1100 px: the ? stays up with the logo and search */
 /* the label queue: every preview at the same scale (same height for the same tape), so a long label is not shown smaller – a very long one may be cut off at the right of its card */
 .qgrid .lprev.sm{height:64px;max-height:none;width:auto;max-width:none}.qgrid .item .grow{min-width:0;overflow:hidden}
 /* the total at the bottom of a table: as big as the rows (and bold) – the sum is the line you look for, so it is not the small grey heading style */
@@ -682,3 +682,9 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 /* footer: [credit · version · newest] and [server] are two groups with a gap between – no "·" joins them, so no line starts or ends with a dot */
 #foot .fl{column-gap:1.2rem}
 @media(max-width:700px){#foot .fs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}}
+/* search: a filament with its spools in one row – the spools are K-boxes, never a second hit of their own */
+.item.stockhit{flex-wrap:wrap;row-gap:var(--sp-2)}
+.item.stockhit .sh-f{display:flex;align-items:center;gap:calc(.75rem * var(--space) / .8);flex:1 1 18rem;min-width:0;color:inherit;text-decoration:none}
+.item.stockhit .sh-f:hover .t{color:var(--acc)}
+.item.stockhit .sh-s{margin:0;justify-content:flex-end}
+.item.stockhit:hover{border-color:var(--line)}

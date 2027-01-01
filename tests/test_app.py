@@ -189,6 +189,11 @@ def test_search_all(srv):
     c.post("/api/spools", json={"filament_id": fid, "count": 1, "location_id": lid})
     r = c.get("/api/search?q=mango").json()
     assert len(r["filaments"]) == 1 and len(r["spools"]) == 1
+    # one entry: the filament with its spool – not the spool as a second hit
+    assert len(r["stock"]) == 1 and r["stock"][0]["filament"]["id"] == fid and len(r["stock"][0]["spools"]) == 1
+    # a spool found by its place brings its filament along, with just that spool
+    k = c.get("/api/search?q=kontor").json()["stock"]
+    assert len(k) == 1 and [x["filament_id"] for x in k[0]["spools"]] == [fid]
     assert len(c.get("/api/search?q=kontor gulv").json()["locations"]) == 1
     assert c.get("/api/search?q=zzzz").json()["spools"] == []
 
