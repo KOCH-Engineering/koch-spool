@@ -727,3 +727,4 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .plrow>#plUser{width:8rem}
 .plrow>.f.grow{flex:1 1 auto}
 @media (max-width:560px){.plrow{flex-wrap:wrap}.plrow>.f.grow{flex-basis:100%}}
+.pcsteps{margin:var(--sp-2) 0 var(--sp-1) 1.1rem;padding:0;display:grid;gap:var(--sp-1)}

@@ -982,25 +982,36 @@ def test_factory_tag_add_code(srv, monkeypatch):
     assert c.get(f"/api/spools/{sid}").json()["nfc_k"] == 1
 
 
-def test_connect_token_stays_on_server(srv, monkeypatch):
+def test_connect_login_keeps_tokens_on_server(srv, monkeypatch):
     s, c = srv
-    seen = {}
-    def fake(path, token, how, timeout=8):
-        seen.setdefault("tok", token)
-        return (200, {"printers": [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]}) if (path, how) == ("/api/printers", "X-Api-Key") else (401, None)
-    monkeypatch.setattr(s, "_connect_raw", fake)
-    r = c.put("/api/connect", json={"token": " secret-connect-token "}).json()
-    assert r["ok"] and r["set"] and r["printers"] == ["CoreOne+"] and seen["tok"] == "secret-connect-token"
-    assert c.get("/api/connect").json()["how"] == "X-Api-Key"
-    assert c.get("/api/connect/printers").json()["items"] == [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]
-    assert "secret-connect" not in c.get("/api/connect").text and "secret-connect" not in c.get("/api/export").text
-    assert c.put("/api/connect", json={"token": ""}).status_code == 400
+    import base64 as b64
+    jwt = lambda exp: "x." + b64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=") + ".y"
+    sent = []
+    def fake_post(data):
+        sent.append(data)
+        return 200, {"access_token": jwt(time.time() + 3600), "refresh_token": "secret-refresh", "expires_in": 3600}
+    monkeypatch.setattr(s, "_oauth_post", fake_post)
+    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, {"printers": [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]}))
+    url = c.post("/api/connect/login").json()["url"]
+    assert "code_challenge=" in url and url.startswith("https://account.prusa3d.com/o/authorize/")
+    r = c.post("/api/connect/finish", json={"url": "https://connect.prusa3d.com/login/auth-callback?code=AbC123def"}).json()
+    assert r["ok"] and r["printers"] == ["CoreOne+"] and sent[0]["code"] == "AbC123def" and sent[0]["code_verifier"]
+    assert c.get("/api/connect").json()["set"]
+    for t in (c.get("/api/connect").text, c.get("/api/export").text, c.get("/api/connect/printers").text):
+        assert "secret-refresh" not in t and "x.ey" not in t
+    assert c.post("/api/connect/finish", json={"url": "nothing here !"}).status_code == 400
+    assert c.put("/api/connect", json={"clear": True}).json()["set"] is False and not c.get("/api/connect").json()["set"]
 
 
-def test_connect_refused_key_is_not_saved_and_says_why(srv, monkeypatch):
+def test_connect_refresh_when_expired(srv, monkeypatch):
     s, c = srv
-    monkeypatch.setattr(s, "_connect_raw", lambda path, token, how, timeout=8: (401, None))
-    r = c.put("/api/connect", json={"token": "bad"}).json()
-    assert r["ok"] is False and r["set"] is False and len(r["tried"]) == 9 and all(t["status"] == 401 for t in r["tried"])
-    assert not c.get("/api/connect").json()["set"]
-    assert "ikke gemt" in c.get("/api/log?area=printer").text
+    with s.tx() as cx:
+        s._set_meta(cx, "connect_oauth", '{"access_token": "old", "refresh_token": "r1", "exp": 1, "rexp": 9999999999}')
+    monkeypatch.setattr(s, "_oauth_post", lambda data: (200, {"access_token": "new-token", "expires_in": 3600}) if data["grant_type"] == "refresh_token" else (400, None))
+    assert s._connect_token() == "new-token"
+    monkeypatch.setattr(s, "_oauth_post", lambda data: (400, {"error": "invalid_grant"}))
+    with s.tx() as cx:
+        s._set_meta(cx, "connect_oauth", '{"access_token": "old", "refresh_token": "r1", "exp": 1}')
+    with pytest.raises(Exception):
+        s._connect_token()
+

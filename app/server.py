@@ -4,7 +4,7 @@ FastAPI + SQLite. Keeps filaments (products), spools (physical rolls), storage l
 printers and print jobs (multi-filament), with images, product/buy links, compatibility
 checks, label PDFs and an API for the NFC/scale station.
 """
-import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error
+import os, re, io, json, gzip, time, uuid, sqlite3, threading, urllib.request, urllib.parse, urllib.error, base64, hashlib
 from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse, HTMLResponse
@@ -1073,20 +1073,66 @@ def filament_prusa_price(fid: int):
 CONNECT = "https://connect.prusa3d.com"
 
 
-def _connect_token():
+# Prusa has no official way for an app to read Prusa Connect, so this signs in the same way Prusa Connect's own web page
+# does (OAuth with PKCE, the flow the open-source prusa-connect SDK uses). The user signs in on Prusa's real page and pastes
+# the address they land on back into the app – the app never sees the password. Only the tokens are kept, on the server.
+PRUSA_AUTH = "https://account.prusa3d.com/o/authorize/"
+PRUSA_TOKEN = "https://account.prusa3d.com/o/token/"
+PRUSA_CLIENT = "MRHTlZhZqkNrrQ6FUPtjyusAz8nc59ErHXP8XkS4"
+PRUSA_REDIRECT = "https://connect.prusa3d.com/login/auth-callback"
+
+
+def _oauth_post(data):
+    """POST to Prusa's token endpoint. Returns (status, json or None)."""
+    req = urllib.request.Request(PRUSA_TOKEN, data=urllib.parse.urlencode(data).encode(),
+                                 headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": "KOCH Spool"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"null")
+        except Exception:  # noqa: BLE001
+            return e.code, None
+    except Exception:  # noqa: BLE001
+        return 0, None
+
+
+def _jwt_exp(tok):
+    try:
+        part = tok.split(".")[1]
+        return float(json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("exp") or 0)
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _oauth_save(js):
     with tx() as c:
-        return _meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN", "")
+        old = json.loads(_meta(c, "connect_oauth") or "{}")
+        old.update({k: js[k] for k in ("access_token", "refresh_token") if js.get(k)})
+        old["exp"] = _jwt_exp(old.get("access_token", "")) or time.time() + float(js.get("expires_in") or 3000)
+        old["rexp"] = _jwt_exp(old.get("refresh_token", "")) or old.get("rexp") or time.time() + 30 * 86400
+        _set_meta(c, "connect_oauth", json.dumps(old))
+    return old
 
 
-# Prusa Connect has no documented personal API key, so the ways a key can be sent are tried in turn and the one that answers is remembered
-_CONNECT_HOW = (("Bearer", lambda t: {"Authorization": f"Bearer {t}"}), ("X-Api-Key", lambda t: {"X-Api-Key": t}), ("Token", lambda t: {"Token": t}))
-_CONNECT_PATHS = ("/app/printers", "/api/printers", "/api/v1/printers")
+def _connect_token():
+    """A valid Prusa Connect access token – renewed with the refresh token when it is about to run out."""
+    with tx() as c:
+        o = json.loads(_meta(c, "connect_oauth") or "{}")
+    if not o.get("access_token"):
+        return os.environ.get("PRUSA_CONNECT_TOKEN", "")
+    if o.get("exp", 0) - time.time() > 120:
+        return o["access_token"]
+    st, js = _oauth_post({"grant_type": "refresh_token", "client_id": PRUSA_CLIENT, "refresh_token": o.get("refresh_token", "")})
+    if st == 200 and js and js.get("access_token"):
+        return _oauth_save(js)["access_token"]
+    applog("printer", f"Prusa Connect: login kunne ikke fornyes ({st}) – log ind igen under Indstillinger", "warn")
+    raise HTTPException(401, "~Prusa-login er udløbet – log ind igen under Indstillinger → Printere og enheder")
 
 
-def _connect_raw(path, token, how, timeout=8):
-    hdr = dict(dict(_CONNECT_HOW)[how](token), Accept="application/json")
-    hdr["User-Agent"] = "KOCH Spool"
-    req = urllib.request.Request(CONNECT + path, headers=hdr)
+def _connect_raw(path, token, timeout=10):
+    req = urllib.request.Request(CONNECT + path, headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "KOCH Spool"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read(4_000_000) or b"null")
@@ -1097,13 +1143,10 @@ def _connect_raw(path, token, how, timeout=8):
 
 
 def _connect_get(path, token=None, timeout=15):
-    """GET from Prusa Connect with the saved key, sent the way that answered when it was tested. Returns (status, json or None)."""
     token = token or _connect_token()
     if not token:
-        raise HTTPException(400, "~Prusa Connect er ikke sat op – læg en adgangsnøgle ind under Indstillinger → Printere og enheder")
-    with tx() as c:
-        how = _meta(c, "connect_how") or "Bearer"
-    return _connect_raw(path, token, how if how in dict(_CONNECT_HOW) else "Bearer", timeout)
+        raise HTTPException(400, "~Prusa Connect er ikke sat op – log ind hos Prusa under Indstillinger → Printere og enheder")
+    return _connect_raw(path, token, timeout)
 
 
 def _connect_items(js):
@@ -1111,29 +1154,13 @@ def _connect_items(js):
     return items if isinstance(items, list) else None
 
 
-def _connect_probe(token):
-    """Try every way of sending the key on every printer-list path. Returns (path, how, items, tried)."""
-    tried = []
-    for how, _ in _CONNECT_HOW:
-        for path in _CONNECT_PATHS:
-            st, js = _connect_raw(path, token, how)
-            items = _connect_items(js) if st == 200 else None
-            tried.append({"path": path, "how": how, "status": st, "ok": items is not None})
-            if items is not None:
-                return path, how, items, tried
-    return None, None, None, tried
-
-
 def _connect_printers(token=None):
-    """The printers the saved key sees, on the path and in the way that answered when it was saved."""
-    with tx() as c:
-        path = _meta(c, "connect_path") or "/app/printers"
-    st, js = _connect_get(path, token)
+    st, js = _connect_get("/app/printers", token)
     items = _connect_items(js) if st == 200 else None
     if items is not None:
-        return path, items
+        return "/app/printers", items
     if st in (401, 403):
-        raise HTTPException(401, "~Prusa Connect afviste nøglen – lav en ny under Settings → API Access")
+        raise HTTPException(401, "~Prusa Connect afviste login – log ind igen under Indstillinger → Printere og enheder")
     raise HTTPException(502, "~Prusa Connect svarede ikke på printerlisten")
 
 
@@ -1141,41 +1168,62 @@ def _pc_out(p):
     return {"uuid": str(p.get("uuid") or p.get("id") or ""), "name": str(p.get("name") or p.get("printer_name") or "?"), "sn": str(p.get("sn") or p.get("serial") or "")}
 
 
-def _tried_txt(tried):
-    return ", ".join(f"{t['how']} {t['path']}: {t['status'] or 'intet svar'}" for t in tried)
-
-
 @app.get("/api/connect")
 def connect_get():
     with tx() as c:
-        return {"set": bool(_meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN")), "path": _meta(c, "connect_path") or "",
-                "how": _meta(c, "connect_how") or "", "tested": _meta(c, "connect_tested") or ""}
+        o = json.loads(_meta(c, "connect_oauth") or "{}")
+        return {"set": bool(o.get("refresh_token") or os.environ.get("PRUSA_CONNECT_TOKEN")), "renew_by": time.strftime("%Y-%m-%d", time.localtime(o["rexp"])) if o.get("rexp") else "",
+                "tested": _meta(c, "connect_tested") or ""}
+
+
+@app.post("/api/connect/login")
+def connect_login_start():
+    """Start signing in: a fresh PKCE pair; the browser opens Prusa's own login page with the challenge."""
+    verifier = base64.urlsafe_b64encode(os.urandom(48)).rstrip(b"=").decode()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    with tx() as c:
+        _set_meta(c, "connect_pkce", json.dumps({"v": verifier, "t": time.time()}))
+    q = urllib.parse.urlencode({"response_type": "code", "client_id": PRUSA_CLIENT, "redirect_uri": PRUSA_REDIRECT, "code_challenge_method": "S256", "code_challenge": challenge})
+    return {"url": f"{PRUSA_AUTH}?{q}"}
+
+
+@app.post("/api/connect/finish")
+def connect_login_finish(body: dict = Body(...)):
+    """Finish signing in with the address (or just the code) the browser landed on after Prusa's login page."""
+    raw = str(body.get("url") or "").strip()
+    code = (urllib.parse.parse_qs(urllib.parse.urlparse(raw).query).get("code") or [""])[0] if "code=" in raw else raw
+    if not re.fullmatch(r"[A-Za-z0-9._~-]{6,200}", code or ""):
+        raise HTTPException(400, "~Adressen indeholder ingen kode – kopiér hele adressen fra adresselinjen lige efter login")
+    with tx() as c:
+        pk = json.loads(_meta(c, "connect_pkce") or "{}")
+    if not pk.get("v") or time.time() - pk.get("t", 0) > 900:
+        raise HTTPException(400, "~Login er for gammelt – tryk Log ind hos Prusa igen")
+    st, js = _oauth_post({"grant_type": "authorization_code", "client_id": PRUSA_CLIENT, "code": code, "code_verifier": pk["v"], "redirect_uri": PRUSA_REDIRECT})
+    if st != 200 or not js or not js.get("access_token"):
+        err = (js or {}).get("error") if isinstance(js, dict) else ""
+        applog("printer", f"Prusa Connect: login fejlede ({st} {err or ''})".strip(), "warn")
+        raise HTTPException(400, "~Prusa godtog ikke koden ({}) – tryk Log ind hos Prusa igen og kopiér adressen med det samme".replace("{}", f"{st} {err or ''}".strip()))
+    _oauth_save(js)
+    with tx() as c:
+        _set_meta(c, "connect_pkce", "")
+    _, items = _connect_printers()
+    when = time.strftime("%H:%M")
+    with tx() as c:
+        _set_meta(c, "connect_tested", when)
+    applog("printer", f"Prusa Connect: logget ind – {len(items)} printer(e)")
+    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
 
 
 @app.put("/api/connect")
 def connect_put(body: dict = Body(...)):
-    """Test the Prusa Connect access key and save it only if Connect accepts it. It stays on the server – never sent back,
-    never in a backup. A failed test answers 200 with ok=false and what each attempt got, so the card can show it."""
-    tok = re.sub(r"\s+", "", str(body.get("token") or ""))
+    """Sign out of Prusa Connect (forget the tokens)."""
     if body.get("clear"):
         with tx() as c:
-            for k in ("connect_token", "connect_path", "connect_how", "connect_tested"):
+            for k in ("connect_oauth", "connect_pkce", "connect_tested", "connect_token", "connect_path", "connect_how"):
                 _set_meta(c, k, "")
-        applog("printer", "Prusa Connect: nøglen er fjernet")
+        applog("printer", "Prusa Connect: logget ud")
         return {"set": False, "ok": True}
-    if not tok:
-        raise HTTPException(400, "~Indsæt adgangsnøglen fra Prusa Connect")
-    path, how, items, tried = _connect_probe(tok)
-    if items is None:
-        applog("printer", f"Prusa Connect: nøglen blev ikke godtaget og er ikke gemt ({_tried_txt(tried)})", "warn")
-        with tx() as c:
-            was = bool(_meta(c, "connect_token"))
-        return {"set": was, "ok": False, "tried": tried}
-    when = time.strftime("%H:%M")
-    with tx() as c:
-        _set_meta(c, "connect_token", tok); _set_meta(c, "connect_path", path); _set_meta(c, "connect_how", how); _set_meta(c, "connect_tested", when)
-    applog("printer", f"Prusa Connect sat op ({how} {path}): {len(items)} printer(e)")
-    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+    raise HTTPException(400, "~Log ind hos Prusa i stedet for at indsætte en nøgle")
 
 
 @app.post("/api/connect/test")
@@ -1190,7 +1238,7 @@ def connect_test():
 @app.get("/api/connect/printers")
 def connect_printer_list():
     """The printers in Prusa Connect (uuid, name, serial number) – for choosing which one a printer here is."""
-    if not _connect_token():
+    if not connect_get()["set"]:
         return {"set": False, "items": []}
     try:
         _, items = _connect_printers()

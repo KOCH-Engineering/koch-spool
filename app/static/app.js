@@ -2254,25 +2254,24 @@ function quickLabel() {
 }
 async function connectSettings() {
   const card = $("#pcCard"); if (!card) return;
-  const HOW = { 401: L("afvist"), 403: L("afvist"), 404: L("findes ikke"), 0: L("intet svar") };
-  const head = (ok) => (ok ? stPill(true, L("Forbundet")) : `<span class="pill none">${L("Ingen nøgle gemt")}</span>`);
-  const form = (btn) => `<form id="pcForm" class="row" style="gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:nowrap" autocomplete="off"><input name="token" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore style="flex:1;min-width:0" aria-label="${esc(L("Adgangsnøgle fra Prusa Connect"))}"><button class="pri ctl">${btn}</button></form>
-    <div class="small muted" style="margin-top:var(--sp-1)">${L("Nøglen gemmes kun, hvis Prusa Connect godtager den. Den bliver på serveren og vises aldrig igen – heller ikke i backup.")} <a href="https://connect.prusa3d.com/" target="_blank" rel="noopener">${L("åbn Prusa Connect")} ↗</a></div>`;
   const draw = (r, fail) => {
-    const ok = !!r.set && !fail;
-    let body;
-    if (r.set && !r.change && !fail) body = `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
-      ${r.error ? `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(LS(r.error))}</div>` : ""}
-      <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)"><button class="sm" id="pcTest">${L("Test igen")}</button><button class="sm" id="pcChange">${L("Skift nøgle")}</button><button class="sm del" id="pcClear">${L("Fjern nøgle")}</button></div>`;
-    else body = form(L("Test og gem")) + (fail ? `<div class="pcfail"><b>✕ ${L("Ikke gemt")}</b> – ${fail.msg ? esc(LS(fail.msg)) : L("Prusa Connect godtog ikke nøglen på nogen af måderne:")}${fail.tried ? `<ul>${[...new Set(fail.tried.map((t) => t.how))].map((h) => `<li><b>${esc(h)}</b>: ${fail.tried.filter((t) => t.how === h).map((t) => `${esc(t.path)} ${t.status ? t.status + " " : ""}${esc(HOW[t.status] || "")}`).join(" · ")}</li>`).join("")}</ul>` : ""}${r.set ? `<div class="muted">${L("Den gamle nøgle er stadig gemt.")}</div>` : ""}</div>` : "");
-    card.innerHTML = `<div class="row sp"><b>Prusa Connect</b>${head(ok || (r.set && !fail && !r.change))}</div><div class="small muted">${L("læser hvilket filament printerens NFC-læser har set – kun læsning")}</div>${body}`;
+    const on = !!r.set && !r.change;
+    const body = on ? `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
+        ${r.error ? `<div class="pcfail"><b>✕</b> ${esc(LS(r.error))}</div>` : ""}
+        <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)"><button class="sm" id="pcTest">${L("Test igen")}</button><button class="sm del" id="pcOut">${L("Log ud")}</button></div>`
+      : `<ol class="pcsteps small">
+          <li><button type="button" class="pri sm" id="pcLogin">${L("Log ind hos Prusa")} ↗</button> ${L("– Prusas egen loginside åbner i et nyt faneblad. Log ind som du plejer.")}</li>
+          <li>${L("Kopiér hele adressen fra adresselinjen med det samme, når du er logget ind (den begynder med connect.prusa3d.com/login/auth-callback).")}</li>
+          <li><form id="pcForm" class="row" style="gap:var(--sp-2);flex-wrap:nowrap;margin-top:var(--sp-1)" autocomplete="off"><input name="url" style="flex:1;min-width:0" aria-label="${esc(L("Adressen fra adresselinjen"))}"><button class="pri ctl">${L("Forbind")}</button></form></li></ol>
+        <div class="small muted">${L("Appen ser aldrig din adgangskode. Den gemmer kun et login, der fornyer sig selv – på serveren, aldrig i backup. Det er ikke en officiel Prusa-løsning og kan holde op med at virke.")}</div>
+        ${fail ? `<div class="pcfail"><b>✕ ${L("Ikke forbundet")}</b> – ${esc(LS(fail))}</div>` : ""}`;
+    card.innerHTML = `<div class="row sp"><b>Prusa Connect</b>${on ? stPill(true, L("Forbundet")) : `<span class="pill none">${L("Ikke logget ind")}</span>`}</div><div class="small muted">${L("læser hvilket filament printerens NFC-læser har set – kun læsning")}</div>${body}`;
+    if ($("#pcLogin")) $("#pcLogin").onclick = async () => { const w = window.open("about:blank", "_blank"); try { const x = await post("/api/connect/login", {}); if (w) w.location = x.url; else location.href = x.url; } catch (e) { if (w) w.close(); toast(e.message, true); } };
     const f = $("#pcForm");
-    if (f) f.onsubmit = async (e) => { e.preventDefault(); const b = f.querySelector("button"), tok = f.token.value; b.disabled = true; b.textContent = L("Tester …");
-      try { const x = await put("/api/connect", { token: tok }); if (x.ok) { toast(L("Prusa Connect gemt")); draw(x); } else draw(Object.assign({}, r, { set: x.set, change: true }), { tried: x.tried }); }
-      catch (er) { draw(Object.assign({}, r, { change: true }), { msg: er.message }); } };
+    if (f) f.onsubmit = async (e) => { e.preventDefault(); const bt = f.querySelector("button"); bt.disabled = true; bt.textContent = L("Tester …");
+      try { const x = await post("/api/connect/finish", { url: f.url.value }); toast(L("Prusa Connect forbundet")); draw(x); } catch (er) { draw({ set: false }, er.message); } };
     if ($("#pcTest")) $("#pcTest").onclick = () => test(r);
-    if ($("#pcChange")) $("#pcChange").onclick = () => draw(Object.assign({}, r, { change: true }));
-    if ($("#pcClear")) $("#pcClear").onclick = async () => { if (await confirmDlg(L("Fjern nøglen til Prusa Connect?"))) draw(await run(() => put("/api/connect", { clear: true }), L("Fjernet"))); };
+    if ($("#pcOut")) $("#pcOut").onclick = async () => { if (await confirmDlg(L("Log ud af Prusa Connect?"), L("Log ud"))) draw(await run(() => put("/api/connect", { clear: true }), L("Logget ud"))); };
   };
   const test = (r) => { draw(Object.assign({}, r, { printers: null, error: "" })); post("/api/connect/test", {}).then((x) => draw(Object.assign({}, r, x))).catch((e) => draw(Object.assign({}, r, { printers: [], error: e.message }))); };
   try { const r = await api("/api/connect"); r.set ? test(r) : draw(r); } catch { draw({ set: false }); }
@@ -2692,13 +2691,13 @@ const settingsPage = async () => {
       au.onchange = flip; flip();
       if (p.id && p.link_url) api("/api/printers/status").then((all) => { const st = all.find((x) => x.id === p.id); $("#plStat").innerHTML = st && st.ok ? stPill(true, L("Svarer")) : `<span class="pill none">${L("Svarer ikke lige nu")}</span>`; }).catch(() => {});
       api("/api/connect/printers").then((r) => {
-        if (!r.set) { $("#pcLink").innerHTML = `<span class="pill none">${L("Ingen nøgle")}</span>`; $("#pcPick").innerHTML = `<div class="small muted">${L("Læg nøglen ind én gang under Indstillinger → Printere og enheder – så vælger du printeren her.")}</div>`; return; }
+        if (!r.set) { $("#pcLink").innerHTML = `<span class="pill none">${L("Ikke logget ind")}</span>`; $("#pcPick").innerHTML = `<div class="small muted">${L("Log ind hos Prusa én gang under Indstillinger → Printere og enheder – så vælger du printeren her.")}</div>`; return; }
         if (!r.items.length) { $("#pcLink").innerHTML = `<span class="pill none">${L("Ikke forbundet")}</span>`; $("#pcPick").innerHTML = `<div class="small muted">${esc(LS(r.error || L("Prusa Connect viste ingen printere.")))}</div>`; return; }
         const sn = ((p.link_info || {}).summary || {}).serial || "";
         const auto = !p.connect_uuid && (r.items.find((x) => sn && x.sn === sn) || (r.items.length === 1 ? r.items[0] : null));
         const cur = p.connect_uuid || (auto ? auto.uuid : "");
         $("#pcPick").innerHTML = `<label class="f">${L("Printeren i Prusa Connect")}<select name="connect_uuid"><option value="">${L("– ikke valgt –")}</option>${r.items.map((x) => `<option value="${esc(x.uuid)}" ${x.uuid === cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-          <div class="small muted" style="margin-top:var(--sp-1)">${auto ? L("Fundet ud fra serienummeret – tryk Gem for at beholde det.") : L("Nøglen gælder for alle printere og ligger under Indstillinger → Printere og enheder.")}</div>`;
+          <div class="small muted" style="margin-top:var(--sp-1)">${auto ? L("Fundet ud fra serienummeret – tryk Gem for at beholde det.") : L("Prusa-login gælder for alle printere og ligger under Indstillinger → Printere og enheder.")}</div>`;
         const sel = $("#pcPick select"); const pill = () => ($("#pcLink").innerHTML = sel.value ? stPill(true, L("Koblet")) : `<span class="pill none">${L("Ikke valgt")}</span>`); sel.onchange = pill; pill();
       }).catch(() => { $("#pcPick").innerHTML = ""; });
     }
