@@ -669,3 +669,7 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 
 /* print file names: one line, cut with … – the full name is in the tooltip */
 .fname{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;overflow-wrap:normal}
+
+/* colour dots are buttons: no ring after a tap; a keyboard ring is drawn inside the dot so a row never cuts it off */
+.sw[data-hex]:focus{outline:none}
+.sw[data-hex]:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}

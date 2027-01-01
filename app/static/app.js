@@ -1023,6 +1023,8 @@ function showColour(el) {
     ${c.see ? `<div>${L("Gennemsigtig")}</div>` : ""}
     ${!hex ? `<div class="muted small">${L("Filamentet har ingen farve gemt – sæt den under Ret filament")}</div>` : c.maker && c.guess ? `<div class="muted small">${L`ligner ${esc(c.guess.toLowerCase())} på skærmen`}</div>` : !c.maker ? `<div class="muted small">${L("gættet ud fra farven på skærmen")}</div>` : ""}
     ${c.full ? `<div class="muted small" style="margin-top:var(--sp-1)">${esc(c.full)}</div>` : ""}</div></div>`, null);
+  // closing the pop-up gives the focus back to the dot, which then shows a focus ring (cut off by its row) – drop it
+  $("#dlg").addEventListener("close", () => { try { el.blur(); } catch {} }, { once: true });
 }
 // capture phase: a dot inside a row link shows the colour instead of opening the row
 document.addEventListener("click", (e) => { const el = e.target.closest(".sw[data-hex]"); if (el && !el.closest("button, label, .chip, #dlg, .aitab")) { e.preventDefault(); e.stopPropagation(); showColour(el); } }, true);
