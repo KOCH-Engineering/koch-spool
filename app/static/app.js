@@ -2220,7 +2220,7 @@ route("stock", async (_, q) => {
   const poolF = (pl?.members || []).map((m, i) => ({ id: m.id != null ? "m" + m.id : "p" + i, name: m.name, pool: { items: m.items || [], fetched: m.synced } }));   // "m<id>": a link can open one person's stock
   const friends = poolF, who = friends.some((t) => String(t.id) === q.who) || (q.who === "all" && friends.length) ? q.who : "";
   if (who) return stockOthers(d, friends, who, q);
-  const view = q.view || "spools";
+  const view = stockView(q);
   // sorting: click a column heading (again = the other way); remembered per view
   let mem = {}; try { mem = JSON.parse(localStorage.getItem("stockSort") || "{}"); } catch (e) { /* private mode */ }
   const sort = q.sort || mem[view]?.sort || (view === "spools" ? "room" : "type"), dir = q.dir || (q.sort ? "" : mem[view]?.dir) || "";
@@ -2288,7 +2288,7 @@ route("stock", async (_, q) => {
     <div class="srows${priced ? " wv" : ""}">${types.map((t) => `<a class="srow2" href="#/spools?type=${encodeURIComponent(t.type)}"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.spools === 1 ? L("1 rulle") : L`${t.spools} ruller`}${priced && t.value ? " · " + kr(t.value) : ""}</span></a>`).join("")}</div>
     ${d.fx && (Object.keys(d.fx.rates).length || d.fx.unknown.length) ? `<div class="small muted" style="margin-top:var(--sp-2)">${L("Samlet værdi i DKK")} · ${Object.entries(d.fx.rates).map(([k, v]) => `1 ${esc(k)} = ${v.toLocaleString(LOCALE, { minimumFractionDigits: 4 })} kr`).join(" · ")} (${d.fx.source === "ECB" && d.fx.date ? L`ECB-kurs ${new Date(d.fx.date).toLocaleDateString(LOCALE, { day: "numeric", month: "short" })}` : L`kronens faste centralkurs – dagens kurs kunne ikke hentes`})${d.fx.unknown.length ? " · " + L`kender ikke kursen for ${esc(d.fx.unknown.join(", "))} – tæller ikke med` : ""}</div>` : ""}
     ${d.missing_price ? L`<div class="small muted" style="margin-top:var(--sp-2)">${d.missing_price} ruller uden pris tæller ikke med i værdien – tilføj et købslink med pris på filamentet eller en købspris på rullen.</div>` : ""}</div>
-  <div class="tabbar"><div class="tabs"><a href="#/stock?view=spools" class="${view === "spools" ? "on" : ""}">Alle ruller</a><a href="#/stock?view=filaments" class="${view === "filaments" ? "on" : ""}">Pr. filament</a></div>${bar}</div>
+  <div class="tabbar">${viewTabs(view, "#/stock?")}${bar}</div>
   ${body}`;
 });
 
@@ -2302,6 +2302,9 @@ function whoTabs(friends, who) {
   return `<div class="tabs whotabs">${t.map(([k, v]) => `<a href="#/stock${k ? "?who=" + encodeURIComponent(k) : ""}" class="${who === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
 }
 const whoTag = (n) => (n ? `<span class="pill who">👤 ${esc(n)}</span>` : "");
+// "Per spool | Per filament" – the same choice on My stock, a friend's stock and All; the last one chosen is remembered
+const stockView = (q) => { const v = q.view === "filaments" || q.view === "spools" ? q.view : (lsGet("stockView") === "filaments" ? "filaments" : "spools"); lsSet("stockView", v); return v; };
+const viewTabs = (view, base) => `<div class="tabs">${[["spools", L("Pr. rulle")], ["filaments", L("Pr. filament")]].map(([k, v]) => `<a href="${base}view=${k}" class="${view === k ? "on" : ""}">${v}</a>`).join("")}</div>`;
 // a friend's stock, or everybody's together – one row per filament, the owner's name on the rows that are not yours
 async function stockOthers(d, friends, who, q) {
   const pick = who === "all" ? friends : friends.filter((f) => String(f.id) === who);
@@ -2310,8 +2313,11 @@ async function stockOthers(d, friends, who, q) {
   if (who === "all") rowsA = d.items.filter((i) => i.spools).map((i) => ({ id: i.id, brand: i.brand, name: i.name, type: i.type, color: i.color, grams: i.grams, spools: i.spools, owner: "" }));
   for (const g of got) if (g.s) rowsA.push(...g.s.items.map((i) => ({ ...i, owner: g.f.name })));
   const txt = (a, b) => String(a || "").localeCompare(String(b || ""), LOCALE, { numeric: true, sensitivity: "base" });
+  const view = stockView(q);
   const sort = q.sort || "type", rev = q.dir === "rev";
+  const kn = (c) => parseInt(String(c || "").replace(/\D/g, ""), 10) || 1e9;
   const C = {
+    code: (a, b) => (!a.code) - (!b.code) || txt(a.owner, b.owner) || kn(a.code) - kn(b.code),
     name: (a, b) => txt(a.brand + " " + a.name, b.brand + " " + b.name) || txt(a.owner, b.owner),
     type: (a, b) => txt(a.type, b.type) || txt(a.brand + " " + a.name, b.brand + " " + b.name) || txt(a.owner, b.owner),
     owner: (a, b) => (!b.owner) - (!a.owner) || txt(a.owner, b.owner) || txt(a.type, b.type) || txt(a.brand + a.name, b.brand + b.name),
@@ -2322,7 +2328,15 @@ async function stockOthers(d, friends, who, q) {
   const words = String(q.q || "").toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (x) => !words.length || words.every((w) => [x.brand, x.name, x.type, x.owner, ...(x.locations || [])].join(" ").toLowerCase().includes(w));
   const list = rowsA.filter(hit).sort(C[sort] || C.type); if (rev) list.reverse();
-  const link = (o) => "#/stock?" + new URLSearchParams({ who, sort, ...(q.q ? { q: q.q } : {}), ...o }).toString();
+  const link = (o) => "#/stock?" + new URLSearchParams({ who, view, sort, ...(q.q ? { q: q.q } : {}), ...o }).toString();
+  // per spool: your own spools one by one, a friend's by K-number when they share them – else their filament stays one row ("5 spools")
+  const spRows = view !== "spools" ? [] : list.flatMap((x) => {
+    const base = { brand: x.brand, name: x.name, type: x.type, color: x.color, owner: x.owner };
+    if (!x.owner) return d.spools.filter((s) => s.filament_id === x.id).map((s) => ({ ...base, id: s.id, code: s.code, grams: s.grams, fid: x.id }));
+    if (x.ks?.length) return x.ks.map((k) => ({ ...base, code: k.k, grams: k.g ?? 0 }));
+    return [{ ...base, grams: x.grams, spools: x.spools }];
+  });
+  if (view === "spools" && sort === "code") { spRows.sort(C.code); if (rev) spRows.reverse(); }
   const th = (key, label, right) => `<th class="sortable"${sort === key ? ` data-dir="${(key === "grams" || key === "spools") !== rev ? "desc" : "asc"}"` : ""}${right ? ' style="text-align:right"' : ""}><a href="${link({ sort: key, dir: sort === key && !rev ? "rev" : "" })}">${label}</a></th>`;
   const hasN = list.some((x) => x.spools != null), hasLoc = list.some((x) => x.locations?.length), ownerCol = who === "all";
   const sumG = list.reduce((t, x) => t + (x.grams || 0), 0);
@@ -2334,6 +2348,21 @@ async function stockOthers(d, friends, who, q) {
   const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
   const when = got.find((g) => g.s?.fetched)?.s.fetched;
+  const SPOOLS_HTML = () => L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${th("grams", L("Tilbage"), 1)}</tr>
+  ${spRows.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.code ? (x.id ? `<a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a>` : `<span class="kbox sm">${esc(x.code)}</span>`) : `<span class="small muted">${x.spools === 1 ? L("1 rulle") : L`${x.spools ?? "?"} ruller`}</span>`}</td>
+    <td>${x.fid ? `<a href="#/filament/${x.fid}">${esc(x.brand)} ${esc(x.name)}</a>` : `${esc(x.brand)} ${esc(x.name)}`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
+    ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
+  <tr class="totrow"><th></th><th>${allN ? cnt(nSp) : ""}</th><th></th><th></th>${ownerCol ? "<th></th>" : ""}<th style="text-align:right">${gr(sumG)}</th></tr></table></div>
+  ${mlist(spRows.map((x) => mrow({ href: x.id ? `#/spool/${x.id}` : "", color: x.color, code: x.code, name: `${x.brand} ${x.name}`, grams: x.grams,
+    sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), !x.code ? (x.spools === 1 ? L("1 rulle") : L`${x.spools ?? "?"} ruller`) : ""].filter(Boolean).join(" · ") })),
+    [allN ? cnt(nSp) : L("I alt"), gr(sumG)])}`;
+  const FILS_HTML = () => L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
+  ${list.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.owner ? `${esc(x.brand)} ${esc(x.name)}` : `<a href="#/filament/${x.id}">${esc(x.brand)} ${esc(x.name)}</a>`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
+    ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}${hasN ? `<td style="text-align:right">${x.spools ?? "–"}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td>${hasLoc ? `<td class="small">${esc((x.locations || []).join(", ")) || "–"}</td>` : ""}</tr>`).join("") || L`<tr><td colspan="7" class="muted">Intet delt endnu.</td></tr>`}
+  <tr class="totrow"><th></th><th>I alt</th><th></th>${ownerCol ? "<th></th>" : ""}${hasN ? `<th style="text-align:right">${list.reduce((t, x) => t + (x.spools || 0), 0)}</th>` : ""}<th style="text-align:right">${gr(sumG)}</th>${hasLoc ? "<th></th>" : ""}</tr></table></div>
+  ${mlist(list.map((x) => mrow({ href: x.owner ? "" : `#/filament/${x.id}`, color: x.color, name: `${x.brand} ${x.name}`, grams: x.grams,
+    sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), x.spools != null ? (x.spools === 1 ? L("1 rulle") : L`${x.spools} ruller`) : "", (x.locations || []).map(esc).join(", ")].filter(Boolean).join(" · ") })),
+    [L("I alt"), gr(sumG)])}`;
   app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/settings?tab=deling">👥 Deling</a></div></div>
   ${whoTabs(friends, who)}${errs}
   <div class="card"><input id="oQ" value="${esc(q.q || "")}" placeholder="${esc(L("Hvem har …? fx petg sort"))}" style="width:100%" autocomplete="off"></div>
@@ -2341,13 +2370,8 @@ async function stockOthers(d, friends, who, q) {
     <div class="small muted">${who === "all" ? L("Dit lager og dem du følger") : L("Delt med dig – kun visning")}</div></div>
     <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${cnt(t.s, t.n)}</span></div>`).join("")}</div>
     ${when ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`Hentet ${new Date(when * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`}</div>` : ""}</div>
-  <div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
-  ${list.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.owner ? `${esc(x.brand)} ${esc(x.name)}` : `<a href="#/filament/${x.id}">${esc(x.brand)} ${esc(x.name)}</a>`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
-    ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}${hasN ? `<td style="text-align:right">${x.spools ?? "–"}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td>${hasLoc ? `<td class="small">${esc((x.locations || []).join(", ")) || "–"}</td>` : ""}</tr>`).join("") || L`<tr><td colspan="7" class="muted">Intet delt endnu.</td></tr>`}
-  <tr class="totrow"><th></th><th>I alt</th><th></th>${ownerCol ? "<th></th>" : ""}${hasN ? `<th style="text-align:right">${list.reduce((t, x) => t + (x.spools || 0), 0)}</th>` : ""}<th style="text-align:right">${gr(sumG)}</th>${hasLoc ? "<th></th>" : ""}</tr></table></div>
-  ${mlist(list.map((x) => mrow({ href: x.owner ? "" : `#/filament/${x.id}`, color: x.color, name: `${x.brand} ${x.name}`, grams: x.grams,
-    sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), x.spools != null ? (x.spools === 1 ? L("1 rulle") : L`${x.spools} ruller`) : "", (x.locations || []).map(esc).join(", ")].filter(Boolean).join(" · ") })),
-    [L("I alt"), gr(sumG)])}`;
+  <div class="tabbar">${viewTabs(view, link({}).replace(/view=[^&]*&?/, "") + "&")}</div>
+  ${view === "spools" ? SPOOLS_HTML() : FILS_HTML()}`;
   const qi = $("#oQ");
   qi.oninput = () => { clearTimeout(stockOthers.t); stockOthers.t = setTimeout(async () => {
     const v = qi.value, pos = qi.selectionStart, nq = { ...q, q: v }; if (!v) delete nq.q;
