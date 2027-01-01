@@ -1929,8 +1929,9 @@ route("scan", async () => {
     // done (added / moved): say so briefly, and give the camera back
     if (r.querySelector(".card[style*='ebfbee']")) { toast(r.textContent.replace("✕", "").trim().slice(0, 120)); setTimeout(sheetClose, 1600); }
   }).observe($("#sRes"), { childList: true, subtree: false });
-  async function handle(code) {
-    if (sheetOpen && phone()) return;      // a result is open: don't read the same code again underneath it
+  // asked: the user asked for this read (photo, typed code, "Read now") – only the live camera is held back while a result is open
+  async function handle(code, asked = false) {
+    if (sheetOpen && phone() && !asked) return;      // a result is open: don't read the same code again underneath it
     if (scanBusy || (code === lastCode && Date.now() - lastAt < 4000)) return;
     scanBusy = true; lastCode = code; lastAt = Date.now();
     try { navigator.vibrate && navigator.vibrate(60); } catch {}
@@ -2042,7 +2043,7 @@ route("scan", async () => {
     }
     setTimeout(() => (scanBusy = false), 800);
   }
-  $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c); $("#sCode").value = ""; } };
+  $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c, true); $("#sCode").value = ""; } };
   $("#sStart").onclick = async () => {
     let stream = null;
     // the browser only gives the camera to a page on https:// (or localhost) – on http://<ip> say so plainly, with the way out
@@ -2110,7 +2111,7 @@ route("scan", async () => {
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         await loadOCR(); t = await KochOCR.digits(cv);
       }
-      if (t) { lastCode = ""; handle(t); } else res.innerHTML = L`<div class="card"><div class="issue warn">Kunne ikke læse stregkoden på billedet. Tag det tættere på og skarpt – eller skriv tallene under stregkoden i feltet.</div></div>`;
+      if (t) { lastCode = ""; handle(t, true); } else res.innerHTML = L`<div class="card"><div class="issue warn">Kunne ikke læse stregkoden på billedet. Tag det tættere på og skarpt – eller skriv tallene under stregkoden i feltet.</div></div>`;
     } catch (err) { res.innerHTML = `<div class="card"><div class="issue error">${esc(err.message || err)}</div></div>`; }
   };
   // K-scanner: keeps reading the frame for a hand-written K-number only (QR/barcodes are ignored meanwhile).
@@ -2166,7 +2167,7 @@ route("scan", async () => {
     const v = $("#sVid");
     if (v.videoWidth && !kOn) {
       snapPic(v, v.videoWidth, v.videoHeight);
-      try { const t = await zxBest(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t); } } catch {}
+      try { const t = await zxBest(v, v.videoWidth, v.videoHeight); if (t) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(t, true); } } catch {}
       res.innerHTML = L`<div class="card muted">🔢 Læser tallene under stregkoden…</div>`;
       try { await loadOCR(); const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d").drawImage(v, 0, 0);
         const d = await KochOCR.digits(cv); if (d) { $("#sCam").classList.remove("kmode"); lastCode = ""; return handle(d); } } catch {}
