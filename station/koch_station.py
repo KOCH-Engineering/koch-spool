@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "24"
+VERSION = "25"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -315,17 +315,32 @@ def _vnum(v):
 
 
 def _lcd(lang):
-    """The weight on the scale now, in the same seven-segment display as the app (nothing when no scale is connected)."""
+    """The weight on the scale now, in the same seven-segment display as the app: in the unit the scale is set to
+    (g, kg, oz or lb – grams from 1000 g shown as kg with three decimals), "----" and a word when the scale is off."""
     sc = read_scale(0.8)
-    if not sc.get("ok"):
-        return ""
     da = lang == "da"
-    g = sc.get("grams")
-    dig = f"{g:.0f}" if isinstance(g, (int, float)) else "----"
-    st = ("stabil" if da else "stable") if sc.get("stable", True) else ("falder til ro" if da else "settling")
     model = " ".join(x for x in ("DYMO", SCALE_MODEL.get("m", "")) if x)
+    if sc.get("ok") and sc.get("grams") is not None:
+        u = sc.get("unit") or "g"
+        v = sc.get("value") if sc.get("value") is not None else sc.get("grams")
+        if u == "g" and abs(v) >= 1000:
+            u, dig = "kg", f"{v / 1000:.3f}"
+        elif u == "g":
+            dig = f"{v:.0f}"
+        elif u == "kg":
+            dig = f"{v:.3f}"
+        else:
+            dig = f"{v:.2f}" if u == "lb" else f"{v:.1f}"
+        st = ("stabil" if da else "stable") if sc.get("stable", True) else ("bevæger sig …" if da else "moving …")
+    else:
+        u, dig = (_LAST_UNIT.get("u") or ("g", 1.0))[0], "----"       # the unit of the last weighing, as the app does
+        e = str(sc.get("error") or "")
+        st = (("for tungt" if da else "too heavy") if "capacity" in e
+              else ("tryk på vægtens tænd-knap" if da else "press the scale's power button") if "sender ikke" in e
+              else ("vægten er slukket" if da else "the scale is off"))
+        model = model if SCALE_MODEL.get("m") else "DYMO"
     return (f'<div class="lcdb"><div>{"På vægten nu" if da else "On the scale now"}</div><div class="lcd"><span class="digs"><span class="ghost">8888</span>'
-            f'<span class="dig">{html.escape(dig)}</span></span><span class="u">g</span></div><div>{html.escape(model)} · {st}</div></div>')
+            f'<span class="dig">{html.escape(dig)}</span></span><span class="u">{html.escape(u)}</span></div><div>{html.escape(model)} · {st}</div></div>')
 
 
 def _sw(lang):
