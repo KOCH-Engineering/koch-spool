@@ -1050,3 +1050,14 @@ def test_lent_spool_label_carries_owner(srv):
     sp["loan_to"] = "Kim"
     assert code()[2] == "Henrik Koch"
     assert c.get(f"/label/spool/{sid}.pdf?tape=12").status_code == 200
+
+
+def test_friends_qr_does_not_open_our_spool(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "X", "name": "Y"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid}).json()["ids"][0]
+    r = c.get("/api/lookup", params={"code": f"https://kim.example.dk/#/spool/{sid}"}).json()
+    assert r == {"kind": "foreign", "host": "kim.example.dk", "url": f"https://kim.example.dk/#/spool/{sid}"}
+    assert c.post("/api/scan/resolve", json={"code": f"https://kim.example.dk/#/spool/{sid}"}).json()["kind"] == "foreign"
+    assert c.get("/api/lookup", params={"code": f"http://testserver/#/spool/{sid}"}).json() == {"kind": "spool", "id": sid}
+    assert c.get("/api/lookup", params={"code": f"K{sid:03d}"}).json()["kind"] == "spool"

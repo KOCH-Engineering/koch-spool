@@ -3283,10 +3283,27 @@ def search_all(q: str = ""):
     return {"stock": stock[:60], "spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": cat}
 
 
+def _foreign_spool(code, request):
+    """A spool QR code (https://…/#/spool/29) made by another KOCH Spool app – a friend's label has K-numbers like ours,
+    so it must not open our own spool with the same number. Returns the other app's host, or "" when it is ours."""
+    m = re.match(r"(?i)https?://([^/#?\s]+)[^#]*#/spool/\d+", code or "")
+    if not m:
+        return ""
+    host = m.group(1).lower().split(":")[0]
+    own = {urllib.parse.urlparse(u).hostname or "" for u in (PUBLIC_URL, PUBLIC_URL_ENV, str(request.base_url)) if u}
+    own |= {(_demo_conf().get("host") or "").lower(), "localhost", "127.0.0.1"}
+    if request.headers.get("host"):
+        own.add(request.headers["host"].split(":")[0].lower())
+    return "" if host in {h.lower() for h in own if h} or re.fullmatch(r"(10|127|192\.168)\.[\d.]+", host) else host
+
+
 @app.get("/api/lookup")
-def lookup(code: str):
+def lookup(code: str, request: Request):
     """What does this code point at? Spool code (K007, or S-0007 on older labels), NFC tag id, or GTIN/EAN from the box."""
     code = code.strip()
+    other = _foreign_spool(code, request)
+    if other:
+        return {"kind": "foreign", "host": other, "url": code}
     with tx() as c:
         m = re.fullmatch(r"(?i)[sk]\s*-?\s*0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
         if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):
@@ -3506,11 +3523,14 @@ def _catalog_by_name(name):
 
 
 @app.post("/api/scan/resolve")
-def scan_resolve(body: dict = Body(...)):
+def scan_resolve(request: Request, body: dict = Body(...)):
     """What did the camera see? Returns a spool, a filament, catalog candidates or a Prusament spool."""
     code = str(body.get("code", "")).strip()
     if not code:
         raise HTTPException(400, "Tom kode")
+    other = _foreign_spool(code, request)
+    if other:
+        return {"kind": "foreign", "host": other, "url": code}
     with tx() as c:
         m = re.fullmatch(r"(?i)[sk]\s*-?\s*0*(\d+)", code) or re.search(r"#/spool/(\d+)", code)
         if m and one(c, "SELECT id FROM spools WHERE id=?", int(m.group(1))):

@@ -178,13 +178,16 @@ window.addEventListener("hashchange", (ev) => {
 const go = (h) => { if (location.hash === h) render(); else location.hash = h; };
 
 // ------------------------------------------------------------------ scan / lookup
+// a spool label from another KOCH Spool app (a friend's K029 is not our K029): say so, and don't open our spool with that number
+const foreignMsg = (r) => L`<div class="card"><div class="issue warn">Denne rulle er ikke din – labelen er lavet i en anden KOCH Spool-app (<b>${esc(r.host)}</b>). Din egen rulle med samme K-nummer er ikke åbnet.</div><div class="small" style="margin-top:var(--sp-2)"><a href="${esc(r.url)}" target="_blank" rel="noopener">Åbn i ejerens app ↗</a></div></div>`;
 $("#scan").onsubmit = async (e) => {
   e.preventDefault();
   const code = $("#scanIn").value.trim(); if (!code) return;
   try {
     const r = await api("/api/lookup?code=" + encodeURIComponent(code));
     $("#scanIn").value = "";
-    if (r.kind === "spool") go(`#/spool/${r.id}`);
+    if (r.kind === "foreign") dialog(foreignMsg(r));
+    else if (r.kind === "spool") go(`#/spool/${r.id}`);
     else if (r.kind === "filament") go(`#/filament/${r.id}`);
     else if (r.kind === "catalog") go(`#/catalog?slug=${encodeURIComponent(r.slug)}&package=${r.package}`);
   } catch { go(`#/search?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
@@ -1874,6 +1877,7 @@ route("scan", async () => {
       logLine(`${out.existing ? "↪" : "✓"} <a href="#/spool/${out.id}">${kcode(out.code, "sm")}</a> ${esc(label)} → ${esc(locName())}${out.existing ? L(" (fandtes – flyttet)") : ""}`);
       res.innerHTML = L`<div class="card" style="border-color:#b2f2bb;background:#ebfbee">✓ ${out.existing ? L("Flyttet") : L("Tilføjet")}: ${kcode(out.code, "lg")} ${esc(label)} → ${esc(locName())}.${out.existing ? "" : L`<div class="small muted">Skriv ${esc(out.code)} på rullen${String(out.code).startsWith("K") && !(b.ext_id || "").startsWith("prusament:") ? L(", eller print labelen fra 🔖 Labels") : L(" – Prusament-QR'en virker også")}.</div>`} Scan næste rulle.</div>`;
     };
+    if (r.kind === "foreign") { res.innerHTML = foreignMsg(r); scanBusy = false; return; }
     if (r.kind === "spool") {
       const s = r.spool;
       // already where you are (e.g. the camera read the same code again right after adding it): nothing to move
