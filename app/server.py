@@ -5657,7 +5657,12 @@ def _spool_label_plan(s, f, tape):
     q = min(H - 2 * m, 24 * mm)
     name = f"{f['brand']} {f['name']}".strip()
     # the K-number big and bold; the material after it, smaller and plain, so the two can't be mixed up
-    code_line = ("CODE", (spool_code(s["id"]), f["type"] or ""), 1.6)
+    # a lent spool carries its owner's name, white in a black box after the K-number, so the borrower can't mix it up with his own K-numbers
+    owner = ""
+    if s.get("loan_to"):
+        with tx() as c:
+            owner = (_meta(c, "share_name") or "").strip()
+    code_line = ("CODE", (spool_code(s["id"]), f["type"] or "", owner), 1.6)
     extra = [("Helvetica", t, 1.0) for t in _print_lines(f)] if tape > 12 else []
     if tape == 18:
         extra = extra[:2]
@@ -5673,7 +5678,8 @@ def _spool_label_plan(s, f, tape):
             sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
         def wid(fnt, t, sz):
             if fnt == "CODE":
-                return stringWidth(t[0], KFONT, sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
+                return stringWidth(t[0], KFONT, sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0) \
+                    + (stringWidth(t[2], "Helvetica-Bold", sz * 0.55) + sz * 0.9 if len(t) > 2 and t[2] else 0)
             return stringWidth(t, fnt, sz)
         width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
@@ -5711,16 +5717,29 @@ def _draw_spool_label(cv, s, f, request, tape, length):
             cv.setFont(font, sz)
         if font == "CODE":
             # K-number in a frame, so it stands out as the spool's id; the material after it, small and plain
-            code, typ = text
+            code, typ = text[0], text[1]
+            owner = text[2] if len(text) > 2 else ""
             pad, base = sz * 0.22, y + unit * w * 0.22
             cw = stringWidth(code, KFONT, sz)
             cv.setLineWidth(max(0.5, sz * 0.06))
             cap, vpad = sz * (0.70 if KFONT != "Helvetica-Bold" else 0.72), sz * 0.21   # the K's height above the baseline: the same air all round
             cv.roundRect(x, base - vpad, cw + 2 * pad, cap + 2 * vpad, sz * 0.12, stroke=1, fill=0)
             _draw_k(cv, x + pad, base, code, sz)
+            tx_ = x + cw + 2 * pad
             if typ:
                 cv.setFont("Helvetica", sz * 0.6)
-                cv.drawString(x + cw + 2 * pad, base, _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - cw - 2 * pad))
+                t2 = _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - cw - 2 * pad)
+                cv.drawString(tx_, base, t2)
+                tx_ += stringWidth(t2, "Helvetica", sz * 0.6)
+            if owner:
+                osz = sz * 0.55
+                ow = stringWidth(owner, "Helvetica-Bold", osz)
+                bx, bp = tx_ + sz * 0.3, osz * 0.35
+                if bx + ow + 2 * bp <= x + maxw:
+                    cv.roundRect(bx, base - osz * 0.28, ow + 2 * bp, osz * 1.0 + osz * 0.28, osz * 0.2, stroke=0, fill=1)
+                    cv.setFillColorRGB(1, 1, 1); cv.setFont("Helvetica-Bold", osz)
+                    cv.drawString(bx + bp, base, owner)
+                    cv.setFillColorRGB(0, 0, 0)
             continue
         cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
 
