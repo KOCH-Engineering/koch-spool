@@ -26,7 +26,8 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "25"
+VERSION = "26"
+_AUTO_UPD = {}          # when the station last started its own update because the app told of a newer version
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -389,6 +390,14 @@ class H(BaseHTTPRequestHandler):
         lat = self.headers.get("X-Station-Latest", "")
         if re.fullmatch(r"\d{1,4}", lat):
             _LAST_APP["latest"] = lat                                   # … and told us the newest station version
+            # a newer station program exists: fetch it now instead of waiting for the hourly timer (at most every 10 minutes)
+            if VERSION.isdigit() and int(lat) > int(VERSION) and time.time() - _AUTO_UPD.get("t", 0) > 600:
+                _AUTO_UPD["t"] = time.time()
+                try:
+                    subprocess.Popen(["systemctl", "start", "--no-block", "koch-station-update.service"])
+                    log(f"v{lat} is out (this is v{VERSION}) – updating by itself")
+                except Exception as e:  # noqa: BLE001
+                    log("self-update could not start:", e)
         lang = self.headers.get("X-App-Lang")
         if lang in ("da", "en") and lang != _app_lang():
             _LAST_APP["lang"] = lang                                    # … and told us its language: kept across restarts

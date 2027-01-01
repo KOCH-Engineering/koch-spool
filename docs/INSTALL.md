@@ -272,7 +272,7 @@ At the end it shows an **address** and a **key**.
 
 **4. In KOCH Spool:** Settings → Printers & devices → **KOCH Spool station** → paste the address and the key → **Save and test**. It shows the scale's weight and the reader.
 
-The station looks for a newer program by itself every hour, and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
+The station updates itself as soon as the app tells it a newer version is out (and looks by itself every hour), and Settings → Printers & devices shows its version with an "Update the station" button when a newer one is ready.
 
 **The station's own page:** open `http://koch-station` (or its IP address) in a browser – no key needed. It shows the software version and whether the DYMO scale, the NFC reader and the app server are connected, updated live. It is in the language set in the app. Settings → Printers & devices → KOCH Spool station shows its version and whether the scale and the NFC reader are connected (✓/✕).
 
