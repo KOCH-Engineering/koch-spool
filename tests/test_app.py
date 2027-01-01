@@ -985,11 +985,22 @@ def test_factory_tag_add_code(srv, monkeypatch):
 def test_connect_token_stays_on_server(srv, monkeypatch):
     s, c = srv
     seen = {}
-    def fake(path, token=None, timeout=15):
-        seen["tok"] = token or s._connect_token()
-        return (200, {"printers": [{"uuid": "u1", "name": "CoreOne+"}]}) if path == "/app/printers" else (404, None)
-    monkeypatch.setattr(s, "_connect_get", fake)
+    def fake(path, token, how, timeout=8):
+        seen.setdefault("tok", token)
+        return (200, {"printers": [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]}) if (path, how) == ("/api/printers", "X-Api-Key") else (401, None)
+    monkeypatch.setattr(s, "_connect_raw", fake)
     r = c.put("/api/connect", json={"token": " secret-connect-token "}).json()
-    assert r["set"] and r["printers"] == ["CoreOne+"] and seen["tok"] == "secret-connect-token"
+    assert r["ok"] and r["set"] and r["printers"] == ["CoreOne+"] and seen["tok"] == "secret-connect-token"
+    assert c.get("/api/connect").json()["how"] == "X-Api-Key"
+    assert c.get("/api/connect/printers").json()["items"] == [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]
     assert "secret-connect" not in c.get("/api/connect").text and "secret-connect" not in c.get("/api/export").text
     assert c.put("/api/connect", json={"token": ""}).status_code == 400
+
+
+def test_connect_refused_key_is_not_saved_and_says_why(srv, monkeypatch):
+    s, c = srv
+    monkeypatch.setattr(s, "_connect_raw", lambda path, token, how, timeout=8: (401, None))
+    r = c.put("/api/connect", json={"token": "bad"}).json()
+    assert r["ok"] is False and r["set"] is False and len(r["tried"]) == 9 and all(t["status"] == 401 for t in r["tried"])
+    assert not c.get("/api/connect").json()["set"]
+    assert "ikke gemt" in c.get("/api/log?area=printer").text

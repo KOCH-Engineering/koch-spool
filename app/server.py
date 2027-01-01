@@ -120,7 +120,7 @@ MIGRATE = [("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEX
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
-           ("printers", "max_chamber", "INTEGER"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"), ("spools", "nfc", "TEXT DEFAULT ''"), ("spools", "nfc_info", "TEXT DEFAULT ''"),
+           ("printers", "max_chamber", "INTEGER"), ("printers", "connect_uuid", "TEXT DEFAULT ''"), ("locations", "room_id", "INTEGER"), ("spools", "ext_id", "TEXT"), ("spools", "nfc", "TEXT DEFAULT ''"), ("spools", "nfc_info", "TEXT DEFAULT ''"),
            ("spools", "label_q", "INTEGER DEFAULT 0"), ("print_runs", "shared", "REAL"),
            ("spools", "loan_to", "TEXT DEFAULT ''"), ("spools", "loan_since", "REAL"), ("spools", "loan_out_g", "REAL"), ("locations", "area_id", "INTEGER"), ("spools", "batch", "TEXT DEFAULT ''")]   # label print queue: 0 = no, 1 = queued and ticked, 2 = queued, not ticked
 
@@ -1078,12 +1078,15 @@ def _connect_token():
         return _meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN", "")
 
 
-def _connect_get(path, token=None, timeout=15):
-    """GET from Prusa Connect with the user's access token. Returns (status, json or None)."""
-    token = token or _connect_token()
-    if not token:
-        raise HTTPException(400, "~Prusa Connect er ikke sat op – læg en adgangsnøgle ind under Indstillinger → Printere og enheder")
-    req = urllib.request.Request(CONNECT + path, headers={"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": "KOCH Spool"})
+# Prusa Connect has no documented personal API key, so the ways a key can be sent are tried in turn and the one that answers is remembered
+_CONNECT_HOW = (("Bearer", lambda t: {"Authorization": f"Bearer {t}"}), ("X-Api-Key", lambda t: {"X-Api-Key": t}), ("Token", lambda t: {"Token": t}))
+_CONNECT_PATHS = ("/app/printers", "/api/printers", "/api/v1/printers")
+
+
+def _connect_raw(path, token, how, timeout=8):
+    hdr = dict(dict(_CONNECT_HOW)[how](token), Accept="application/json")
+    hdr["User-Agent"] = "KOCH Spool"
+    req = urllib.request.Request(CONNECT + path, headers=hdr)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, json.loads(r.read(4_000_000) or b"null")
@@ -1093,47 +1096,107 @@ def _connect_get(path, token=None, timeout=15):
         return 0, None
 
 
+def _connect_get(path, token=None, timeout=15):
+    """GET from Prusa Connect with the saved key, sent the way that answered when it was tested. Returns (status, json or None)."""
+    token = token or _connect_token()
+    if not token:
+        raise HTTPException(400, "~Prusa Connect er ikke sat op – læg en adgangsnøgle ind under Indstillinger → Printere og enheder")
+    with tx() as c:
+        how = _meta(c, "connect_how") or "Bearer"
+    return _connect_raw(path, token, how if how in dict(_CONNECT_HOW) else "Bearer", timeout)
+
+
+def _connect_items(js):
+    items = js.get("printers") if isinstance(js, dict) else js
+    return items if isinstance(items, list) else None
+
+
+def _connect_probe(token):
+    """Try every way of sending the key on every printer-list path. Returns (path, how, items, tried)."""
+    tried = []
+    for how, _ in _CONNECT_HOW:
+        for path in _CONNECT_PATHS:
+            st, js = _connect_raw(path, token, how)
+            items = _connect_items(js) if st == 200 else None
+            tried.append({"path": path, "how": how, "status": st, "ok": items is not None})
+            if items is not None:
+                return path, how, items, tried
+    return None, None, None, tried
+
+
 def _connect_printers(token=None):
-    """The printers the token sees – Connect's app API first, then its /api path (which of them a personal token
-    may use is not documented, so both are tried and the one that answers is remembered)."""
-    for path in ("/app/printers", "/api/printers", "/api/v1/printers"):
-        st, js = _connect_get(path, token)
-        if st == 200 and js is not None:
-            items = js.get("printers") if isinstance(js, dict) else js
-            if isinstance(items, list):
-                return path, items
-        if st in (401, 403):
-            raise HTTPException(401, "~Prusa Connect afviste nøglen – lav en ny under Settings → API Access")
+    """The printers the saved key sees, on the path and in the way that answered when it was saved."""
+    with tx() as c:
+        path = _meta(c, "connect_path") or "/app/printers"
+    st, js = _connect_get(path, token)
+    items = _connect_items(js) if st == 200 else None
+    if items is not None:
+        return path, items
+    if st in (401, 403):
+        raise HTTPException(401, "~Prusa Connect afviste nøglen – lav en ny under Settings → API Access")
     raise HTTPException(502, "~Prusa Connect svarede ikke på printerlisten")
+
+
+def _pc_out(p):
+    return {"uuid": str(p.get("uuid") or p.get("id") or ""), "name": str(p.get("name") or p.get("printer_name") or "?"), "sn": str(p.get("sn") or p.get("serial") or "")}
+
+
+def _tried_txt(tried):
+    return ", ".join(f"{t['how']} {t['path']}: {t['status'] or 'intet svar'}" for t in tried)
 
 
 @app.get("/api/connect")
 def connect_get():
     with tx() as c:
-        return {"set": bool(_meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN")), "path": _meta(c, "connect_path") or ""}
+        return {"set": bool(_meta(c, "connect_token") or os.environ.get("PRUSA_CONNECT_TOKEN")), "path": _meta(c, "connect_path") or "",
+                "how": _meta(c, "connect_how") or "", "tested": _meta(c, "connect_tested") or ""}
 
 
 @app.put("/api/connect")
 def connect_put(body: dict = Body(...)):
-    """Save (and test) the Prusa Connect access token. It stays on the server – never sent back, never in a backup."""
+    """Test the Prusa Connect access key and save it only if Connect accepts it. It stays on the server – never sent back,
+    never in a backup. A failed test answers 200 with ok=false and what each attempt got, so the card can show it."""
     tok = re.sub(r"\s+", "", str(body.get("token") or ""))
-    if tok == "" and body.get("clear"):
+    if body.get("clear"):
         with tx() as c:
-            _set_meta(c, "connect_token", ""); _set_meta(c, "connect_path", "")
-        return {"set": False}
+            for k in ("connect_token", "connect_path", "connect_how", "connect_tested"):
+                _set_meta(c, k, "")
+        applog("printer", "Prusa Connect: nøglen er fjernet")
+        return {"set": False, "ok": True}
     if not tok:
         raise HTTPException(400, "~Indsæt adgangsnøglen fra Prusa Connect")
-    path, items = _connect_printers(tok)
+    path, how, items, tried = _connect_probe(tok)
+    if items is None:
+        applog("printer", f"Prusa Connect: nøglen blev ikke godtaget og er ikke gemt ({_tried_txt(tried)})", "warn")
+        with tx() as c:
+            was = bool(_meta(c, "connect_token"))
+        return {"set": was, "ok": False, "tried": tried}
+    when = time.strftime("%H:%M")
     with tx() as c:
-        _set_meta(c, "connect_token", tok); _set_meta(c, "connect_path", path)
-    applog("printer", f"Prusa Connect sat op: {len(items)} printer(e)")
-    return {"set": True, "printers": [str(p.get("name") or p.get("printer_name") or "?") for p in items]}
+        _set_meta(c, "connect_token", tok); _set_meta(c, "connect_path", path); _set_meta(c, "connect_how", how); _set_meta(c, "connect_tested", when)
+    applog("printer", f"Prusa Connect sat op ({how} {path}): {len(items)} printer(e)")
+    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
 
 
 @app.post("/api/connect/test")
 def connect_test():
     path, items = _connect_printers()
-    return {"set": True, "printers": [str(p.get("name") or p.get("printer_name") or "?") for p in items]}
+    when = time.strftime("%H:%M")
+    with tx() as c:
+        _set_meta(c, "connect_tested", when)
+    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+
+
+@app.get("/api/connect/printers")
+def connect_printer_list():
+    """The printers in Prusa Connect (uuid, name, serial number) – for choosing which one a printer here is."""
+    if not _connect_token():
+        return {"set": False, "items": []}
+    try:
+        _, items = _connect_printers()
+    except HTTPException as e:
+        return {"set": True, "items": [], "error": e.detail}
+    return {"set": True, "items": [_pc_out(p) for p in items]}
 
 
 @app.get("/api/diag/connect")
@@ -3427,7 +3490,7 @@ def scan_add(body: dict = Body(...)):
 
 # ------------------------------------------------------------------ printers
 P_FIELDS = ["name", "model", "tools", "nozzle_d", "hardened", "max_nozzle", "max_bed", "enclosed", "filter", "diameter", "notes",
-            "link_url", "link_auth", "link_user", "link_secret", "auto_config", "max_chamber"]
+            "link_url", "link_auth", "link_user", "link_secret", "auto_config", "max_chamber", "connect_uuid"]
 
 
 def _printer_public(p):
@@ -4707,6 +4770,7 @@ def poll_printer(p):
 
 
 _synced: dict = {}
+_cfg_fail: dict = {}
 
 
 def _poller():
@@ -4720,8 +4784,12 @@ def _poller():
                     _synced[p["id"]] = time.time()
                     try:
                         sync_printer_config(p)
+                        if _cfg_fail.pop(p["id"], None):
+                            applog("printer", f"{p['name']}: printerens opsætning kan læses igen")
                     except Exception as e:  # noqa: BLE001
-                        applog("printer", f"{p['name']}: kunne ikke læse printerens opsætning: {e}", "warn")
+                        if p["id"] not in _cfg_fail:      # once when it stops answering (usually switched off), not every half hour
+                            _cfg_fail[p["id"]] = 1
+                            applog("printer", f"{p['name']}: kunne ikke læse printerens opsætning: {e}", "warn")
         except Exception as e:  # noqa: BLE001
             applog("printer", f"Printer-status fejlede: {e}", "error")
         time.sleep(int(os.environ.get("PRINTER_POLL", "10")))
