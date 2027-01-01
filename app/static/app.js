@@ -2256,20 +2256,19 @@ async function connectSettings() {
   const card = $("#pcCard"); if (!card) return;
   const draw = (r, fail) => {
     const on = !!r.set && !r.change;
-    const body = on ? `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
+    const body = (on ? `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
         ${r.error ? `<div class="pcfail"><b>✕</b> ${esc(LS(r.error))}</div>` : ""}
         <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)"><button class="sm" id="pcTest">${L("Test igen")}</button><button class="sm del" id="pcOut">${L("Log ud")}</button></div>`
-      : `<ol class="pcsteps small">
-          <li><button type="button" class="pri sm" id="pcLogin">${L("Log ind hos Prusa")} ↗</button> ${L("– Prusas egen loginside åbner i et nyt faneblad. Log ind som du plejer.")}</li>
-          <li>${L("Kopiér hele adressen fra adresselinjen med det samme, når du er logget ind (den begynder med connect.prusa3d.com/login/auth-callback).")}</li>
-          <li><form id="pcForm" class="row" style="gap:var(--sp-2);flex-wrap:nowrap;margin-top:var(--sp-1)" autocomplete="off"><input name="url" style="flex:1;min-width:0" aria-label="${esc(L("Adressen fra adresselinjen"))}"><button class="pri ctl">${L("Forbind")}</button></form></li></ol>
-        <div class="small muted">${L("Appen ser aldrig din adgangskode. Den gemmer kun et login, der fornyer sig selv – på serveren, aldrig i backup. Det er ikke en officiel Prusa-løsning og kan holde op med at virke.")}</div>
-        ${fail ? `<div class="pcfail"><b>✕ ${L("Ikke forbundet")}</b> – ${esc(LS(fail))}</div>` : ""}`;
+      : r.otp ? `<form id="pcOtp" class="row" style="gap:var(--sp-2);flex-wrap:nowrap;margin-top:var(--sp-2)" autocomplete="off"><label class="f" style="flex:0 0 11rem">${L("6-cifret kode fra din authenticator")}<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label><button class="pri ctl" style="align-self:flex-end">${L("Forbind")}</button><button type="button" class="ctl" id="pcBack" style="align-self:flex-end">${L("Fortryd")}</button></form>`
+      : `<form id="pcForm" class="row" style="gap:var(--sp-2);margin-top:var(--sp-2);align-items:flex-end" autocomplete="off"><label class="f" style="flex:1 1 12rem;min-width:0">${L("E-mail til din Prusa-konto")}<input name="email" type="email" autocomplete="off" required></label><label class="f" style="flex:1 1 10rem;min-width:0">${L("Kodeord")}<input name="password" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore required></label><button class="pri ctl">${L("Log ind hos Prusa")}</button></form>
+        <div class="small muted" style="margin-top:var(--sp-1)">${L("Appen logger ind hos Prusa, som Prusa Connects egen side gør. Adgangskoden sendes kun videre til Prusa og gemmes ikke – appen gemmer kun et login, der fornyer sig selv, på serveren og aldrig i backup. Det er ikke en officiel Prusa-løsning og kan holde op med at virke.")}</div>`) + (fail ? `<div class="pcfail"><b>✕ ${L("Ikke logget ind")}</b> – ${esc(LS(fail))}</div>` : "");
     card.innerHTML = `<div class="row sp"><b>Prusa Connect</b>${on ? stPill(true, L("Forbundet")) : `<span class="pill none">${L("Ikke logget ind")}</span>`}</div><div class="small muted">${L("læser hvilket filament printerens NFC-læser har set – kun læsning")}</div>${body}`;
-    if ($("#pcLogin")) $("#pcLogin").onclick = async () => { const w = window.open("about:blank", "_blank"); try { const x = await post("/api/connect/login", {}); if (w) w.location = x.url; else location.href = x.url; } catch (e) { if (w) w.close(); toast(e.message, true); } };
-    const f = $("#pcForm");
-    if (f) f.onsubmit = async (e) => { e.preventDefault(); const bt = f.querySelector("button"); bt.disabled = true; bt.textContent = L("Tester …");
-      try { const x = await post("/api/connect/finish", { url: f.url.value }); toast(L("Prusa Connect forbundet")); draw(x); } catch (er) { draw({ set: false }, er.message); } };
+    const f = $("#pcForm"), fo = $("#pcOtp");
+    const go = async (form, data) => { const bt = form.querySelector("button.pri"); bt.disabled = true; bt.textContent = L("Logger ind …");
+      try { const x = await post("/api/connect/signin", data); if (x.need_otp) return draw({ set: false, otp: true }); toast(L("Prusa Connect forbundet")); draw(x); }
+      catch (er) { draw({ set: false, otp: !!fo }, er.message); } };
+    if (f) f.onsubmit = (e) => { e.preventDefault(); go(f, { email: f.email.value, password: f.password.value }); };
+    if (fo) { fo.otp.focus(); fo.onsubmit = (e) => { e.preventDefault(); go(fo, { otp: fo.otp.value }); }; $("#pcBack").onclick = () => draw({ set: false }); }
     if ($("#pcTest")) $("#pcTest").onclick = () => test(r);
     if ($("#pcOut")) $("#pcOut").onclick = async () => { if (await confirmDlg(L("Log ud af Prusa Connect?"), L("Log ud"))) draw(await run(() => put("/api/connect", { clear: true }), L("Logget ud"))); };
   };

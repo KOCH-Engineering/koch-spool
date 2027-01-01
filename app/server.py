@@ -1214,6 +1214,105 @@ def connect_login_finish(body: dict = Body(...)):
     return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
 
 
+_signin: dict = {}   # one sign-in in progress (cookies and the 2FA page), kept in memory for a few minutes – never the password
+
+
+class _StopAtCallback(urllib.request.HTTPRedirectHandler):
+    """Follow Prusa's redirects, but stop at Connect's auth-callback: the code in it is ours to exchange."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if "/login/auth-callback" in newurl:
+            raise _Callback(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+class _Callback(Exception):
+    def __init__(self, url):
+        self.url = url
+
+
+def _signin_open(opener, url, data=None, referer=None):
+    hdr = {"User-Agent": "Mozilla/5.0 (KOCH Spool)", "Accept": "text/html,application/xhtml+xml"}
+    if referer:
+        hdr.update(Referer=referer, Origin="https://account.prusa3d.com")
+    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode() if data is not None else None, headers=hdr)
+    try:
+        with opener.open(req, timeout=20) as r:
+            return r.geturl(), r.read(2_000_000).decode("utf-8", "replace"), None
+    except _Callback as cb:
+        return cb.url, "", cb.url
+
+
+def _form_field(html, name):
+    m = re.search(r'name="%s" value="([^"]*)"' % re.escape(name), html)
+    return html_lib.unescape(urllib.parse.unquote(m.group(1))) if m else ""
+
+
+def _signin_done(cb_url, verifier):
+    code = (urllib.parse.parse_qs(urllib.parse.urlparse(cb_url).query).get("code") or [""])[0]
+    if not code:
+        raise HTTPException(400, "~Prusa sendte ingen kode tilbage – prøv igen")
+    st, js = _oauth_post({"grant_type": "authorization_code", "client_id": PRUSA_CLIENT, "code": code, "code_verifier": verifier, "redirect_uri": PRUSA_REDIRECT})
+    if st != 200 or not js or not js.get("access_token"):
+        applog("printer", f"Prusa Connect: login fejlede ved kode-byttet ({st})", "warn")
+        raise HTTPException(400, "~Prusa godtog ikke login – prøv igen")
+    _oauth_save(js)
+    _signin.clear()
+    _, items = _connect_printers()
+    when = time.strftime("%H:%M")
+    with tx() as c:
+        _set_meta(c, "connect_tested", when)
+    applog("printer", f"Prusa Connect: logget ind – {len(items)} printer(e)")
+    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+
+
+@app.post("/api/connect/signin")
+def connect_signin(body: dict = Body(...)):
+    """Sign in to the Prusa account from the server, the way Prusa Connect's own web page does (OAuth with PKCE).
+    Step 1: email + password. If Prusa asks for the 6-digit code, the answer says so, and step 2 sends {otp}.
+    The password is passed on to account.prusa3d.com and never stored or logged."""
+    otp = re.sub(r"\s+", "", str(body.get("otp") or ""))
+    if otp and _signin.get("html") and time.time() - _signin.get("t", 0) < 300:
+        html, url = _signin["html"], _signin["url"]
+        fm = re.search(r'name="([^"]+)"[^>]*autocomplete="one-time-code"', html)
+        url2, html2, cb = _signin_open(_signin["opener"], url, {"csrfmiddlewaretoken": _form_field(html, "csrfmiddlewaretoken"), "next": _form_field(html, "next"),
+                                                                 (fm.group(1) if fm else "otp_token"): otp}, referer=url)
+        if cb:
+            return _signin_done(cb, _signin["verifier"])
+        _signin.update(url=url2, html=html2, t=time.time())
+        raise HTTPException(400, "~Koden blev ikke godtaget – skriv den nye kode fra din authenticator")
+    email, pw = str(body.get("email") or "").strip(), str(body.get("password") or "")
+    if not email or not pw:
+        raise HTTPException(400, "~Skriv e-mail og adgangskode til din Prusa-konto")
+    verifier = base64.urlsafe_b64encode(os.urandom(48)).rstrip(b"=").decode()
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    import http.cookiejar
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), _StopAtCallback())
+    q = urllib.parse.urlencode({"response_type": "code", "client_id": PRUSA_CLIENT, "redirect_uri": PRUSA_REDIRECT, "code_challenge_method": "S256", "code_challenge": challenge})
+    try:
+        url, html, cb = _signin_open(opener, f"{PRUSA_AUTH}?{q}")
+        if cb:
+            return _signin_done(cb, verifier)
+        csrf = _form_field(html, "csrfmiddlewaretoken")
+        if not csrf:
+            applog("printer", f"Prusa Connect: Prusas loginside så anderledes ud end ventet ({url[:80]})", "warn")
+            raise HTTPException(502, "~Prusas loginside så anderledes ud end ventet – login virker måske ikke længere")
+        url2, html2, cb = _signin_open(opener, url, {"csrfmiddlewaretoken": csrf, "next": _form_field(html, "next"), "email": email, "password": pw}, referer=url)
+    except urllib.error.URLError as e:
+        raise HTTPException(502, "~Kunne ikke nå Prusas loginside") from e
+    finally:
+        pw = ""
+    if cb:
+        return _signin_done(cb, verifier)
+    if "/login/totp" in url2 or 'autocomplete="one-time-code"' in html2:
+        _signin.clear(); _signin.update(opener=opener, url=url2, html=html2, verifier=verifier, t=time.time())
+        return {"ok": False, "need_otp": True}
+    if 'invalid-feedback' in html2 or "/login" in url2:
+        applog("printer", "Prusa Connect: Prusa afviste e-mail eller adgangskode", "warn")
+        raise HTTPException(400, "~Prusa afviste e-mail eller adgangskode")
+    applog("printer", f"Prusa Connect: login endte et uventet sted ({url2[:80]})", "warn")
+    raise HTTPException(502, "~Login endte et uventet sted – login virker måske ikke længere")
+
+
 @app.put("/api/connect")
 def connect_put(body: dict = Body(...)):
     """Sign out of Prusa Connect (forget the tokens)."""

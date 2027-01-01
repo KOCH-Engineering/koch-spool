@@ -1015,3 +1015,24 @@ def test_connect_refresh_when_expired(srv, monkeypatch):
     with pytest.raises(Exception):
         s._connect_token()
 
+
+
+def test_connect_signin_with_2fa(srv, monkeypatch):
+    s, c = srv
+    steps = iter([
+        ("https://account.prusa3d.com/login/", '<input name="csrfmiddlewaretoken" value="c1"><input name="next" value="/o/authorize/%3Fx">', None),
+        ("https://account.prusa3d.com/login/totp/", '<input name="csrfmiddlewaretoken" value="c2"><input name="otp_token" autocomplete="one-time-code">', None),
+        ("https://connect.prusa3d.com/login/auth-callback?code=Zz9", "", "https://connect.prusa3d.com/login/auth-callback?code=Zz9"),
+    ])
+    posted = []
+    def fake_open(opener, url, data=None, referer=None):
+        posted.append(data)
+        return next(steps)
+    monkeypatch.setattr(s, "_signin_open", fake_open)
+    monkeypatch.setattr(s, "_oauth_post", lambda d: (200, {"access_token": "a", "refresh_token": "r", "expires_in": 3600}))
+    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, [{"uuid": "u", "name": "CoreOne+"}]))
+    r = c.post("/api/connect/signin", json={"email": "a@b.dk", "password": "pw-secret"}).json()
+    assert r == {"ok": False, "need_otp": True} and posted[1]["password"] == "pw-secret" and posted[1]["next"] == "/o/authorize/?x"
+    r = c.post("/api/connect/signin", json={"otp": "123 456"}).json()
+    assert r["ok"] and r["printers"] == ["CoreOne+"] and posted[2]["otp_token"] == "123456"
+    assert "pw-secret" not in c.get("/api/log?area=printer").text
