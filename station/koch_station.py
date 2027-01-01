@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "21"
+VERSION = "22"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -253,7 +253,8 @@ h1{font-size:1.35rem;margin:0}.sw{display:flex;gap:.4rem;align-items:center;marg
 .v{display:inline-flex;align-items:center;box-sizing:border-box;height:20px;padding:2px 7px 0;line-height:1;font-family:"B612 Mono",ui-monospace,monospace;font-weight:700;font-size:12.5px;letter-spacing:.03em;background:#1f2933;color:#fff;border-radius:6px;white-space:nowrap}
 .p{display:inline-flex;align-items:center;gap:.3rem;border-radius:99px;padding:.05rem .55rem;font-size:.8rem;font-weight:600;white-space:nowrap;background:#e6f6ea;color:#2b8a3e;justify-self:start}.p.off{background:#fde8ef;color:#a61e4d}.p.up{background:#fff3e0;color:#b35c00}
 .dev{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);gap:.45rem .7rem;align-items:center;margin:0 0 1rem}.dev b{white-space:nowrap;font-weight:600}.dev .t{color:#6b7682;font-size:.9rem;min-width:0;overflow-wrap:anywhere}.d{flex:0 0 auto;width:.95em;height:.95em}
-@media (max-width:520px){.dev .t:empty{display:none}.dev{grid-template-columns:max-content max-content}.dev .t{grid-column:2/-1;margin-top:-.35rem;white-space:normal}}
+.dev .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.path{white-space:nowrap}
+@media (max-width:520px){body{place-items:start center}.c{padding:1.1rem 1rem;margin:.6rem}.path{font-size:.86rem}.dev{gap:.45rem .5rem}}
 p{margin:.5rem 0;line-height:1.45}.path{display:inline-block;margin-top:.15rem}.path span{white-space:nowrap}.m{color:#6b7682;font-size:.9rem}a{color:#b8470a}</style></head><body><div class="c">
 <img class="logo" alt="KOCH Spool" src="data:image/svg+xml;base64,{logo}">
 <h1>KOCH Spool station</h1>
