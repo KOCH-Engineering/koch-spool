@@ -564,18 +564,35 @@ function jobUse(p) {
     <div class="small muted">${rows.some((r) => !r.sp) ? L("Vælg rullen i værktøjet, så trækkes forbruget fra, når printet slutter.") : L("Trækkes fra rullerne af sig selv, når printet slutter.")}</div></div>`;
 }
 // which spool sits in the printer (per tool on INDX): used to take filament off automatically when a print ends
+// what the printer read from a spool's NFC tag (Prusa Connect), against the spool mounted here: a box when they don't
+// fit, with the spool(s) that do; a small "✓ NFC tag" under a spool the printer has confirmed
+function nfcNotes(p) {
+  const ld = (LOADED || []).find((x) => x.printer_id === p.id); if (!ld) return { warn: "", ok: {} };
+  const multi = (p.tools || 1) > 1, m = p.mounted || [], ok = {};
+  const warn = ld.tools.filter((t) => t.nfc).map((t) => {
+    const here = m.find((x) => +x.tool === t.tool + 1);
+    if (t.confirmed && here && here.id === t.confirmed.id) { ok[t.tool + 1] = true; return ""; }
+    const what = `${sw(t.color)} <b>${esc(t.name)}</b>`;
+    const msg = here ? L`Printeren har læst ${what} fra NFC-tagget${multi ? ` (T${t.tool + 1})` : ""} – ikke ${here.code}.` : L`Printeren har læst ${what} fra NFC-tagget${multi ? ` (T${t.tool + 1})` : ""} – ingen rulle er sat i.`;
+    const btns = (t.confirmed ? [t.confirmed] : t.candidates).map((x) => `<button type="button" class="sm pri" data-nset="${p.id}" data-tool="${t.tool}" data-sid="${x.id}" data-inst="${esc(t.instance || "")}">${L("Det er")} ${kcode(x.code, "sm")}${x.remaining_g != null ? " · " + Math.round(x.remaining_g) + " g" : ""}</button>`).join("");
+    return `<div class="nfcw small">${here ? `<div class="nfcw-h">${stPill(false, L("passer ikke"))}</div>` : ""}${msg}
+      <div class="row">${btns}<button type="button" class="sm" data-nchg="${p.id}" data-tool="${t.tool}" data-inst="${esc(t.instance || "")}">${btns ? L("Vælg en anden") : L("Vælg rullen")}</button></div></div>`;
+  }).join("");
+  return { warn, ok };
+}
 function mountedBlock(p) {
-  const m = p.mounted || [], multi = (p.tools || 1) > 1;
+  const m = p.mounted || [], multi = (p.tools || 1) > 1, nn = nfcNotes(p);
   const line = (x) => L`<div class="item" style="padding:.3rem .4rem">${sw(x.color)}<div class="grow small" style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(x.code + " " + x.name)}">${multi ? `<b>T${x.tool}</b> · ` : ""}<a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a> ${esc(x.name)}</div><span class="small muted" style="white-space:nowrap">${gr(x.remaining_g)}</span><button class="sm" data-mnt="${p.id}" data-tool="${x.tool}">Skift</button></div>`;
   if (multi) {
     // INDX (4 or 8 tools): one small tile per tool, chosen from the stock – until the printer can read the spools itself. Tap a tile to change it.
     const slot = (t) => { const x = m.find((y) => +y.tool === t);
       return x ? `<button type="button" class="slot" data-mnt="${p.id}" data-tool="${t}" title="${esc(x.code + " " + x.name)}"><b>T${t}</b>${sw(x.color)}${kcode(x.code, "sm")}<span class="nm">${esc(x.name)}</span><span class="muted">${gr(x.remaining_g)}</span></button>`
         : L`<button type="button" class="slot empty" data-mnt="${p.id}" data-tool="${t}"><b>T${t}</b><span class="muted">+ vælg rulle</span></button>`; };
-    return L`<div style="margin-top:var(--sp-2)"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div></div>`;
+    return L`<div style="margin-top:var(--sp-2)"><div class="small muted">Ruller i værktøjerne (${m.length} af ${p.tools}) – tryk for at skifte:</div><div class="slots">${Array.from({ length: p.tools }, (_, i) => slot(i + 1)).join("")}</div>${nn.warn}</div>`;
   }
-  return `<div style="margin-top:var(--sp-2)">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
-    ${!m.length || multi ? L`<button class="sm" style="margin-top:var(--sp-2)" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
+  return `<div style="margin-top:var(--sp-2)">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : nn.warn ? "" : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
+    ${m.length && nn.ok[m[0].tool] ? `<div class="small" style="margin-top:var(--sp-1)">${stPill(true, L("NFC-tag"))} <span class="muted">${L("læst af printeren")}</span></div>` : ""}${nn.warn}
+    ${(!m.length && !nn.warn) || multi ? L`<button class="sm" style="margin-top:var(--sp-2)" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
 }
 async function mountDialog(pid, tool, tools, inst = "") {
   const all = (await api("/api/spools")).filter((x) => x.status === "active");
@@ -663,13 +680,20 @@ route("overview", async () => {
     $$("[data-fclr]").forEach((b) => (b.onclick = async () => { await post(`/api/printers/${b.dataset.fclr}/finished/clear`); refresh(); }));
     $$("[data-rate]").forEach((b) => (b.onclick = () => quickRate(+b.dataset.rate, +b.dataset.v, refresh)));
     $$("[data-mnt]").forEach((b) => (b.onclick = () => { const pp = ps.find((x) => x.id === +b.dataset.mnt) || {}; mountDialog(+b.dataset.mnt, b.dataset.tool, pp.tools || 1); }));
+    $$("[data-nset]").forEach((b) => (b.onclick = async () => { await run(() => post(`/api/printers/${b.dataset.nset}/tool`, { tool: +b.dataset.tool, spool_id: +b.dataset.sid, instance: b.dataset.inst }), L("Rullen er sat i")); await loadLoaded(); refresh(); }));
+    $$("[data-nchg]").forEach((b) => (b.onclick = () => { const pp = ps.find((x) => x.id === +b.dataset.nchg) || {}; mountDialog(+b.dataset.nchg, +b.dataset.tool + 1, pp.tools || 1, b.dataset.inst); }));
     $$("[data-fundo]").forEach((b) => (b.onclick = async () => { if (!(await confirmDlg(L("Læg filamentet tilbage på rullen og slet print-loggen for dette print?"), L("Ja, fortryd")))) return;
       await run(() => del(`/api/jobs/${b.dataset.fundo}?restore=true`), L("Fortrudt")); await post(`/api/printers/${b.dataset.fp}/finished/clear`); refresh(); }));
   };
   const refresh = async () => { const el = $("#pcards"); if (!el) return; try { const p2 = await api("/api/printers/status"); el.innerHTML = p2.map(printerCard).join(""); hook(); } catch {} };
   hook();
+  // what the printers read from the spools' NFC tags (Prusa Connect) – fetched after the page shows, then every minute
+  const loadLoaded = async () => { try { if (!VERSION.demo) LOADED = (await api("/api/printers/loaded")).items || []; } catch {} };
+  if (ps.some((p) => p.linked)) loadLoaded().then(refresh);
+  let ldTick = 0;
   clearInterval(statusTimer);
-  if (ps.some((p) => p.linked)) statusTimer = setInterval(() => (location.hash.replace(/^#\/?/, "") === "" ? refresh() : clearInterval(statusTimer)), 10000);
+  if (ps.some((p) => p.linked)) statusTimer = setInterval(() => { if (location.hash.replace(/^#\/?/, "") !== "") { clearInterval(statusTimer); return; }
+    if (++ldTick % 6 === 0) loadLoaded().then(refresh); else refresh(); }, 10000);
 });
 
 // ------------------------------------------------------------------ filaments

@@ -774,3 +774,6 @@ a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decorat
 .pfr .pill,.pfr button{white-space:nowrap}
 .pfe{margin-top:.2rem}
 @media (max-width:400px){.pfr .nm .br{display:none}}
+/* Overview: the spool the printer read from the NFC tag does not fit the one mounted here */
+.nfcw{margin-top:var(--sp-2);padding:.55rem .7rem;border:1px solid #f3c98b;background:#fff6e8;border-radius:10px}
+.nfcw-h{margin-bottom:.35rem}.nfcw .row{margin-top:var(--sp-2);gap:.4rem;flex-wrap:wrap}.nfcw .sw{vertical-align:-2px}.nfcw button{white-space:nowrap}

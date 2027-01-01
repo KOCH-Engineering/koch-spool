@@ -1127,3 +1127,27 @@ def test_printer_loaded_matches_by_name_and_size(srv, monkeypatch):
     monkeypatch.setattr(s, "_connect_slicer", lambda: {"printers": [{"uuid": "U9", "tools": {"0": {"material_package_instance": mpi}}}]})
     t = c.get("/api/printers/loaded").json()["items"][0]["tools"][0]
     assert [x["id"] for x in t["candidates"]] == [one_kg] and big != one_kg     # the 2 kg spool can't be the 1 kg tag's spool
+
+
+def test_printer_loaded_ties_tag_to_mounted_spool_that_fits(srv, monkeypatch):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG"}).json()["id"]
+    other = c.post("/api/filaments", json={"brand": "3DSUPREME", "name": "PETG Sort", "type": "PETG"}).json()["id"]
+    k30 = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 1047}).json()["ids"][0]
+    k29 = c.post("/api/spools", json={"filament_id": other, "remaining_g": 1000}).json()["ids"][0]
+    pid = c.post("/api/printers", json={"name": "P", "model": "CORE One", "tools": 1}).json()["id"]
+    with s.tx() as cx:
+        cx.execute("UPDATE printers SET link_info=? WHERE id=?", (s.json.dumps({"summary": {"serial": "SN7"}}), pid))
+    mpi = {"uuid": "bb", "is_from_nfc": True, "actual_netto_full_weight": 1046,
+           "package": {"material": {"name": "PETG Prusa Orange", "type": "PETG", "brand": {"name": "Prusament"}}}}
+    monkeypatch.setattr(s, "connect_get", lambda: {"set": True})
+    monkeypatch.setattr(s, "_connect_printers", lambda token=None: ("/app/printers", [{"uuid": "U7", "sn": "SN7"}]))
+    monkeypatch.setattr(s, "_connect_slicer", lambda: {"printers": [{"uuid": "U7", "tools": {"0": {"material_package_instance": mpi}}}]})
+    c.put(f"/api/printers/{pid}/mounted", json={"tool": 1, "spool_id": k29})       # the wrong spool, by hand
+    t = c.get("/api/printers/loaded").json()["items"][0]["tools"][0]
+    assert t["confirmed"] is None and t["mounted_id"] == k29 and [x["id"] for x in t["candidates"]] == [k30]   # → "doesn't fit"
+    c.put(f"/api/printers/{pid}/mounted", json={"tool": 1, "spool_id": k30})       # the right one, by hand
+    t = c.get("/api/printers/loaded").json()["items"][0]["tools"][0]
+    assert t["confirmed"]["id"] == k30                                             # tied to the tag by itself
+    with s.tx() as cx:
+        assert s.one(cx, "SELECT connect_instance FROM spools WHERE id=?", k30)["connect_instance"] == "bb"

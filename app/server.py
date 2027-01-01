@@ -1453,6 +1453,13 @@ def _loaded_tool(c, pid, idx, mpi, assigned):
         cap = (full + 30) if isinstance(full, (int, float)) else None
         out["candidates"] = [sp(r) for r in cands if not r["connect_instance"]          # a spool already tied to another tag is not this one
                              and (cap is None or r["remaining_g"] is None or r["remaining_g"] <= cap)]
+        m = assigned.get(str(idx))
+        hit = next((x for x in out["candidates"] if x["id"] == m), None)
+        if hit and inst:                # the spool mounted here by hand is one that fits the tag: that is the user's choice – tie the tag to it
+            c.execute("UPDATE spools SET connect_instance=? WHERE id=?", (inst, m))
+            out["confirmed"], out["candidates"] = hit, []
+            return out
+    out["mounted_id"] = assigned.get(str(idx))      # what is mounted here now (may not be what the tag says)
     a = assigned.get(str(idx))
     if a and not inst:                  # mounted by hand in a tool without NFC: it stays until changed
         r = c.execute(q + " AND s.id=?", (a,)).fetchone()
