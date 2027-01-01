@@ -1086,3 +1086,27 @@ def test_shared_items_carry_k_numbers_only_when_chosen(srv):
         assert "ks" not in s._share_items(cx, True, False, False)[0]
     clean = s._clean_items([{"brand": "B", "name": "N", "grams": 5, "ks": [{"k": "K001", "g": 5}, {"k": "<script>", "g": 1}, {"k": "K2", "g": "x"}]}])
     assert clean[0]["ks"] == [{"k": "K001", "g": 5}, {"k": "K2", "g": None}]
+
+
+def test_printer_loaded_from_connect_nfc(srv, monkeypatch):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG", "gtin": "8594173675094"}).json()["id"]
+    a = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 1040}).json()["ids"][0]
+    b = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 1046}).json()["ids"][0]
+    pid = c.post("/api/printers", json={"name": "CORE One+", "model": "CORE One", "tools": 1}).json()["id"]
+    with s.tx() as cx:
+        cx.execute("UPDATE printers SET link_info=? WHERE id=?", (s.json.dumps({"summary": {"serial": "SN1"}}), pid))
+    mpi = {"uuid": "84ea4ae6-9772-5088-8ec2-c396c8dac705", "is_from_nfc": True, "actual_netto_full_weight": 1046, "dynamic_data": {"consumed_weight": 6.0},
+           "package": {"gtin": 8594173675094, "material": {"name": "PETG Prusa Orange", "type": "PETG", "brand": {"name": "Prusament"}, "primary_color": {"color_rgba": "#ef5200"}}}}
+    monkeypatch.setattr(s, "connect_get", lambda: {"set": True})
+    monkeypatch.setattr(s, "_connect_printers", lambda token=None: ("/app/printers", [{"uuid": "U1", "sn": "SN1"}]))
+    monkeypatch.setattr(s, "_connect_slicer", lambda: {"printers": [{"uuid": "U1", "tools": {"0": {"material_package_instance": mpi}, "1": {"material_package_instance": None}}}]})
+    t = c.get("/api/printers/loaded").json()["items"][0]["tools"][0]
+    assert t["name"] == "PETG Prusa Orange" and t["color"] == "#ef5200" and t["grams"] == 1040 and t["nfc"]
+    assert t["confirmed"] is None and [x["id"] for x in t["candidates"]] == [a, b]          # two alike: the user chooses
+    r = c.post(f"/api/printers/{pid}/tool", json={"tool": 0, "spool_id": b, "instance": mpi["uuid"]}).json()
+    assert r["items"][0]["tools"][0]["confirmed"]["id"] == b
+    assert c.get(f"/api/printers/{pid}/mounted").json()[0]["spool"]["id"] == b              # mounted, so a print is taken off it
+    c.put(f"/api/printers/{pid}/mounted", json={"tool": 1, "spool_id": None})
+    assert c.get("/api/printers/loaded").json()["items"][0]["tools"][0]["confirmed"]["id"] == b   # known by its tag: mounted again by itself
+    assert c.get(f"/api/printers/{pid}/mounted").json()[0]["spool"]["id"] == b

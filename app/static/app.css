@@ -758,3 +758,19 @@ a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decorat
 #qlTxt{min-height:0;height:2.25rem;line-height:1.35}
 #stVer{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
 .chips.lendto{display:flex;gap:.35rem;flex-wrap:wrap;margin:.25rem 0 .45rem}.chips.lendto .chip.on{border-color:var(--acc);background:#fff0e6;color:var(--acc2);font-weight:600}
+
+.devlinks{display:flex;flex-wrap:wrap;gap:var(--sp-2) 1.2rem}.devlinks a{white-space:nowrap}   /* Settings → System → developer links */
+/* printer card → "In the printer": one line per tool (tool · colour and name · grams), the spool under it */
+.pfil{margin-top:var(--sp-2);border-top:1px solid var(--line,#e5e8ec);padding-top:var(--sp-2)}
+.pfil h4{margin:0 0 .35rem;font-size:.8rem;color:var(--muted);font-weight:600}
+.pfr{display:grid;grid-template-columns:2rem minmax(0,1fr) max-content;gap:.15rem .5rem;align-items:center;padding:.3rem 0}
+.pfr+.pfr{border-top:1px dashed var(--line,#e5e8ec)}
+.pfr .tn{color:var(--muted);font-size:.8rem}
+.pfr .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pfr .nm .sw{vertical-align:-2px;margin-right:.3rem}
+.pfr .g{white-space:nowrap;color:var(--muted)}
+.pfr .kbox{margin:0;align-self:center}
+.pfr .sub{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+.pfr .pill,.pfr button{white-space:nowrap}
+.pfe{margin-top:.2rem}
+@media (max-width:400px){.pfr .nm .br{display:none}}

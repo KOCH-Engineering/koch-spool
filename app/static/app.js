@@ -577,7 +577,7 @@ function mountedBlock(p) {
   return `<div style="margin-top:var(--sp-2)">${m.length ? L`<div class="small muted">I printeren:</div><div class="list">${m.map(line).join("")}</div>` : L`<div class="small muted">Ingen rulle sat i – forbruget kan ikke trækkes fra automatisk.</div>`}
     ${!m.length || multi ? L`<button class="sm" style="margin-top:var(--sp-2)" data-mnt="${p.id}" data-tool="">+ Sæt rulle i</button>` : ""}</div>`;
 }
-async function mountDialog(pid, tool, tools) {
+async function mountDialog(pid, tool, tools, inst = "") {
   const all = (await api("/api/spools")).filter((x) => x.status === "active");
   dialog(L`<h2>Rulle i printeren</h2>
     ${tools > 1 ? L`<label class="f">Værktøj<select name="tool">${Array.from({ length: tools }, (_, i) => `<option ${String(i + 1) === String(tool || 1) ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label>` : ""}
@@ -589,7 +589,9 @@ async function mountDialog(pid, tool, tools) {
     const q = f.q.value.trim().toLowerCase(), k = q.match(/^k-?\s*0*(\d+)$/);
     const hits = all.filter((x) => (k ? x.id === +k[1] : !q || `${x.code} ${x.filament.brand} ${x.filament.name} ${x.filament.type}`.toLowerCase().includes(q))).slice(0, 30);
     $("#mHits").innerHTML = hits.map((x) => `<button type="button" class="item" data-pick="${x.id}" style="width:100%;text-align:left">${sw(x.filament.color)}<div class="grow">${kcode(x.code, "sm")} ${esc(x.filament.brand)} ${esc(x.filament.name)}<div class="small muted">${gr(x.remaining_g)} · ${esc(x.location || L("ingen placering"))}</div></div></button>`).join("") || L`<div class="muted small">Ingen ruller fundet.</div>`;
-    $$("[data-pick]").forEach((b) => (b.onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: f.tool ? +f.tool.value : 1, spool_id: +b.dataset.pick }), L("Rullen er sat i")); $("#dlg").close(); render(); }));
+    $$("[data-pick]").forEach((b) => (b.onclick = async () => {
+      const t = f.tool ? +f.tool.value : +(tool || 1);      // with an NFC tag: the tag's id is kept on the spool, so next time the app knows it
+      await run(() => inst ? post(`/api/printers/${pid}/tool`, { tool: t - 1, spool_id: +b.dataset.pick, instance: inst }) : put(`/api/printers/${pid}/mounted`, { tool: t, spool_id: +b.dataset.pick }), L("Rullen er sat i")); $("#dlg").close(); render(); }));
   };
   f.q.oninput = show; show();
   if ($("#mOut")) $("#mOut").onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: +tool, spool_id: null }), L("Taget ud")); $("#dlg").close(); render(); };
@@ -2426,6 +2428,7 @@ const settingsPage = async () => {
   const [ps, pairs, live, com, fwr, cpl] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true })),
     VERSION.demo ? { items: [] } : api("/api/firmware/releases").catch(() => ({ items: [] })), VERSION.demo ? { set: false } : api("/api/connect/printers").catch(() => ({ set: false }))]);
   FWREL = fwr.items || []; CONNECT_P = cpl.set ? cpl.items || [] : null;
+  LOADED = cpl.set ? (await api("/api/printers/loaded").catch(() => ({ items: [] }))).items || [] : [];
   const now = (id) => {
     const l = live.find((x) => x.id === id);
     if (!l || !l.ok) return l && l.linked ? (/nøgle|adgangskode|401|403/i.test(l.error || "") ? `<span class="pill down">${IC.bad} ${esc(LS(l.error))}</span>` : L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>`) : "–";
@@ -2454,6 +2457,24 @@ const settingsPage = async () => {
     const base = (v) => String(v || "").toLowerCase().replace(/^v/, "").replace(/\+.*$/, "");
     return base(fw.latest) === base(cur) ? { newest: true } : { newer: { tag: fw.latest, url: fw.release_url || "https://github.com/prusa3d/Prusa-Firmware-Buddy/releases" } };
   };
+  // "In the printer": each tool's filament as Prusa Connect reports it (from the spool's NFC tag, or chosen on the printer),
+  // tied to a spool here – confirmed, a choice between alike spools, or "choose spool"; empty tools on one line
+  const loadedBlock = (p) => {
+    const ld = LOADED.find((x) => x.printer_id === p.id); if (!ld || (!ld.tools.length && !ld.empty.length)) return "";
+    const multi = (p.tools || 1) > 1, tn = (i) => `T${i + 1}`;
+    const rowH = (t) => {
+      const head = `<span class="tn">${tn(t.tool)}</span><span class="nm">${t.nfc ? sw(t.color) : ""}<b>${esc(t.name || t.type || "?")}</b>${t.nfc && t.brand ? ` <span class="muted br">${esc(t.brand)}</span>` : ""}${t.nfc ? "" : ` <span class="pill none">${L("uden NFC")}</span>`}</span>`;
+      if (!t.nfc) return `<div class="pfr small">${head}${t.confirmed ? `<button type="button" class="sm" data-lpick="${p.id}" data-tool="${t.tool}" title="${esc(L("Skift rullen i dette værktøj"))}">${kcode(t.confirmed.code, "sm")}${t.confirmed.remaining_g != null ? " " + Math.round(t.confirmed.remaining_g) + " g" : ""}</button>` : `<button type="button" class="sm" data-lpick="${p.id}" data-tool="${t.tool}">${L("Vælg rulle")}</button>`}</div>`;
+      const gr = t.grams != null ? `<span class="g">${t.grams} g</span>` : `<span class="g"></span>`;
+      const sub = t.confirmed ? `${stPill(true, L("NFC-tag"))} ${kcode(t.confirmed.code, "sm")} ${stPill(true, L("bekræftet"))} <a href="#" class="small" data-lchg="${p.id}" data-tool="${t.tool}">${L("skift")}</a>`
+        : t.candidates.length ? `${stPill(true, L("NFC-tag"))} <span class="small muted">${t.candidates.length > 1 ? L("Hvilken rulle?") : L("Er det denne?")}</span> ${t.candidates.map((x) => `<button type="button" class="sm" data-lset="${p.id}" data-tool="${t.tool}" data-sid="${x.id}">${kcode(x.code, "sm")} ${x.remaining_g != null ? Math.round(x.remaining_g) + " g" : ""}</button>`).join(" ")} <a href="#" class="small" data-lchg="${p.id}" data-tool="${t.tool}">${L("en anden")}</a>`
+        : `${stPill(true, L("NFC-tag"))} <span class="small muted">${L("ikke på lageret")}</span> <button type="button" class="sm" data-lchg="${p.id}" data-tool="${t.tool}">${L("Vælg rulle")}</button>`;
+      return `<div class="pfr small" data-inst="${esc(t.instance || "")}">${head}${gr}<div class="sub">${sub}</div></div>`;
+    };
+    const e = ld.empty, run1 = e.every((x, i) => !i || x === e[i - 1] + 1);       // T4–T8 when they follow each other, else T2, T5
+    const emp = e.length && multi ? `<div class="small muted pfe">${e.length === 1 ? tn(e[0]) : run1 ? tn(e[0]) + "–" + tn(e[e.length - 1]) : e.map(tn).join(", ")} ${e.length === 1 ? L("tomt") : L("tomme")}</div>` : "";
+    return `<div class="pfil"><h4>${L("I printeren")}</h4>${ld.tools.map(rowH).join("")}${!ld.tools.length && !multi ? `<div class="small muted">${L("Ingen filament lagt i")}</div>` : ""}${emp}</div>`;
+  };
   const pcard = (p) => {
     const l = live.find((x) => x.id === p.id), sm = (p.link_info || {}).summary || {};
     const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
@@ -2474,7 +2495,7 @@ const settingsPage = async () => {
     const facts = [L`Maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C` + (p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""),
       sm.serial ? L("Serienr.") + " " + esc(sm.serial) + (sm.read ? " · " + L("læst") + " " + esc(String(sm.read).slice(11, 16) || sm.read) : "") : ""].filter(Boolean);
     return `<div class="card" data-pcard="${p.id}"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">${L("Ret")}</button></div>
-      <div class="pgrid small">${rows.join("")}</div>
+      <div class="pgrid small">${rows.join("")}</div>${loadedBlock(p)}
       <div class="small muted pinfo" style="margin-top:var(--sp-2)">${facts.map((x) => `<div title="${esc(x.replace(/<[^>]+>/g, ""))}">${x}</div>`).join("")}</div>
       ${p.link_url ? `<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">${L("⟳ Hent fra printeren")}</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`;
   };
@@ -2541,7 +2562,16 @@ const settingsPage = async () => {
   <h2>Server og version</h2><div class="grid2 sysgrid"><div id="sysCards"><div class="card small muted">…</div></div><div class="card small about"><div class="row" style="gap:.8rem;align-items:center;margin-bottom:.4rem"><img src="/static/logo.svg" alt="KOCH Spool Tracker" style="height:2.6rem"><div>Forbrug, indkøb og placering af dine ruller</div></div>
     <dl class="kv"><dt>Version</dt><dd>${esc(VERSION.short || "")} (build ${esc(VERSION.build || "")}) ${esc(VERSION.date || "")}</dd><dt>Status</dt><dd>${VERSION.update ? L`ny version ${esc(VERSION.latest)} klar` : VERSION.building ? L`ny ændring ${esc(VERSION.pending)} bygges` : VERSION.checked ? L("nyeste") : "–"}</dd><dt>Katalog</dt><dd>${VERSION.catalog ? VERSION.catalog.count.toLocaleString(LOCALE) + L(" filamenter · ") + esc(VERSION.catalog.built) : ""} – <a href="https://github.com/OpenPrintTag/openprinttag-database" target="_blank" rel="noopener">OpenPrintTag-databasen</a></dd>
     <dt>Lavet af</dt><dd><a href="https://www.linkedin.com/in/henrikjkoch/" target="_blank" rel="noopener">KOCH Engineering, Henrik J. Koch, Denmark</a></dd></dl></div></div>
+  ${VERSION.demo ? "" : L`<h2>Fejlsøgning (udvikler)</h2><div class="card" id="devCard"><div class="small muted">…</div></div>`}
   </section>`;
+  // developer links: what the printers and Prusa Connect answer, raw and read-only – e.g. to see whether new firmware
+  // sends what the NFC reader read from the spool (not in the demo)
+  if (!VERSION.demo) printers().then((ps) => {
+    const el = $("#devCard"); if (!el) return;
+    const a = (href, t) => `<a href="${href}" target="_blank" rel="noopener">${t} ↗</a>`;
+    el.innerHTML = `<div class="small muted" style="margin-bottom:var(--sp-2)">${L("Rå svar, kun læsning. Står der material_name, color eller uuid, sender printeren NFC-data.")}</div>
+      <div class="devlinks">${ps.filter((p) => p.link_url).map((p) => a(`/api/diag/link/probe?id=${p.id}`, `PrusaLink – ${esc(p.name)}`)).join("")}${a("/api/diag/connect", "Prusa Connect")}${a("/api/diag/connect/get?path=/slicer/v2/printers", L("Prusa Connect – printerliste (NFC)"))}</div>`;
+  }).catch(() => {});
   // install new versions at once: the app asks Portainer to pull and redeploy (polling every 5 min stays as fallback)
   const ptShow = async (msg) => {
     const p = await api("/api/portainer").catch(() => null), el = $("#ptCard"); if (!p || !el) return;
@@ -2820,6 +2850,10 @@ const settingsPage = async () => {
     if (p.id) $("#delP").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet ${esc(p.name)}?`)) { await run(() => del(`/api/printers/${p.id}`)); render(); } };
   };
   const bindP = (root) => { $$("[data-ep]", root).forEach((b) => (b.onclick = () => editP(ps.find((p) => p.id === +b.dataset.ep))));
+    // "In the printer": pick one of the alike spools, choose another, or choose a spool for a tool without NFC
+    $$("[data-lset]", root).forEach((b) => (b.onclick = () => run(() => post(`/api/printers/${b.dataset.lset}/tool`, { tool: +b.dataset.tool, spool_id: +b.dataset.sid, instance: b.closest(".pfr").dataset.inst || "" }), L("Rullen er sat i")).then(() => render())));
+    $$("[data-lchg]", root).forEach((b) => (b.onclick = (e) => { e.preventDefault(); const pr = ps.find((p) => p.id === +b.dataset.lchg); mountDialog(pr.id, +b.dataset.tool + 1, pr.tools || 1, b.closest(".pfr").dataset.inst || ""); }));
+    $$("[data-lpick]", root).forEach((b) => (b.onclick = () => { const pr = ps.find((p) => p.id === +b.dataset.lpick); mountDialog(pr.id, +b.dataset.tool + 1, pr.tools || 1); }));
   $$("[data-sync]", root).forEach((b) => (b.onclick = async () => {
     b.disabled = true; b.textContent = L("Henter…");
     try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? L`Opdateret: ${Object.keys(r.changed).join(", ")}` : L("Allerede opdateret – intet ændret"));
@@ -3116,7 +3150,7 @@ async function stationSettings() {
 }
 
 function navStation() {}
-let FWREL = [], CONNECT_P = null;   // Prusa's firmware releases and the Connect printers that are ours – for the printer cards
+let FWREL = [], CONNECT_P = null, LOADED = [];   // LOADED: what Prusa Connect says is in each tool (from the NFC tag or chosen on the printer)   // Prusa's firmware releases and the Connect printers that are ours – for the printer cards
 // the station card refreshes every few seconds: only touch the page when something changed, so a button isn't replaced under the finger
 function setHtml(el, html) { if (!el || el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
 

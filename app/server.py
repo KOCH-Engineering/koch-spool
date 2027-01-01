@@ -116,7 +116,7 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+MIGRATE = [("spools", "connect_instance", "TEXT DEFAULT ''"), ("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
@@ -1389,6 +1389,132 @@ def connect_printer_list():
         o["fw"] = {k: sup.get(k) for k in ("latest", "stable", "prerelease", "current", "release_url") if sup.get(k)}
         out.append(o)
     return {"set": True, "items": out}
+
+
+# ------------------------------------------------------------------ what is loaded in each printer (Prusa Connect)
+# Prusa Connect's list for PrusaSlicer (/slicer/v2/printers) carries, per tool, the "material package instance" the
+# printer reports – from the spool's NFC tag (name, colour, GTIN, weights and the tag's own id) or chosen on the
+# printer. It is not a documented API, so everything here fails soft: no answer = no "in the printer" section.
+_slicer_cache = {"t": 0.0, "js": None}
+
+
+def _connect_slicer():
+    if time.time() - _slicer_cache["t"] < 60 and _slicer_cache["js"] is not None:
+        return _slicer_cache["js"]
+    st, js = _connect_get("/slicer/v2/printers")
+    js = js if st == 200 and isinstance(js, dict) else {}
+    _slicer_cache.update(t=time.time(), js=js)
+    return js
+
+
+def _tool_assign(c, pid):
+    """The spools mounted in a printer here (the same "mounted" the print deduction uses): Connect's tool 0 = tool 1."""
+    return {str(r["tool"] - 1): r["spool_id"] for r in c.execute("SELECT tool, spool_id FROM mounted WHERE printer_id=?", (pid,))}
+
+
+def _mount(c, pid, tool1, sid, note):
+    c.execute("DELETE FROM mounted WHERE printer_id=? AND tool=?", (pid, tool1))
+    c.execute("DELETE FROM mounted WHERE spool_id=?", (sid,))        # a spool can only sit one place
+    c.execute("INSERT INTO mounted(printer_id,tool,spool_id,since) VALUES(?,?,?,?)", (pid, tool1, sid, now()))
+    pn = one(c, "SELECT name FROM printers WHERE id=?", pid)["name"]
+    _log(c, sid, "move", None, None, f"Sat i {pn}" + (f", værktøj {tool1}" if tool1 > 1 else "") + note)
+
+
+def _loaded_tool(c, pid, idx, mpi, assigned):
+    """One tool: what the printer says is in it, and which of our spools it is (confirmed) or could be (candidates)."""
+    pkg = (mpi or {}).get("package") or {}
+    mat = pkg.get("material") or {}
+    nfc = bool((mpi or {}).get("is_from_nfc"))
+    full = mpi.get("actual_netto_full_weight") or pkg.get("nominal_netto_full_weight")
+    used = ((mpi.get("dynamic_data") or {}).get("consumed_weight")) or 0
+    inst = str(mpi.get("uuid") or "") if nfc else ""
+    gtin = str(pkg.get("gtin") or "") if nfc else ""
+    out = {"tool": idx, "nfc": nfc, "name": mat.get("name") or mat.get("abbreviation") or mat.get("type") or "",
+           "type": mat.get("type") or mat.get("abbreviation") or "", "brand": (mat.get("brand") or {}).get("name") or "",
+           "color": (mat.get("primary_color") or {}).get("color_rgba") or "", "gtin": gtin,
+           "grams": round(full - used) if isinstance(full, (int, float)) else None, "instance": inst, "confirmed": None, "candidates": []}
+    def sp(r):
+        return {"id": r["id"], "code": spool_code(r["id"]), "remaining_g": r["remaining_g"], "name": f"{r['brand']} {r['name']}".strip()}
+    q = "SELECT s.id, s.remaining_g, s.connect_instance, f.brand, f.name, f.type FROM spools s JOIN filaments f ON f.id=s.filament_id WHERE s.status='active'"
+    if inst:
+        r = c.execute(q + " AND s.connect_instance=?", (inst,)).fetchone()
+        if r:
+            out["confirmed"] = sp(r)
+            if assigned.get(str(idx)) != r["id"]:     # the printer read this spool's own tag: it is in that tool – no button needed
+                _mount(c, pid, idx + 1, r["id"], " (læst fra NFC-tagget)")
+            return out
+    if gtin:
+        cands = c.execute(q + " AND f.gtin=? ORDER BY s.id", (gtin,)).fetchall()
+        out["candidates"] = [sp(r) for r in cands if not r["connect_instance"]]   # a spool already tied to another tag is not this one
+    a = assigned.get(str(idx))
+    if a and not inst:                  # mounted by hand in a tool without NFC: it stays until changed
+        r = c.execute(q + " AND s.id=?", (a,)).fetchone()
+        if r:
+            out["confirmed"] = sp(r)
+    return out
+
+
+@app.get("/api/printers/loaded")
+def printers_loaded():
+    """Per printer here: each tool's filament as Prusa Connect reports it, tied to our spools. Read only."""
+    if not connect_get()["set"]:
+        return {"set": False, "items": []}
+    try:
+        _, items = _connect_printers()
+        mine, _ = _connect_mine(items)
+        sl = _connect_slicer()
+    except HTTPException as e:
+        return {"set": True, "items": [], "error": e.detail}
+    by_uuid = {str(x.get("uuid")): x for x in (sl.get("printers") or []) if isinstance(x, dict)}
+    out = []
+    with tx() as c:
+        ours = {}
+        for r in c.execute("SELECT id, link_info FROM printers"):
+            try:
+                sn = (json.loads(r["link_info"] or "{}").get("summary") or {}).get("serial")
+            except Exception:  # noqa: BLE001
+                sn = None
+            if sn:
+                ours[str(sn)] = r["id"]
+        for p in mine:
+            pid, sl_p = ours.get(str(p.get("sn") or "")), by_uuid.get(str(p.get("uuid") or ""))
+            if not pid or not sl_p:
+                continue
+            assigned = _tool_assign(c, pid)
+            tools, empty = [], []
+            for k, t in sorted((sl_p.get("tools") or {}).items(), key=lambda kv: int(kv[0]) if str(kv[0]).isdigit() else 99):
+                mpi = (t or {}).get("material_package_instance")
+                if mpi:
+                    tools.append(_loaded_tool(c, pid, int(k), mpi, assigned))
+                else:
+                    empty.append(int(k))
+            out.append({"printer_id": pid, "tools": tools, "empty": empty})
+    return {"set": True, "items": out}
+
+
+@app.post("/api/printers/{pid}/tool")
+def printer_tool_set(pid: int, body: dict = Body(...)):
+    """{"tool": 0, "spool_id": 34, "instance": "<the NFC tag's id, if the printer read one>"} – this spool is in that tool.
+    With an NFC tag the tag's id is kept on the spool, so next time the app knows it by itself. spool_id null clears."""
+    tool, sid, inst = int(body.get("tool", 0)), body.get("spool_id"), str(body.get("instance") or "")[:64]
+    if not re.fullmatch(r"[0-9a-fA-F-]{0,64}", inst):
+        raise HTTPException(400, "instance")
+    with tx() as c:
+        if not c.execute("SELECT 1 FROM printers WHERE id=?", (pid,)).fetchone():
+            raise HTTPException(404)
+        if inst:
+            c.execute("UPDATE spools SET connect_instance='' WHERE connect_instance=?", (inst,))
+        if sid:
+            sid = int(sid)
+            if not c.execute("SELECT 1 FROM spools WHERE id=?", (sid,)).fetchone():
+                raise HTTPException(404, "~Rullen findes ikke")
+            if inst:
+                c.execute("UPDATE spools SET connect_instance=? WHERE id=?", (inst, sid))
+            _mount(c, pid, tool + 1, sid, "")
+        else:
+            c.execute("DELETE FROM mounted WHERE printer_id=? AND tool=?", (pid, tool + 1))
+    _slicer_cache["t"] = 0
+    return printers_loaded()
 
 
 @app.get("/api/diag/connect/get")
