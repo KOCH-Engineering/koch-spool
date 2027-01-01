@@ -2937,19 +2937,19 @@ async function stationSettings() {
     if (d.status) {
       // one small box per device inside the station's box – like the block diagram: the station holds the scale and the reader
       const dev = (ic, ok, name, txt, sub) => `<div class="stdev"><div class="row sp" style="gap:.4rem;flex-wrap:nowrap"><span class="row" style="gap:.4rem;flex-wrap:nowrap">${ic}<b>${esc(name)}</b></span>${stPill(ok, txt)}</div><div class="small muted">${esc(sub || "–")}</div></div>`;
-      $("#stDevs").innerHTML = dev(IC.scale, sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? (sc.grams != null ? L`på vægten nu: ${gr(sc.grams)}` : L("klar")) : LS(sc?.error || L("Tænd vægten på knappen")))
-        + dev(IC.nfc, rd?.ok, L("NFC-læser"), rd?.ok ? L("tilsluttet") : L("ikke fundet"), rd?.ok ? (rd.readers || [])[0] || "" : LS(rd?.error || L("Sæt læseren i stationens USB")));
+      setHtml($("#stDevs"), dev(IC.scale, sc?.ok, L("DYMO-vægt"), sc?.ok ? L("tilsluttet") : L("vægten er slukket"), sc?.ok ? (sc.grams != null ? L`på vægten nu: ${gr(sc.grams)}` : L("klar")) : LS(sc?.error || L("Tænd vægten på knappen")))
+        + dev(IC.nfc, rd?.ok, L("NFC-læser"), rd?.ok ? L("tilsluttet") : L("ikke fundet"), rd?.ok ? (rd.readers || [])[0] || "" : LS(rd?.error || L("Sæt læseren i stationens USB"))));
     }
     if ($("#stEdit")) $("#stEdit").onclick = (e) => { e.preventDefault(); f.hidden = false; $("#stSetup").hidden = true; f.url.focus(); };
     STRD = rd;
     // the station's own version sits by its name: a clear badge, and an update button when a newer one is ready
     const newer = d.status && d.latest && (parseFloat(d.latest) || 0) > (parseFloat(d.status.version) || 0);
-    $("#stVer").innerHTML = (!d.configured ? "" : d.status ? stPill(true, L("forbundet")) + " " : stPill(false, L("svarer ikke")) + " ")
+    const verChanged = setHtml($("#stVer"), (!d.configured ? "" : d.status ? stPill(true, L("forbundet")) + " " : stPill(false, L("svarer ikke")) + " ")
       + (!d.status ? "" : `<span class="verbadge${newer ? " old" : ""}">v${esc(d.status.version || "?")}</span>`)
       + (newer ? ` <span class="pill warn">${L`ny version ${esc(d.latest)} klar`}</span> <button type="button" class="sm" id="stUpd">${L("⟳ Opdatér stationen")}</button>`
-        : d.latest ? ` ${stPill(true, L("nyeste version"))}` : "");
+        : d.latest ? ` ${stPill(true, L("nyeste version"))}` : ""));
     const ub = $("#stUpd");
-    if (ub) ub.onclick = async () => {
+    if (ub && verChanged) ub.onclick = async () => {
       ub.disabled = true; ub.textContent = L("Opdaterer …");
       try { await post("/api/station/update", {}); } catch (e) { toast(LS(e.message).includes("404") || LS(e.message).includes("ukendt") ? L("Denne station er for gammel til at opdatere fra appen – kør installationslinjen på den én gang") : LS(e.message), true); ub.disabled = false; ub.textContent = L("⟳ Opdatér stationen"); return; }
       const was = d.status?.version;
@@ -2970,6 +2970,8 @@ async function stationSettings() {
 }
 
 function navStation() {}
+// the station card refreshes every few seconds: only touch the page when something changed, so a button isn't replaced under the finger
+function setHtml(el, html) { if (!el || el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
 
 let STATION = null;   // {configured} – fetched once per page view where it matters
 const stationOn = async () => { if (VERSION.demo) return false; try { STATION = STATION || await api("/api/station"); } catch { STATION = { configured: false }; } return !!STATION.configured; };
