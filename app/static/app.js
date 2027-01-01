@@ -265,15 +265,16 @@ async function sharingSetup(root) {
   if (!root) return;
   const paint = () => sharingSetup(root);
   const [me, pool, sm] = await Promise.all([api("/api/me"), api("/api/pool").catch(() => null), api("/api/smtp").catch(() => ({}))]);
-  const d = { me: me.name, me_email: me.email };
+  const d = { me: me.name, me_email: me.email, me_label: me.label_name || "" };
   const recent = (t) => t && Date.now() / 1000 - t < 3 * 3600;   // members send every 15 minutes – 3 hours of silence means something is wrong
   const member = pool && pool.member;
   const people = pool && pool.host ? pool.members : [];
   root.innerHTML = L`<h2>Del med andre</h2>
     <p class="small muted" style="margin-top:0">Skriv navn og e-mail på en, der også har KOCH Spool Tracker. Personen klikker på linket i mailen og trykker »Ja, del« – så ser I begge hinandens lager under Lagerstatus. Delt: filament (brand, navn, materiale, farve) og gram – og hvis du vælger det, antal ruller og placering. Aldrig priser. Den anden behøver hverken åbne porte eller Cloudflare.</p>
-    <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de andre ser<input id="tMe" value="${esc(d.me)}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
-      <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div>
-      <div class="small muted" style="margin-top:var(--sp-1)">Navnet står også lodret i en sort strimmel på alle dine labels, så dine ruller ikke blandes med vennernes. Kort navn passer bedst.</div>
+    <div class="card"><div class="row" style="gap:.8rem;align-items:flex-start">
+      <div style="flex:2;min-width:14rem"><label class="f" style="margin:0">Mit navn, som de andre ser<input id="tMe" value="${esc(d.me)}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><div class="small muted" style="margin-top:var(--sp-1)">Ses af dem, du deler med</div></div>
+      <div style="flex:1;min-width:9rem"><label class="f" style="margin:0">Navn på labels<input id="tMeLbl" value="${esc(d.me_label)}" maxlength="24" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label><div class="small muted" style="margin-top:var(--sp-1)">Kort · tomt = ingen strimmel</div></div></div>
+      <label class="f" style="margin:var(--sp-2) 0 0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${!pool || pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool && pool.locations ? "checked" : ""}>Del placering</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pRolls" ${!pool || pool.rolls ? "checked" : ""}>Del K-numre (hver rulle og dens gram)</label></div></div>
     ${member ? L`<div class="card"><div class="row sp"><div><b>${esc(pool.joined_title || L("Delingen"))}</b> ${pool.last_ok && !pool.last_err ? stPill(true, L`I deler · opdateret ${dt(pool.last_ok)}`) : stPill(false, L("deler ikke lige nu"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pLeave">Stop delingen</button></div>
       ${pool.last_err ? `<div class="small" style="color:var(--err);margin-top:var(--sp-1)">${esc(LS(pool.last_err))}</div>` : ""}</div>`
@@ -295,6 +296,7 @@ async function sharingSetup(root) {
 </div>
     `;
   $("#tMe").onchange = (e) => run(() => put("/api/me", { name: e.target.value }), L("Gemt"));
+  $("#tMeLbl").onchange = (e) => run(() => put("/api/me", { label_name: e.target.value }), L("Gemt"));
   $("#tMeMail").onchange = async (e) => { await run(() => put("/api/me", { email: e.target.value }), L("Gemt")); paint(); };
   $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
   $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));

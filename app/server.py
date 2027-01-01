@@ -4162,7 +4162,7 @@ import secrets as _secrets
 @app.get("/api/me")
 def me_get():
     with tx() as c:
-        return {"name": _meta(c, "share_name") or "", "email": _meta(c, "share_email") or ""}
+        return {"name": _meta(c, "share_name") or "", "email": _meta(c, "share_email") or "", "label_name": _meta(c, "label_name") or ""}
 
 
 @app.put("/api/me")
@@ -4172,6 +4172,8 @@ def me_put(body: dict = Body(...)):
             _set_meta(c, "share_name", str(body.get("name") or "").strip()[:60])
         if "email" in body:
             _set_meta(c, "share_email", str(body.get("email") or "").strip()[:120])
+        if "label_name" in body:                # the short name on the labels – its own field, the sharing name can be long
+            _set_meta(c, "label_name", str(body.get("label_name") or "").strip()[:24])
     return me_get()
 
 
@@ -5822,11 +5824,11 @@ def _spool_label_plan(s, f, tape):
     q = min(H - 2 * m, 24 * mm)
     name = f"{f['brand']} {f['name']}".strip()
     # the K-number big and bold; the material after it, smaller and plain, so the two can't be mixed up
-    # every label carries the owner's name (the name under Settings → Sharing) in a black strip at the far left, so a
+    # every label carries the owner's short label name (Settings → Sharing → Name on labels) in a black strip at the far left, so a
     # spool lent to a friend with the same K-numbers can never be mixed up – the label is printed before anyone knows
     # it will be lent. No name set: no strip.
     with tx() as c:
-        owner = (_meta(c, "share_name") or "").strip()
+        owner = (_meta(c, "label_name") or "").strip()
     code_line = ("CODE", (spool_code(s["id"]), f["type"] or ""), 1.6)
     extra = [("Helvetica", t, 1.0) for t in _print_lines(f)] if tape > 12 else []
     if tape == 18:

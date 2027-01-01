@@ -1052,10 +1052,12 @@ def test_label_carries_owner_name_in_strip(srv):
         sp = s.one(cx, "SELECT * FROM spools WHERE id=?", sid); f = s.one(cx, "SELECT * FROM filaments WHERE id=?", fid)
     plain = s._spool_label_plan(sp, f, 24)
     assert plain["owner"] == "" and plain["strip"] == 0          # no name set: no strip
-    with s.tx() as cx:
-        s._set_meta(cx, "share_name", "Henrik Koch")
+    c.put("/api/me", json={"name": "Henrik J. Koch"})
+    assert s._spool_label_plan(sp, f, 24)["owner"] == ""           # the long sharing name is not the label name
+    assert c.put("/api/me", json={"label_name": "Henrik"}).json()["label_name"] == "Henrik"
+    assert c.get("/api/me").json() == {"name": "Henrik J. Koch", "email": "", "label_name": "Henrik"}
     named = s._spool_label_plan(sp, f, 24)
-    assert named["owner"] == "Henrik Koch" and named["strip"] > 0   # on every label, lent or not
+    assert named["owner"] == "Henrik" and named["strip"] > 0        # on every label, lent or not
     assert named["length_mm"] > plain["length_mm"]
     code = [t for fnt, t, w in named["lines"] if fnt == "CODE"][0]
     assert code[1] == "PETG" and len(code) == 2                     # the material stays after the K-number, the name is not there
