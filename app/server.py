@@ -1407,6 +1407,34 @@ def diag_connect_get(path: str):
     return {"status": st, "body": clean(js)}
 
 
+@app.get("/api/diag/link/probe")
+def diag_link_probe(id: int):
+    """Read-only: what the printer itself (PrusaLink on the local network) answers on its known GET paths – to find
+    whether firmware 8 shows what the NFC reader read from the spool (name, colour, weight). No key is returned."""
+    with tx() as c:
+        r = c.execute("SELECT * FROM printers WHERE id=?", (id,)).fetchone()
+    if not r or not r["link_url"]:
+        raise HTTPException(404, "~Printeren har ingen PrusaLink-adresse")
+    p = dict(r)
+    def clean(o):
+        if isinstance(o, dict):
+            return {k: clean(v) for k, v in o.items() if not re.search(r"(?i)key|token|secret|pass|otp", k)}
+        if isinstance(o, list):
+            return [clean(v) for v in o[:20]]
+        return o
+    out = []
+    for path in ("/api/v1/status", "/api/v1/info", "/api/v1/job", "/api/version", "/api/printer", "/api/v1/tools",
+                 "/api/v1/filament", "/api/v1/filaments", "/api/v1/printer", "/api/v1/nfc", "/api/v1/spools", "/api/v1/materials"):
+        try:
+            js = _link_get(p, path)
+            out.append({"path": path, "status": 200, "body": clean(js)})
+        except urllib.error.HTTPError as e:
+            out.append({"path": path, "status": e.code})
+        except Exception as e:  # noqa: BLE001
+            out.append({"path": path, "status": None, "error": type(e).__name__})
+    return {"printer": p["name"], "paths": out}
+
+
 @app.get("/api/diag/connect/probe")
 def diag_connect_probe(uuid: str):
     """Read-only: which Prusa Connect paths answer for one printer, and the top keys of each answer – to find where
