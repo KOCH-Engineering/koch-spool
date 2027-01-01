@@ -742,3 +742,4 @@ a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decorat
 .grid.wide.pcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr))}
 @media (max-width:560px){.pgrid{grid-template-columns:5.6rem minmax(0,1fr)}.pgrid .pd{grid-column:2;margin-top:-.25rem}.pgrid .pd:empty{display:none}.pgrid .pv{grid-column:2}}
 #qlTxt{min-height:0;height:2.25rem;line-height:1.35}
+#stVer{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}#stVer .verbadge{line-height:1.25}
