@@ -1168,6 +1168,9 @@ def _pc_out(p):
     return {"uuid": str(p.get("uuid") or p.get("id") or ""), "name": str(p.get("name") or p.get("printer_name") or "?"), "sn": str(p.get("sn") or p.get("serial") or "")}
 
 
+_connect_sn: dict = {}   # Connect printer uuid → serial number (from its detail; the list doesn't carry it)
+
+
 def _connect_mine(items):
     """Only the Connect printers that are also printers here (same serial number as PrusaLink reported) – the printers
     in the house. Others on the account (e.g. a workplace's) are left out. Returns (mine, others_count)."""
@@ -1180,6 +1183,14 @@ def _connect_mine(items):
                 sn = None
             if sn:
                 sns.add(str(sn))
+    for p in items:                 # the printer list has no serial number – it is in each printer's detail (cached)
+        if not p.get("sn") and (p.get("uuid") or "") and sns:
+            u = str(p["uuid"])
+            if u not in _connect_sn:
+                st, det = _connect_get(f"/app/printers/{u}")
+                _connect_sn[u] = str((det or {}).get("sn") or "") if st == 200 and isinstance(det, dict) else None
+            if _connect_sn.get(u):
+                p["sn"] = _connect_sn[u]
     mine = [p for p in items if str(p.get("sn") or "") in sns]
     return mine, len(items) - len(mine)
 
@@ -5003,6 +5014,27 @@ def _poller():
 
 _load_finished()
 threading.Thread(target=_poller, daemon=True).start()
+
+
+_fw_cache = {"t": 0, "items": []}
+
+
+@app.get("/api/firmware/releases")
+def firmware_releases():
+    """Prusa's printer firmware releases (Prusa-Firmware-Buddy on GitHub), newest first, cached 6 h – to show on the
+    printer card whether a newer firmware is out. Read only; nothing is installed."""
+    if time.time() - _fw_cache["t"] > 6 * 3600 or not _fw_cache["items"]:
+        req = urllib.request.Request("https://api.github.com/repos/prusa3d/Prusa-Firmware-Buddy/releases?per_page=40",
+                                     headers={"Accept": "application/vnd.github+json", "User-Agent": "KOCH Spool"})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                js = json.loads(r.read())
+            _fw_cache.update(t=time.time(), items=[{"tag": x.get("tag_name", ""), "pre": bool(x.get("prerelease")), "url": x.get("html_url", "")}
+                                                    for x in js if not x.get("draft")])
+        except Exception as e:  # noqa: BLE001
+            _fw_cache["t"] = time.time() - 5 * 3600      # try again in an hour
+            applog("printer", f"Firmware-udgivelser kunne ikke hentes fra GitHub: {e}", "warn")
+    return {"items": _fw_cache["items"]}
 
 
 @app.get("/api/printers/status")

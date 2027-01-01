@@ -2244,6 +2244,8 @@ async function stockOthers(d, friends, who, q) {
 // ------------------------------------------------------------------ settings
 // a quick label with your own text: preview while you type, printed on the tape that is in the printer
 function quickLabel() {
+  const qt = $("#qlTxt");   // one line high; grows with the text (up to three lines)
+  if (qt) qt.addEventListener("input", () => { qt.style.height = "auto"; qt.style.height = qt.scrollHeight + 2 + "px"; });
   const t = $("#qlTxt"); if (!t) return;
   const src = () => `/label/text.pdf?${new URLSearchParams({ t: t.value, tape: lsGet("tape") || "12" })}`;
   let tm;
@@ -2350,7 +2352,9 @@ async function demoStatus() {
   }).catch(() => {});
 }
 const settingsPage = async () => {
-  const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
+  const [ps, pairs, live, com, fwr, cpl] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true })),
+    VERSION.demo ? { items: [] } : api("/api/firmware/releases").catch(() => ({ items: [] })), VERSION.demo ? { set: false } : api("/api/connect/printers").catch(() => ({ set: false }))]);
+  FWREL = fwr.items || []; CONNECT_P = cpl.set ? cpl.items || [] : null;
   const now = (id) => {
     const l = live.find((x) => x.id === id);
     if (!l || !l.ok) return l && l.linked ? (/nøgle|adgangskode|401|403/i.test(l.error || "") ? `<span class="pill down">${IC.bad} ${esc(LS(l.error))}</span>` : L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>`) : "–";
@@ -2362,15 +2366,45 @@ const settingsPage = async () => {
   const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
   if (qtab === "materialer") { location.replace("#/pairs?edit=1"); return; }   // the material pairs live on their own page now
   const tab = STABS.some(([k]) => k === qtab) ? qtab : (STABS.some(([k]) => k === lsGet("settingsTab")) ? lsGet("settingsTab") : "printere");
-  const pcard = (p) => L`<div class="card" data-pcard="${p.id}"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
-    <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : L(" (mangler nøgle)")) : "–"}</dd></dl>
-    <div class="small muted" style="margin-top:var(--sp-1)">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
-    ${p.link_info && p.link_info.summary ? (() => { const sm = p.link_info.summary; return `<div class="small muted pinfo" style="margin-top:var(--sp-2)"><div>${L("Læst fra printeren")} ${esc(sm.read || "")}</div>${sm.serial ? `<div title="${esc(sm.serial)}">${L("Serienr.")} ${esc(sm.serial)}</div>` : ""}${sm.firmware ? `<div title="${esc(sm.firmware)}">Firmware ${esc(sm.firmware)}</div>` : ""}${sm.high_flow != null ? `<div>High flow ${sm.high_flow ? L("til") : L("fra")}</div>` : ""}</div>`; })() : ""}
-    ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`;
+  // a printer card: states first, each as a ✓/✕ badge with its detail in one column; plain facts after; the same
+  // columns on every card (the badge column has a fixed width) so the cards line up side by side
+  const fwCmp = (cur) => {   // "9.2.1-ALPHA+17502" against Prusa's releases: newest, or the newer one (pre-releases only when the printer runs one)
+    const pv = (v) => { const m = String(v || "").match(/(\d+)\.(\d+)\.(\d+)(?:[-_]?(alpha|beta|rc)(\d*))?/i); if (!m) return null;
+      const st = { alpha: 0, beta: 1, rc: 2 }[(m[4] || "").toLowerCase()] ?? 3; return [+m[1], +m[2], +m[3], st, +(m[5] || 0)]; };
+    const c = pv(cur); if (!c || !FWREL.length) return null;
+    const gt = (a, b) => { for (let i = 0; i < 5; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+    let best = null;
+    for (const r of FWREL) { const v = pv(r.tag); if (!v || (r.pre && c[3] === 3)) continue; if (gt(v, c) && (!best || gt(v, best.v))) best = { v, r }; }
+    return best ? { newer: best.r } : { newest: true };
+  };
+  const pcard = (p) => {
+    const l = live.find((x) => x.id === p.id), sm = (p.link_info || {}).summary || {};
+    const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
+    const row = (k, badge, detail = "", tip = "") => `<span class="pk">${k}</span>${badge}<span class="pd" title="${esc(tip || detail.replace(/<[^>]+>/g, ""))}">${detail}</span>`;
+    const keyErr = l && !l.ok && /nøgle|adgangskode|401|403/i.test(l.error || "");
+    const rows = [];
+    if (p.link_url) {
+      rows.push(row(L("Nu"), l && l.ok ? stPill(true, LS(l.state_da || l.state)) : stPill(false, keyErr ? L("forkert nøgle") : L("slukket eller offline")),
+        l && l.ok ? [t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ") : ""));
+      rows.push(row("PrusaLink", !p.link_secret_set ? stPill(false, L("mangler nøgle")) : keyErr ? stPill(false, L("afviser nøglen")) : l && l.ok ? stPill(true, L("forbundet")) : stPill(false, L("svarer ikke")), esc(p.link_url.replace(/^https?:\/\//, ""))));
+    }
+    const cn = CONNECT_P && sm.serial ? CONNECT_P.find((x) => x.sn === String(sm.serial)) : null;
+    if (CONNECT_P) rows.push(row("Connect", cn ? stPill(true, L("koblet")) : `<span class="pill none">${L("ikke fundet")}</span>`, "", cn ? cn.name : L("Printeren findes ikke i Prusa Connect med samme serienummer")));
+    if (sm.firmware) { const f = fwCmp(sm.firmware);
+      rows.push(row("Firmware", !f ? `<span class="pill none">${L("ukendt")}</span>` : f.newest ? stPill(true, L("nyeste")) : `<a class="pill up" href="${esc(f.newer.url)}" target="_blank" rel="noopener" title="${esc(L("Prusa har en nyere firmware – se hvad der er nyt"))}">↑ ${esc(f.newer.tag.replace(/^v/, ""))} ${L("klar")}</a>`, esc(sm.firmware))); }
+    rows.push(row(L("Værktøjer"), `<span class="pv">${p.tools}</span>`), row(L("Dyse"), `<span class="pv">${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</span>`),
+      row(L("Kabinet"), `<span class="pv">${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</span>`));
+    const facts = [L`Maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C` + (p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""),
+      sm.serial ? L("Serienr.") + " " + esc(sm.serial) + (sm.read ? " · " + L("læst") + " " + esc(String(sm.read).slice(11, 16) || sm.read) : "") : ""].filter(Boolean);
+    return `<div class="card" data-pcard="${p.id}"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">${L("Ret")}</button></div>
+      <div class="pgrid small">${rows.join("")}</div>
+      <div class="small muted pinfo" style="margin-top:var(--sp-2)">${facts.map((x) => `<div title="${esc(x.replace(/<[^>]+>/g, ""))}">${x}</div>`).join("")}</div>
+      ${p.link_url ? `<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">${L("⟳ Hent fra printeren")}</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`;
+  };
   app.innerHTML = L`<h1>Indstillinger</h1>
   <div class="tabbar stabs" role="tablist">${STABS.map(([k, t]) => `<button class="tab ${k === tab ? "on" : ""}" data-stab="${k}" role="tab">${t}</button>`).join("")}</div>
   <section class="stab" data-tab="printere">
-  <h2>3D-printere</h2><div class="grid wide">${ps.map(pcard).join("")}</div>
+  <h2>3D-printere</h2><div class="grid wide pcards">${ps.map(pcard).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin:0 0 var(--sp-2)">En Raspberry Pi med DYMO-vægt og NFC-læser – stil den, hvor det passer dig · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
     <div class="small stsetup" id="stSetup" hidden></div>
@@ -2389,7 +2423,7 @@ const settingsPage = async () => {
     <div id="bStat" class="small" style="margin-top:var(--sp-2)"></div></div>
   <div class="card" id="pcCard"><div class="small muted">…</div></div>
   <div class="card" id="qlCard"><div class="row sp"><b>${L("Hurtig label")}</b><span class="small muted">${L("din egen tekst – op til tre linjer")}</span></div>
-    <div class="row" style="gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);flex-wrap:nowrap"><textarea id="qlTxt" rows="2" style="flex:1;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:vertical" placeholder="${esc(L("fx RP4 · 10.0.0.212"))}"></textarea>
+    <div class="row" style="gap:var(--sp-2);align-items:flex-start;margin-top:var(--sp-2);flex-wrap:nowrap"><textarea id="qlTxt" rows="1" aria-label="${esc(L("Din egen tekst – op til tre linjer"))}" style="flex:1;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem;resize:none;overflow:hidden"></textarea>
       <button class="pri" id="qlGo" type="button">${L("Print")}</button></div>
     <div id="qlPrev" style="margin-top:var(--sp-2)"></div></div>
   </section>
@@ -2976,6 +3010,7 @@ async function stationSettings() {
 }
 
 function navStation() {}
+let FWREL = [], CONNECT_P = null;   // Prusa's firmware releases and the Connect printers that are ours – for the printer cards
 // the station card refreshes every few seconds: only touch the page when something changed, so a button isn't replaced under the finger
 function setHtml(el, html) { if (!el || el._h === html) return false; el._h = html; el.innerHTML = html; return true; }
 

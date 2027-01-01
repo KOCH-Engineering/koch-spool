@@ -730,5 +730,15 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .pcsteps{margin:var(--sp-2) 0 var(--sp-1) 1.1rem;padding:0;display:grid;gap:var(--sp-1)}
 /* printer card: the state badge's text lines up with the other values (the badge's padding hangs out to the left);
    read-from-printer facts one per line, never broken */
-.kv dd>.pill:first-child{margin-left:-.5rem}
 .pinfo>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* printer card: label · badge (fixed width, so cards line up) · detail */
+.pgrid{display:grid;grid-template-columns:5.6rem 9.2rem minmax(0,1fr);gap:.35rem .5rem;align-items:center;margin-top:var(--sp-2)}
+.pgrid .pk{color:var(--muted);white-space:nowrap}
+.pgrid>.pill,.pgrid>a.pill{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pgrid .pd{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pgrid .pv{white-space:nowrap;grid-column:span 2}
+.pgrid .pv+.pd{display:none}
+a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decoration:none}
+.grid.wide.pcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr))}
+@media (max-width:560px){.pgrid{grid-template-columns:5.6rem minmax(0,1fr)}.pgrid .pd{grid-column:2;margin-top:-.25rem}.pgrid .pd:empty{display:none}.pgrid .pv{grid-column:2}}
+#qlTxt{min-height:0;height:2.25rem;line-height:1.35}
