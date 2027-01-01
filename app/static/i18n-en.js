@@ -2148,4 +2148,5 @@ window.I18N_EN = {
   "kammer ": "chamber ",
   "Prusa har en nyere firmware – se hvad der er nyt": "Prusa has a newer firmware – see what's new",
   "Din egen tekst – op til tre linjer": "Your own text – up to three lines",
+  "intet værktøj taget": "no tool picked up",
 };

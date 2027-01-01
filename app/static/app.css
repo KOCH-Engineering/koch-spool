@@ -732,7 +732,7 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
    read-from-printer facts one per line, never broken */
 .pinfo>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* printer card: label · badge (fixed width, so cards line up) · detail */
-.pgrid{display:grid;grid-template-columns:5.6rem 9.2rem minmax(0,1fr);gap:.35rem .5rem;align-items:center;margin-top:var(--sp-2)}
+.pgrid{display:grid;grid-template-columns:5.6rem minmax(6.9rem,max-content) minmax(0,1fr);gap:.35rem .5rem;align-items:center;margin-top:var(--sp-2)}
 .pgrid .pk{color:var(--muted);white-space:nowrap}
 .pgrid>.pill,.pgrid>a.pill{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pgrid .pd{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

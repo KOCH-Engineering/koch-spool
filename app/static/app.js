@@ -2385,7 +2385,7 @@ const settingsPage = async () => {
     const rows = [];
     if (p.link_url) {
       rows.push(row(L("Nu"), l && l.ok ? stPill(true, LS(l.state_da || l.state)) : stPill(false, keyErr ? L("forkert nøgle") : L("slukket eller offline")),
-        l && l.ok ? [t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ") : ""));
+        l && l.ok ? [t(l.temp_nozzle) ? L("dyse ") + t(l.temp_nozzle) : p.tools > 1 ? L("intet værktøj taget") : null, t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ") : ""));
       rows.push(row("PrusaLink", !p.link_secret_set ? stPill(false, L("mangler nøgle")) : keyErr ? stPill(false, L("afviser nøglen")) : l && l.ok ? stPill(true, L("forbundet")) : stPill(false, L("svarer ikke")), esc(p.link_url.replace(/^https?:\/\//, ""))));
     }
     const cn = CONNECT_P && sm.serial ? CONNECT_P.find((x) => x.sn === String(sm.serial)) : null;
