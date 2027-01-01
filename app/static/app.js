@@ -544,8 +544,7 @@ const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec
 function serverLine(x) {
   const pct = (u, t) => (t ? Math.round((u / t) * 100) + " %" : "–");
   const warn = x.warnings.length;
-  return L`<span class="mark ${warn ? "bad" : "ok"}" title="${warn ? esc(L("Serveren har en advarsel – klik for detaljer")) : esc(L("Serveren kører fint – klik for detaljer"))}">${warn ? IC.bad : IC.ok}</span>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, "").trim())}
-    · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${x.disk_kind ? ` (${esc(x.disk_kind === "SD" ? L("SD-kort") : x.disk_kind)}${x.disk_total ? " " + Math.round(x.disk_total / 1e9) + " GB" : ""})` : ""}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""}`;
+  return L`<span class="mark ${warn ? "bad" : "ok"}" title="${warn ? esc(L("Serveren har en advarsel – klik for detaljer")) : esc(L("Serveren kører fint – klik for detaljer"))}">${warn ? IC.bad : IC.ok}</span>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, "").trim())} · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${x.disk_kind ? ` (${esc(x.disk_kind === "SD" ? L("SD-kort") : x.disk_kind)}${x.disk_total ? " " + Math.round(x.disk_total / 1e9) + " GB" : ""})` : ""}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""}`;
 }
 route("system", async () => { location.replace("#/settings?tab=system"); });   // the old system page lives under Settings → System now
 function serverCard(x) {

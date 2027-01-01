@@ -614,7 +614,7 @@ h2 .pill,h2 button{font-weight:400}
 @media (max-width:600px){.tagside{flex:1 1 100%}}
 .stdevs{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:var(--sp-2);margin-top:var(--sp-2);font-size:.86rem}.stdev{display:flex;flex-direction:column;gap:.3rem;border:1px solid var(--line);border-radius:8px;padding:.55rem .7rem;background:#fafbfc}.stdev .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}.stdev .dot.bad{background:var(--err)}
 .pill.stp{display:inline-flex;align-items:center;gap:.3rem;font-weight:600}.pill.bad{background:#fde8ef;color:#a61e4d}.pill.ok{color:#2b8a3e}
-.mark{display:inline-flex;align-items:center;margin-right:.25em}.mark.ok{color:var(--ok)}.mark.bad{color:var(--err)}.mark .ico{width:1.05em;height:1.05em}
+.mark{display:inline-flex;align-items:center;margin-right:.25em;vertical-align:-.2em}.mark.ok{color:var(--ok)}.mark.bad{color:var(--err)}.mark .ico{width:1.05em;height:1.05em}
 /* Varela Round (SIL OFL 1.1, fonts/VarelaRound-OFL.txt) – a free VAG Rounded look, for the K001 label icon */
 @font-face { font-family: "Varela Round"; src: url("/static/fonts/varela-round-400.woff2") format("woff2"); font-display: swap; }
 /* K-numbers are a brand: one rounded face everywhere (the logo's VAG Rounded look) – boxes, big numbers, inline codes */
