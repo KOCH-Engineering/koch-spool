@@ -782,3 +782,6 @@ h2.hk{display:flex;align-items:center;gap:.5rem;flex-wrap:nowrap}
 /* the tap-to-explain box on touch screens (no hover) */
 .ttip{position:absolute;z-index:60;max-width:min(22rem,calc(100vw - 16px));background:var(--ink);color:#fff;font-size:.82rem;line-height:1.35;border-radius:8px;padding:.45rem .6rem;white-space:pre-line;box-shadow:0 4px 14px rgba(0,0,0,.18)}
 @media (hover:none){.mt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}}
+
+/* a guest's K-number (a friend's spool): the locked K-box, only the background is the light blue of the 👤 name tag – your own stay white */
+.kbox.guest,.kbox.sm.guest,.kbox.lg.guest{background:#e7effc}

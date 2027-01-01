@@ -213,10 +213,10 @@ function spoolItem(s) {   // one line: dot · K-number · name · material · pl
     <span class="sloc muted small">${esc([s.location, s.slot].filter(Boolean).join(" · "))}${extra}</span>
     <span class="sbar1">${bar(s.pct, s.pct != null && s.pct < 15)}</span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small">${s.pct != null ? s.pct + "%" : ""}</span></a>`;
 }
-// a friend's spool in the spool list: the same row, the K-box unchanged, their blue name tag after the name; not a link (it's theirs)
+// a friend's spool in the spool list: the same row, the K-box with the guest background (DESIGN.md), their blue name tag after the name; not a link (it's theirs)
 function friendItem(s) {
   const f = s.filament || {};
-  return `<div class="item srow1 friend">${sw(f.color)}<span class="kbox sm">${esc(s.code)}</span>
+  return `<div class="item srow1 friend">${sw(f.color)}<span class="kbox sm guest">${esc(s.code)}</span>
     <span class="tline"><span class="t">${esc(f.brand)} ${esc(f.name)}</span><span class="pill who">${esc(s.who)}</span><span class="smat">${mt(f.type)}</span></span>
     <span class="sloc muted small"></span><span class="sbar1"></span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small"></span></div>`;
 }
@@ -2293,7 +2293,7 @@ route("stock", async (_, q) => {
 });
 
 // phone: the stock tables become one compact row per item – colour, name on one line, details below, grams on the right
-const mrow = (x) => `<a class="mrow"${x.href ? ` href="${x.href}"` : ""}><span class="swc">${sw(x.color)}</span><span class="mmain"><span class="mname">${x.code ? `<span class="kbox sm">${esc(x.code)}</span> ` : ""}${esc(x.name)}</span><span class="small muted msub">${x.sub}</span></span><span class="mright"><b>${gr(x.grams)}</b>${x.right ? `<span class="small muted">${x.right}</span>` : ""}</span></a>`;
+const mrow = (x) => `<a class="mrow"${x.href ? ` href="${x.href}"` : ""}><span class="swc">${sw(x.color)}</span><span class="mmain"><span class="mname">${x.code ? `<span class="kbox sm${x.guest ? " guest" : ""}">${esc(x.code)}</span> ` : ""}${esc(x.name)}</span><span class="small muted msub">${x.sub}</span></span><span class="mright"><b>${gr(x.grams)}</b>${x.right ? `<span class="small muted">${x.right}</span>` : ""}</span></a>`;
 const mlist = (rows, total) => `<div class="card mlist">${rows.join("") || `<div class="muted small">${L("Ingen ruller her.")}</div>`}${total ? `<div class="mrow mtot"><span></span><span class="mmain"><b>${total[0]}</b></span><span class="mright"><b>${total[1]}</b>${total[2] ? `<b>${total[2]}</b>` : ""}</span></div>` : ""}</div>`;
 // "Mit lager · Kim · Alle" – only when you share with at least one person
 function whoTabs(friends, who) {
@@ -2349,11 +2349,11 @@ async function stockOthers(d, friends, who, q) {
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
   const when = got.find((g) => g.s?.fetched)?.s.fetched;
   const SPOOLS_HTML = () => L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("code", L("Rulle"))}${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${th("grams", L("Tilbage"), 1)}</tr>
-  ${spRows.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.code ? (x.id ? `<a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a>` : `<span class="kbox sm">${esc(x.code)}</span>`) : `<span class="small muted">${x.spools === 1 ? L("1 rulle") : L`${x.spools ?? "?"} ruller`}</span>`}</td>
+  ${spRows.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.code ? (x.id ? `<a href="#/spool/${x.id}"><span class="kbox sm">${esc(x.code)}</span></a>` : `<span class="kbox sm${x.owner ? " guest" : ""}">${esc(x.code)}</span>`) : `<span class="small muted">${x.spools === 1 ? L("1 rulle") : L`${x.spools ?? "?"} ruller`}</span>`}</td>
     <td>${x.fid ? `<a href="#/filament/${x.fid}">${esc(x.brand)} ${esc(x.name)}</a>` : `${esc(x.brand)} ${esc(x.name)}`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
     ${ownerCol ? `<td>${x.owner ? whoTag(x.owner) : `<span class="pill">${L("Mit")}</span>`}</td>` : ""}<td style="text-align:right">${gr(x.grams)}</td></tr>`).join("") || L`<tr><td colspan="6" class="muted">Ingen ruller her.</td></tr>`}
   <tr class="totrow"><th></th><th>${allN ? cnt(nSp) : ""}</th><th></th><th></th>${ownerCol ? "<th></th>" : ""}<th style="text-align:right">${gr(sumG)}</th></tr></table></div>
-  ${mlist(spRows.map((x) => mrow({ href: x.id ? `#/spool/${x.id}` : "", color: x.color, code: x.code, name: `${x.brand} ${x.name}`, grams: x.grams,
+  ${mlist(spRows.map((x) => mrow({ href: x.id ? `#/spool/${x.id}` : "", color: x.color, code: x.code, guest: !!x.owner, name: `${x.brand} ${x.name}`, grams: x.grams,
     sub: [mt(x.type), x.owner ? whoTag(x.owner) : (ownerCol ? `<span class="pill">${L("Mit")}</span>` : ""), !x.code ? (x.spools === 1 ? L("1 rulle") : L`${x.spools ?? "?"} ruller`) : ""].filter(Boolean).join(" · ") })),
     [allN ? cnt(nSp) : L("I alt"), gr(sumG)])}`;
   const FILS_HTML = () => L`<div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
