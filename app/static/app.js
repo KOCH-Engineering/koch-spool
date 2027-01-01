@@ -3177,7 +3177,7 @@ async function stationSettings() {
     const ok = d.configured && d.status && d.key_set;
     f.hidden = !!ok;
     $("#stSetup").hidden = !ok;
-    $("#stSetup").innerHTML = ok ? L`<span class="muted">Adresse</span> ${esc(d.url)} · <span class="muted">nøgle gemt</span> · <a href="#" id="stEdit">Ret</a>` : "";
+    $("#stSetup").innerHTML = ok ? L`<span class="muted">Adresse</span> ${/^https?:\/\//.test(d.url || "") ? `<a href="${esc(d.url)}" target="_blank" rel="noopener" title="${esc(L("Åbn stationens egen side (virker på dit eget netværk)"))}">${esc(d.url.replace(/^https?:\/\//, ""))} ↗</a>` : esc(d.url)} · <span class="muted">nøgle gemt</span> · <a href="#" id="stEdit">Ret</a>` : "";
     // what is plugged into the station – each device by its own name, with its own state
     $("#stDevs").hidden = !d.status;
     if (d.status) {
