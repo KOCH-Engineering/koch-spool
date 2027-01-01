@@ -2264,14 +2264,19 @@ def location_delete(lid: int):
 # ------------------------------------------------------------------ spools
 def _full_pct(c, sid, remaining, nominal):
     """How full a spool is, in % of a full spool."""
+    full = _full_g(c, sid, nominal)
+    return round(100 * (remaining or 0) / full) if full else None
+
+
+def _full_g(c, sid, nominal):
+    """What this spool holds when full (g)."""
     start = c.execute("SELECT remaining_g FROM events WHERE spool_id=? AND kind='create' ORDER BY ts LIMIT 1", (sid,)).fetchone()
     st, nom = ((start[0] or 0) if start else 0), (nominal or 0)
     ext = c.execute("SELECT ext_id FROM spools WHERE id=?", (sid,)).fetchone()
     maker = bool(ext and str(ext[0] or "").startswith("prusament:"))
     # a spool whose start weight the maker gave (Prusament's QR: 1047 g) is full at that weight, whatever package the filament names;
     # otherwise the label weight – or the start weight if it came in heavier. A part-used spool added by hand (400 g of 1 kg) stays 40 %
-    full = st if st and (maker or st > nom) else (nom or st)
-    return round(100 * (remaining or 0) / full) if full else None
+    return st if st and (maker or st > nom) else (nom or st)
 
 
 def spool_out(c, s):
@@ -2282,7 +2287,8 @@ def spool_out(c, s):
     s["location"] = loc_label(c, s.get("location_id"))
     s["empty_eff"] = s["empty_g"] if s.get("empty_g") is not None else (f or {}).get("empty_g")
     nom = (f or {}).get("nominal_g") or 0
-    s["pct"] = _full_pct(c, s["id"], s["remaining_g"], nom)
+    s["full_g"] = _full_g(c, s["id"], nom) or None
+    s["pct"] = round(100 * (s["remaining_g"] or 0) / s["full_g"]) if s["full_g"] else None
     # the spool's NFC tag: written by this app, from the factory (e.g. Prusament made from Oct 2025), none – or not known yet
     s["nfc_state"] = s.get("nfc") or ("app" if s.get("nfc_uid") else "")
     return s
@@ -2320,6 +2326,9 @@ def _opt_image(sid):
             raise HTTPException(404, "Rullen findes ikke")
         f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
         salt = _opt_salt(c)
+        full = _full_g(c, s["id"], f.get("nominal_g")) if f else None
+    if f and full:   # the tag tells the printer what THIS spool held when full (a 1 kg spool of a filament that also comes as 2 kg)
+        f = {**f, "nominal_g": full}
     return s, f, opt_tag.build(f, s, salt, code=spool_code(s["id"]))
 
 

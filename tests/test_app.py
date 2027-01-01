@@ -928,7 +928,8 @@ def test_new_spool_is_full_and_package_by_weight(srv):
     # a spool that came in heavier than its label weight shows full, not half
     fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG", "nominal_g": 2000}).json()["id"]
     r = c.post("/api/scan/add", json={"filament_id": fid, "remaining_g": 1047, "ext_id": "prusament:1/x", "made": "2025-12-01"}).json()
-    assert c.get(f"/api/spools/{r['id']}").json()["pct"] == 100
+    sp = c.get(f"/api/spools/{r['id']}").json()
+    assert sp["pct"] == 100 and sp["full_g"] == 1047
     fid2 = c.post("/api/filaments", json={"brand": "X", "name": "Y", "type": "PLA", "nominal_g": 1000}).json()["id"]
     r2 = c.post("/api/scan/add", json={"filament_id": fid2, "remaining_g": 400}).json()
     assert c.get(f"/api/spools/{r2['id']}").json()["pct"] == 40   # a part-used spool added by hand
