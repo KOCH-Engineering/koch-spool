@@ -1151,3 +1151,10 @@ def test_printer_loaded_ties_tag_to_mounted_spool_that_fits(srv, monkeypatch):
     assert t["confirmed"]["id"] == k30                                             # tied to the tag by itself
     with s.tx() as cx:
         assert s.one(cx, "SELECT connect_instance FROM spools WHERE id=?", k30)["connect_instance"] == "bb"
+
+
+def test_static_files_cache_rules(srv):
+    s, c = srv
+    r = c.get("/static/logo.svg")
+    assert r.headers["cache-control"] == "no-cache" and r.headers["cdn-cache-control"] == "no-store"   # unversioned: never an old copy
+    assert "immutable" in c.get("/static/logo.svg?v=abc123").headers["cache-control"]                  # versioned: safe to keep

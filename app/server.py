@@ -7643,9 +7643,16 @@ async def mcp_bearer(request: Request):
 @app.middleware("http")
 async def _static_revalidate(request, call_next):
     # app files: the browser must ask each time (a quick 304 when unchanged) – an old app.js/app.css is never used by mistake
+    # a file asked for with the app's version (?v=…) never changes under that address: kept for a year. Any other: the
+    # browser asks each time, and Cloudflare's edge may not keep it – the edge had kept an old logo for a phone.
     r = await call_next(request)
     if request.url.path.startswith("/static/") and "cache-control" not in r.headers:
-        r.headers["Cache-Control"] = "no-cache"
+        if request.query_params.get("v") and request.query_params.get("v") not in ("__APP_SHA__", "dev"):
+            r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            r.headers["Cache-Control"] = "no-cache"
+            r.headers["CDN-Cache-Control"] = "no-store"
+            r.headers["Cloudflare-CDN-Cache-Control"] = "no-store"
     return r
 
 
