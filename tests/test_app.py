@@ -918,3 +918,17 @@ def test_spool_nfc_state(srv):
     with s.tx() as db:
         db.execute("UPDATE spools SET nfc='', nfc_info='' WHERE id=?", (r2["id"],))
     assert c.post(f"/api/spools/{r2['id']}/nfc/check", json={}).json()["nfc_state"] == "factory"
+
+
+def test_new_spool_is_full_and_package_by_weight(srv):
+    s, c = srv
+    pk = [{"d": 1.75, "w": 2000}, {"d": 1.75, "w": 1000}, {"d": 2.85, "w": 1000}]
+    assert s._best_package(pk, 1.75, 1047)["w"] == 1000          # a 1047 g spool is the 1 kg package
+    assert s._best_package(pk, 1.75, None)["d"] == 1.75
+    # a spool that came in heavier than its label weight shows full, not half
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG", "nominal_g": 2000}).json()["id"]
+    r = c.post("/api/scan/add", json={"filament_id": fid, "remaining_g": 1047, "ext_id": "prusament:1/x", "made": "2025-12-01"}).json()
+    assert c.get(f"/api/spools/{r['id']}").json()["pct"] == 100
+    fid2 = c.post("/api/filaments", json={"brand": "X", "name": "Y", "type": "PLA", "nominal_g": 1000}).json()["id"]
+    r2 = c.post("/api/scan/add", json={"filament_id": fid2, "remaining_g": 400}).json()
+    assert c.get(f"/api/spools/{r2['id']}").json()["pct"] == 40   # a part-used spool added by hand

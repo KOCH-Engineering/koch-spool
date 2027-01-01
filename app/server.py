@@ -1819,9 +1819,10 @@ def _best_package(pkgs, d=None, w=None):
     def score(p):
         pd, pw = p.get("d"), p.get("w")
         return ((d is not None and pd is not None and abs(pd - d) < .05) * 4
-                + (w is not None and pw is not None and abs(pw - w) < 1) * 2
+                + (w is not None and pw is not None and abs(pw - w) <= .12 * pw) * 2   # a real spool weighs a bit more/less than its label (1047 g on a 1 kg)
                 + (d is None and pd is not None and abs(pd - 1.75) < .05) * 1)
-    return max(pkgs, key=score)
+    # then the package whose weight is closest – never a 2 kg package for a spool that weighs 1 kg
+    return max(pkgs, key=lambda p: (score(p), -abs((p.get("w") or 0) - w) if w is not None and p.get("w") else 0))
 
 
 @app.post("/api/filaments")
@@ -2261,6 +2262,18 @@ def location_delete(lid: int):
 
 
 # ------------------------------------------------------------------ spools
+def _full_pct(c, sid, remaining, nominal):
+    """How full a spool is, in % of a full spool."""
+    start = c.execute("SELECT remaining_g FROM events WHERE spool_id=? AND kind='create' ORDER BY ts LIMIT 1", (sid,)).fetchone()
+    st, nom = ((start[0] or 0) if start else 0), (nominal or 0)
+    ext = c.execute("SELECT ext_id FROM spools WHERE id=?", (sid,)).fetchone()
+    maker = bool(ext and str(ext[0] or "").startswith("prusament:"))
+    # a spool whose start weight the maker gave (Prusament's QR: 1047 g) is full at that weight, whatever package the filament names;
+    # otherwise the label weight – or the start weight if it came in heavier. A part-used spool added by hand (400 g of 1 kg) stays 40 %
+    full = st if st and (maker or st > nom) else (nom or st)
+    return round(100 * (remaining or 0) / full) if full else None
+
+
 def spool_out(c, s):
     s = dict(s)
     s["code"] = spool_code(s["id"])
@@ -2269,7 +2282,7 @@ def spool_out(c, s):
     s["location"] = loc_label(c, s.get("location_id"))
     s["empty_eff"] = s["empty_g"] if s.get("empty_g") is not None else (f or {}).get("empty_g")
     nom = (f or {}).get("nominal_g") or 0
-    s["pct"] = round(100 * (s["remaining_g"] or 0) / nom) if nom else None
+    s["pct"] = _full_pct(c, s["id"], s["remaining_g"], nom)
     # the spool's NFC tag: written by this app, from the factory (e.g. Prusament made from Oct 2025), none – or not known yet
     s["nfc_state"] = s.get("nfc") or ("app" if s.get("nfc_uid") else "")
     return s
@@ -3163,7 +3176,10 @@ def scan_add(body: dict = Body(...)):
     if not fid:
         if not body.get("catalog_slug"):
             raise HTTPException(400, "Vælg et filament")
-        fid = filament_create({"catalog_slug": body["catalog_slug"], "from_catalog": True, "package": body.get("package") or 0})["id"]
+        # the catalogue package: the one the scan matched, else the one whose weight fits this spool (a 1 kg spool is not a 2 kg package)
+        pkg = body.get("package")
+        fid = filament_create({"catalog_slug": body["catalog_slug"], "from_catalog": True, "package": pkg,
+                               "prefer_d": 1.75, "prefer_w": body.get("remaining_g") if pkg in (None, "") else None})["id"]
     with tx() as c:
         has_img = one(c, "SELECT id FROM images WHERE filament_id=?", fid)
     if not has_img and re.match(r"^https://[\w.-]*factorify\.cz/", body.get("image") or ""):
@@ -5047,7 +5063,7 @@ def stock():
             spools.append({"id": s["id"], "code": spool_code(s["id"]), "filament_id": f["id"], "brand": f["brand"], "name": f["name"],
                            "type": f["type"], "color": f["color"], "room": s["room_name"] or "", "room_id": s["room_id"],
                            "location": s["loc_name"] or "", "grams": s["remaining_g"] or 0,
-                           "pct": round(100 * (s["remaining_g"] or 0) / nom) if nom else None,
+                           "pct": _full_pct(c, s["id"], s["remaining_g"], f.get("nominal_g")),
                            "price": up, "price_src": src, "currency": cur or "DKK", "value": v,
                            "value_dkk": round(to_dkk(v, cur, fx), 2) if v is not None and to_dkk(v, cur, fx) is not None else None})
         spools.sort(key=lambda x: (x["room"] == "", x["room"], x["location"], x["type"], x["brand"], x["name"], x["id"]))

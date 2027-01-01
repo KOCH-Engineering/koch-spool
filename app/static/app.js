@@ -1864,14 +1864,14 @@ route("scan", async () => {
             <div class="item" style="margin:.5rem 0">${sw(m.color)}<div class="grow"><b style="font-size:1.15rem">${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)} · fundet ud fra QR-koden</div></div></div>
             <div class="row">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div>
             <div style="margin-top:var(--sp-2)"><button class="sm" id="notIt">Ikke den? Søg selv</button></div></div>`;
-          $("#ad").onclick = () => add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`);
+          $("#ad").onclick = () => add({ catalog_slug: m.slug, package: m._package ?? null, ...extra() }, `${m.brand} ${m.name}`);
           $("#notIt").onclick = () => show([], false, `${m.brand} ${m.name}`);
           return;
         }
         if (cs.length) {
           res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Hvilken er det?</div><div class="list">${cs.map((m, i) => `<label class="item"><input type="radio" name="cand" value="${i}" ${i ? "" : "checked"}>${sw(m.color)}<div class="grow"><b>${esc(m.brand)} ${esc(m.name)}</b><div class="small muted">${mt(m.type)}</div></div></label>`).join("")}</div>
             <div class="row" style="margin-top:var(--sp-2)">${grams}<button class="pri" id="ad">+ Tilføj til ${esc(locName())}</button></div></div>`;
-          $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package || 0, ...extra() }, `${m.brand} ${m.name}`); };
+          $("#ad").onclick = () => { const m = cs[+(($("[name=cand]:checked") || {}).value || 0)]; add({ catalog_slug: m.slug, package: m._package ?? null, ...extra() }, `${m.brand} ${m.name}`); };
           return;
         }
         res.innerHTML = L`<div class="card">${head}<div class="small muted" style="margin:.4rem 0">Vælg filamentet – søg i kataloget:</div><form id="sFind" class="row"><input id="sQ" value="${esc(q0 || pr.name || "")}" placeholder="fx prusament petg jet black" style="flex:1"><button>Søg</button></form><div id="sHits" class="list" style="margin-top:var(--sp-2)"></div>
