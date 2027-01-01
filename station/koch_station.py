@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "17"
+VERSION = "18"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -270,7 +270,7 @@ setInterval(async () => {
 
 
 def _devices():
-    """What is plugged in and who talks to the station – nothing secret: no weights, no tag contents, no key.
+    """What is plugged in and who talks to the station – nothing secret: the weight on the scale now, but no tag contents, no key.
     Each row: (name, ok, text) in English and Danish."""
     sc = read_scale(0.8)
     rd = READER.info()
@@ -284,8 +284,10 @@ def _devices():
     app_en = (f"{ip} · {int(ago)} s ago" if ago < 120 else f"{ip} · {int(ago // 60)} min ago") if _LAST_APP.get("t") else "put this station's address and key into the app"
     app_da = (f"{ip} · for {int(ago)} s siden" if ago < 120 else f"{ip} · for {int(ago // 60)} min siden") if _LAST_APP.get("t") else "skriv stationens adresse og nøgle ind i appen"
     ok_app = bool(_LAST_APP.get("t")) and ago < 300
-    return [{"ok": bool(sc.get("ok")), "en": ("DYMO scale", "connected" if sc.get("ok") else "not found", "" if sc.get("ok") else "plugged in and switched on?"),
-             "da": ("DYMO-vægt", "tilsluttet" if sc.get("ok") else "ikke fundet", "" if sc.get("ok") else "er den sat i og tændt?")},
+    g = sc.get("grams")
+    w = (f"{g:.0f} g" if isinstance(g, (int, float)) else "") + ("" if sc.get("stable", True) else " …")
+    return [{"ok": bool(sc.get("ok")), "en": ("DYMO scale", "connected" if sc.get("ok") else "not found", w.strip() if sc.get("ok") else "plugged in and switched on?"),
+             "da": ("DYMO-vægt", "tilsluttet" if sc.get("ok") else "ikke fundet", w.strip() if sc.get("ok") else "er den sat i og tændt?")},
             {"ok": bool(rd.get("ok")), "en": ("NFC reader", "connected" if rd.get("ok") else "not found", reader if rd.get("ok") else ""),
              "da": ("NFC-læser", "tilsluttet" if rd.get("ok") else "ikke fundet", reader if rd.get("ok") else "")},
             {"ok": ok_app, "en": ("App server", "connected" if ok_app else "not connected", app_en),
