@@ -1745,6 +1745,15 @@ function stopScanner() {
   try { camStream && camStream.getTracks().forEach((t) => t.stop()); } catch {} camStream = null;
   const v = document.getElementById("sVid"); if (v) { try { v.pause(); } catch {} v.srcObject = null; }
 }
+// the live reader's worker: made once and kept (loading the WebAssembly again for every camera start is slow)
+let LIVE_WK = null;
+// the worker file carries the same version as app.js, so a phone (also as an installed app) never keeps an old copy
+const APP_V = (() => { try { return new URL(document.currentScript.src).searchParams.get("v") || ""; } catch { return ""; } })();
+function liveWorker() {
+  if (LIVE_WK === false) return null;
+  try { if (!LIVE_WK) { LIVE_WK = new Worker("/static/scanworker.js?v=" + encodeURIComponent(APP_V)); LIVE_WK.onerror = () => { LIVE_WK = false; }; } } catch { LIVE_WK = false; return null; }
+  return LIVE_WK;
+}
 window.addEventListener("hashchange", () => { if (!onScan()) stopScanner(); });
 window.addEventListener("pagehide", stopScanner);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopScanner(); });
@@ -2008,23 +2017,43 @@ route("scan", async () => {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } });
       if (stale()) { stream.getTracks().forEach((t) => t.stop()); return; }   // the page was left while the camera started
       camStream = stream;
-      await loadZXing();
-      if (stale()) { stream.getTracks().forEach((t) => t.stop()); return; }
-      const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
+      // the picture goes straight to the video; the codes are read in a worker (liveRead below), so the page stays responsive
+      const v0 = $("#sVid"); v0.srcObject = stream; await v0.play().catch(() => {});
+      if (stale()) { stopScanner(); return; }
+      scanner = { reset() {} };                       // "the live reader runs" – stopScanner clears it
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
-      await scanner.decodeFromStream(stream, "sVid", (result) => { if (result && !kOn) { const t = result.getText(); if (/^\d+$/.test(t) && liveLast !== t) { liveLast = t; return; } liveLast = ""; const v = $("#sVid"); if (v && v.videoWidth) snapPic(v, v.videoWidth, v.videoHeight); handle(t); } });
     } catch (e) { toast(e && e.name === "NotAllowedError" ? L("Kameraet er ikke tilladt for siden. Tillad kamera for spool-siden i browseren (aA/⋯ ved adressen) og i iPad/iPhone Indstillinger → browser-appen → Kamera – og tryk Start kamera igen.") : L("Kameraet kunne ikke startes: ") + (e.message || e), true); stopScanner(); $("#sCam").style.display = "none"; $("#sStart").style.display = ""; $("#sStop").style.display = "none"; $("#sOcr").style.display = "none"; $("#sK").style.display = "none"; kOn = false; }
   };
-  // the strong reader (zxing-cpp/WebAssembly) on the live picture three times a second – no photo needed
-  let zxBusy = false;
+  // the strong reader (zxing-cpp/WebAssembly) on the live picture, in a Web Worker: one frame at a time, the next only
+  // when the last is done – the page's own thread only copies the frame, so the tabs and buttons answer at once
+  let zxBusy = false, zxId = 0, zxLast = 0;
   const zxTimer = setInterval(() => {
     const v = $("#sVid");
     if (!v) { clearInterval(zxTimer); return; }
     if (kOn || !scanner || !v.videoWidth || scanBusy || zxBusy) return;
+    const wk = liveWorker();
+    if (!wk) {                                     // no worker in this browser: a small frame on the page itself, at most every 1.5 s
+      if (Date.now() - zxLast < 1500) return;
+      zxBusy = true; zxLast = Date.now();
+      const k = Math.min(1, 800 / Math.max(v.videoWidth, v.videoHeight));
+      zxBest(v, Math.round(v.videoWidth * k), Math.round(v.videoHeight * k)).then((t) => { if (t && scanner && onScan() && !kOn) { snapPic(v, v.videoWidth, v.videoHeight); handle(t); } }).catch(() => {}).finally(() => { zxBusy = false; });
+      return;
+    }
     zxBusy = true;
-    zxBest(v, v.videoWidth, v.videoHeight).then((t) => { if (t && v.videoWidth) { snapPic(v, v.videoWidth, v.videoHeight); handle(t); } }).catch(() => {}).finally(() => { zxBusy = false; });
-  }, 330);
+    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const cv = document.createElement("canvas"); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+    const g = cv.getContext("2d", { willReadFrequently: true }); g.drawImage(v, 0, 0, cv.width, cv.height);
+    const id = g.getImageData(0, 0, cv.width, cv.height), my = ++zxId;
+    const done = (ev) => {
+      if (ev.data.id !== my) return;
+      wk.removeEventListener("message", done); zxBusy = false;
+      const t = ev.data.text;
+      if (t && scanner && onScan() && !kOn && $("#sVid") === v) { lastPic = cv; handle(t); }
+    };
+    wk.addEventListener("message", done);
+    setTimeout(() => { if (zxId === my && zxBusy) { wk.removeEventListener("message", done); zxBusy = false; } }, 5000);   // a lost answer never stops the reader
+    wk.postMessage({ id: my, w: id.width, h: id.height, buf: id.data.buffer }, [id.data.buffer]);
+  }, 250);
   $("#sPhoto input").onchange = async (e) => {
     const file = e.target.files[0]; e.target.value = ""; if (!file) return;
     const res = $("#sRes"); res.innerHTML = L`<div class="card muted">Læser stregkoden på billedet…</div>`;
