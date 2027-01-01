@@ -575,7 +575,7 @@ function nfcNotes(p) {
     const what = `${sw(t.color)} <b>${esc(t.name)}</b>`;
     const msg = here ? L`Printeren har læst ${what} fra NFC-tagget${multi ? ` (T${t.tool + 1})` : ""} – ikke ${here.code}.` : L`Printeren har læst ${what} fra NFC-tagget${multi ? ` (T${t.tool + 1})` : ""} – ingen rulle er sat i.`;
     const btns = (t.confirmed ? [t.confirmed] : t.candidates).map((x) => `<button type="button" class="sm pri" data-nset="${p.id}" data-tool="${t.tool}" data-sid="${x.id}" data-inst="${esc(t.instance || "")}">${L("Det er")} ${kcode(x.code, "sm")}${x.remaining_g != null ? " · " + Math.round(x.remaining_g) + " g" : ""}</button>`).join("");
-    return `<div class="nfcw small">${here ? `<div class="nfcw-h">${stPill(false, L("passer ikke"))}</div>` : ""}${msg}
+    return `<div class="nfcw small">${here ? `<div class="nfcw-h">${stPill(false, L("Forkert rulle"))}</div>` : ""}${msg}
       <div class="row">${btns}<button type="button" class="sm" data-nchg="${p.id}" data-tool="${t.tool}" data-inst="${esc(t.instance || "")}">${btns ? L("Vælg en anden") : L("Vælg rullen")}</button></div></div>`;
   }).join("");
   return { warn, ok };

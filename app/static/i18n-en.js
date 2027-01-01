@@ -1058,7 +1058,7 @@ window.I18N_EN = {
   "Vælg rullen": "Choose the spool",
   "Vælg en anden": "Choose another",
   "Det er": "It is",
-  "passer ikke": "doesn't fit",
+  "Forkert rulle": "Wrong spool",
   "Skift rullen i dette værktøj": "Change the spool in this tool",
   "Prusa Connect – printerliste (NFC)": "Prusa Connect – printer list (NFC)",
   "Ingen filament lagt i": "No filament loaded",
