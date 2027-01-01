@@ -117,7 +117,7 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("spools", "connect_instance", "TEXT DEFAULT ''"), ("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+MIGRATE = [("pool_members", "email", "TEXT DEFAULT ''"), ("spools", "connect_instance", "TEXT DEFAULT ''"), ("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
@@ -4477,7 +4477,7 @@ def pool_join(request: Request, body: dict = Body(...)):
         c.execute("UPDATE pool_invites SET used=? WHERE code=?", (t, code))
         if inv["name"]:     # other open invitations to the same person are no longer needed
             c.execute("DELETE FROM pool_invites WHERE used IS NULL AND name=? AND code<>?", (inv["name"], code))
-        c.execute("INSERT INTO pool_members(name, key, created) VALUES(?,?,?)", (nm, key, t))
+        c.execute("INSERT INTO pool_members(name, key, created, email) VALUES(?,?,?,?)", (nm, key, t, inv["email"] or ""))
         title = _pool_conf(c)["title"]
     applog("pool", f"{nm} gik med i poolen")
     return {"key": key, "pool": title}
@@ -4610,7 +4610,14 @@ def pool_get(request: Request):
         out = {k: cf[k] for k in ("host", "title", "url", "joined_title", "counts", "locations", "rolls", "last_ok", "last_err")}
         out["member"] = bool(cf["url"] and cf["key"])
         if cf["host"]:
-            out["members"] = [{"id": m["id"], "name": m["name"], "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
+            def mail(m):     # the e-mail the invitation went to – kept on the person; older members: from their used invitation
+                if m.get("email"):
+                    return m["email"]
+                r = one(c, "SELECT email FROM pool_invites WHERE used IS NOT NULL AND name=? AND email<>'' ORDER BY used DESC", m["name"])
+                if r:
+                    c.execute("UPDATE pool_members SET email=? WHERE id=?", (r["email"], m["id"]))
+                return r["email"] if r else ""
+            out["members"] = [{"id": m["id"], "name": m["name"], "email": mail(m), "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
             out["invites"] = [{"code": i["code"], "name": i["name"], "email": i["email"] or "", "created": i["created"], "sent": i["sent"], "link": _pool_link(request, i["code"])}
                               for i in rows(c.execute("SELECT * FROM pool_invites WHERE used IS NULL AND created>? ORDER BY created DESC", (time.time() - 7 * 86400,)))]
     return out
@@ -4958,6 +4965,21 @@ def pool_invite_send(request: Request, code: str):
 def pool_invite_del(code: str):
     with tx() as c:
         c.execute("DELETE FROM pool_invites WHERE code=?", (_norm_code(code),))
+    return {"ok": True}
+
+
+@app.put("/api/pool/member/{mid}")
+def pool_member_edit(mid: int, body: dict = Body(...)):
+    """{"name": "Kim", "email": "kim@example.dk"} – how the host sees a person (only in the host's own lists)."""
+    name, email = str(body.get("name") or "").strip()[:60], str(body.get("email") or "").strip()[:120]
+    if not name:
+        raise HTTPException(400, "~Skriv et navn")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(400, "~E-mailen ser forkert ud")
+    with tx() as c:
+        if not one(c, "SELECT id FROM pool_members WHERE id=?", mid):
+            raise HTTPException(404)
+        c.execute("UPDATE pool_members SET name=?, email=? WHERE id=?", (name, email, mid))
     return {"ok": True}
 
 

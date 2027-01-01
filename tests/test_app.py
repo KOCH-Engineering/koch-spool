@@ -1158,3 +1158,17 @@ def test_static_files_cache_rules(srv):
     r = c.get("/static/logo.svg")
     assert r.headers["cache-control"] == "no-cache" and r.headers["cdn-cache-control"] == "no-store"   # unversioned: never an old copy
     assert "immutable" in c.get("/static/logo.svg?v=abc123").headers["cache-control"]                  # versioned: safe to keep
+
+
+def test_pool_member_email_and_rename(srv):
+    s, c = srv
+    with s.tx() as cx:
+        s._set_meta(cx, "pool_host", "1")
+        cx.execute("INSERT INTO pool_invites(code,name,email,created,used) VALUES('ABC','Kim','kim@example.dk',?,?)", (s.now(), s.now()))
+        cx.execute("INSERT INTO pool_members(name,key,created) VALUES('Kim','k',?)", (s.now(),))   # joined before e-mails were kept
+    m = c.get("/api/pool").json()["members"][0]
+    assert m["email"] == "kim@example.dk"                                   # taken from the invitation he used
+    assert c.put(f"/api/pool/member/{m['id']}", json={"name": "Kim Ørsted", "email": "kim@example.dk"}).json()["ok"]
+    assert c.get("/api/pool").json()["members"][0]["name"] == "Kim Ørsted"
+    assert c.put(f"/api/pool/member/{m['id']}", json={"name": "", "email": ""}).status_code == 400
+    assert c.put(f"/api/pool/member/{m['id']}", json={"name": "Kim", "email": "nope"}).status_code == 400
