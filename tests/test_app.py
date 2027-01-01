@@ -933,3 +933,20 @@ def test_new_spool_is_full_and_package_by_weight(srv):
     fid2 = c.post("/api/filaments", json={"brand": "X", "name": "Y", "type": "PLA", "nominal_g": 1000}).json()["id"]
     r2 = c.post("/api/scan/add", json={"filament_id": fid2, "remaining_g": 400}).json()
     assert c.get(f"/api/spools/{r2['id']}").json()["pct"] == 40   # a part-used spool added by hand
+
+
+def test_prusa_price(srv, monkeypatch):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Mango Yellow", "type": "PETG"}).json()["id"]
+    assert c.post(f"/api/filaments/{fid}/prusa-price", json={}).status_code == 404     # no Prusa link yet
+    c.post(f"/api/filaments/{fid}/links", json={"url": "https://www.prusa3d.com/product/prusament-petg-mango-yellow-1kg/", "kind": "product"})
+    page = ('<meta property="og:title" content="Prusament PETG Mango Yellow 1kg | Prusa3D"/>'
+            '<meta property="product:price:amount" content="28.040000"/><meta property="product:price:currency" content="EUR"/>').encode()
+    class R:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, n=-1): return page
+    monkeypatch.setattr(s.urllib.request, "urlopen", lambda *a, **k: R())
+    r = c.post(f"/api/filaments/{fid}/prusa-price", json={}).json()
+    assert r["price"] == 28.04 and r["currency"] == "EUR" and r["title"] == "Prusament PETG Mango Yellow 1kg"

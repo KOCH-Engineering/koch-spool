@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from fastapi import FastAPI, UploadFile, File, Header, HTTPException, Body, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse, HTMLResponse
 import mimetypes
+import html as html_lib
 mimetypes.add_type("application/wasm", ".wasm")   # the barcode reader (zxing-wasm) is streamed only with the right type
 from fastapi.staticfiles import StaticFiles
 
@@ -1038,6 +1039,34 @@ def mounted_set(pid: int, body: dict = Body(...)):
             pn = one(c, "SELECT name FROM printers WHERE id=?", pid)["name"]
             _log(c, sid, "move", None, None, f"Sat i {pn}" + (f", værktøj {tool}" if tool > 1 else ""))
     return mounted_get(pid)
+
+
+@app.post("/api/filaments/{fid}/prusa-price")
+def filament_prusa_price(fid: int):
+    """What Prusa's own shop asks for this filament: the price on its product page (the page's product:price tags,
+    as Prusa shows it to this server's country), for the user to look at and transfer. Nothing is saved here."""
+    with tx() as c:
+        f = one(c, "SELECT * FROM filaments WHERE id=?", fid)
+        if not f:
+            raise HTTPException(404, "Filament findes ikke")
+        urls = [r[0] for r in c.execute("SELECT url FROM links WHERE filament_id=? AND url LIKE '%prusa3d.com/%product/%' ORDER BY kind='buy' DESC, id", (fid,)).fetchall()]
+    if not urls:
+        raise HTTPException(404, "~Filamentet har intet link til Prusas produktside – tilføj det under Links (Hent oplysninger finder det)")
+    url = re.sub(r"[?#].*$", "", urls[0])
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) KOCH Spool", "Accept-Language": "da,en;q=0.8"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            html = r.read(3_000_000).decode("utf-8", "replace")
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, "~Prusas side svarede ikke")
+    meta = lambda prop: (re.search(r'<meta[^>]+property="' + re.escape(prop) + r'"[^>]+content="([^"]*)"', html) or [None, None])[1]
+    price, cur = meta("product:price:amount"), meta("product:price:currency")
+    try:
+        price = round(float(price), 2)
+    except (TypeError, ValueError):
+        raise HTTPException(404, "~Prusas side viser ingen pris lige nu (måske udsolgt eller flyttet)")
+    title = html_lib.unescape(meta("og:title") or f.get("name") or "")
+    return {"url": url, "price": price, "currency": (cur or "EUR").upper(), "title": re.sub(r"\s*\|\s*Prusa.*$", "", title)}
 
 
 @app.get("/api/diag/prusa-price")

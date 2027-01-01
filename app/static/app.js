@@ -517,7 +517,7 @@ const upTxt = (sec) => { if (sec == null) return "–"; const d = Math.floor(sec
 function serverLine(x) {
   const pct = (u, t) => (t ? Math.round((u / t) * 100) + " %" : "–");
   const warn = x.warnings.length;
-  return L`<span class="mark ${warn ? "bad" : "ok"}" title="${warn ? esc(L("Serveren har en advarsel – klik for detaljer")) : esc(L("Serveren kører fint – klik for detaljer"))}">${warn ? IC.bad : IC.ok}</span>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, ""))}
+  return L`<span class="mark ${warn ? "bad" : "ok"}" title="${warn ? esc(L("Serveren har en advarsel – klik for detaljer")) : esc(L("Serveren kører fint – klik for detaljer"))}">${warn ? IC.bad : IC.ok}</span>${esc((x.model || "Server").replace(/ Rev [\d.]+$/, "").replace(/ Model B$/, "").trim())}
     · ${x.temp_c != null ? x.temp_c.toLocaleString(LOCALE) + " °C" : "–"} · CPU ${x.cpu_pct ?? "–"} % · RAM ${pct(x.mem_used, x.mem_total)} · disk ${pct(x.disk_used, x.disk_total)}${x.disk_kind ? ` (${esc(x.disk_kind === "SD" ? L("SD-kort") : x.disk_kind)}${x.disk_total ? " " + Math.round(x.disk_total / 1e9) + " GB" : ""})` : ""}${warn ? ` · <b>${esc(x.warnings[0])}</b>` : ""}`;
 }
 route("system", async () => { location.replace("#/settings?tab=system"); });   // the old system page lives under Settings → System now
@@ -853,7 +853,8 @@ route("filament", async ([id]) => {
         (g[t] = g[t] || { t, ok: p.ok, names: [] }).names.push(p.printer); return g;
       }, {})).map((x) => `<div class="issue ${x.ok ? "warn" : "error"}" style="margin:0 0 .8rem"><span><b>${esc(x.names.length === comp.length && comp.length > 1 ? L("Alle dine printere") : x.names.join(", "))}:</b> ${esc(x.t)}</span></div>`).join("")
       + (comp.length > bad.length ? `<div class="issue ok" style="margin:0 0 .8rem">${L`Kan printes på ${esc(comp.filter((p) => !bad.includes(p)).map((p) => p.printer).join(", "))}`}</div>` : "");
-  const missHtml = miss.length ? `<div class="issue warn" style="margin:0 0 .8rem">${L("Mangler:")} ${miss.map(esc).join(", ")}. ${canTyp ? `<button class="sm" id="useTyp">${L`Brug typiske temperaturer for ${esc(TT.k)}`}</button> ` : ""}<button class="sm" id="edit2">${L("Ret")}</button></div>` : "";
+  const prusa = !hasPrice && (/prusament|prusa/i.test(f.brand || "") || (f.links || []).some((l) => /prusa3d\.com/.test(l.url || "")));
+  const missHtml = miss.length ? `<div class="issue warn withbtn" style="margin:0 0 .8rem"><span>${L("Mangler:")} ${miss.map(esc).join(", ")}.</span><span class="ibtns">${canTyp ? `<button class="sm" id="useTyp">${L`Brug typiske temperaturer for ${esc(TT.k)}`}</button>` : ""}${prusa ? `<button class="sm" id="prusaPrice">${L("Hent pris fra Prusa")}</button>` : ""}<button class="sm" id="edit2">${L("Ret")}</button></span></div><div id="prusaRes"></div>` : "";
   app.innerHTML = L`<p class="small"><a href="#/filaments">← Filamenter</a></p>
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
@@ -883,6 +884,17 @@ route("filament", async ([id]) => {
 
   $("#edit").onclick = () => editFilament(f);
   if ($("#edit2")) $("#edit2").onclick = () => editFilament(f);
+  if ($("#prusaPrice")) $("#prusaPrice").onclick = async () => {
+    const b = $("#prusaPrice"), out = $("#prusaRes"); b.disabled = true; out.innerHTML = `<div class="muted small" style="margin:-.4rem 0 .8rem">${L("Henter prisen hos Prusa …")}</div>`;
+    try {
+      const r = await post(`/api/filaments/${f.id}/prusa-price`, {});
+      out.innerHTML = `<div class="card" style="margin:-.3rem 0 .8rem;padding:.6rem .8rem"><div class="row sp" style="align-items:center"><div><div class="small muted">${L("Prusa skriver")}</div>
+        <b>${esc(r.title || "")}</b><div>${esc(money(r.price, r.currency))} ${L("med moms")} · <a href="${esc(r.url)}" target="_blank" rel="noopener">prusa3d.com ↗</a></div></div>
+        <button class="pri sm" id="prusaTake">${L("Overfør")}</button></div></div>`;
+      $("#prusaTake").onclick = async () => { await run(() => post(`/api/filaments/${f.id}/links`, { url: r.url, kind: "buy", label: "Prusa", price: r.price, currency: r.currency }), L("Pris gemt")); render(); };
+    } catch (e) { out.innerHTML = `<div class="issue warn" style="margin:-.4rem 0 .8rem">${esc(LS(e.message))}</div>`; }
+    finally { b.disabled = false; }
+  };
   if ($("#useTyp")) $("#useTyp").onclick = async () => {
     const b = {};
     if (!(f.nozzle_min || f.nozzle_max) && TT.nozzle) [b.nozzle_min, b.nozzle_max] = TT.nozzle;
@@ -3201,10 +3213,10 @@ async function reportsCard(el) {
 }
 function footer() {
   updBanner();
-  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span>version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? "" : VERSION.building ? "" : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}${SYS ? "\u00a0·" : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
+  $("#foot").innerHTML = `<span class="fl"><span class="fv">` + L`<span class="fcredit">KOCH Spool Tracker · KOCH Engineering, Henrik J. Koch, Denmark · </span>version <a href="https://github.com/${esc(VERSION.repo || "")}/commit/${esc(VERSION.sha || "")}" target="_blank" rel="noopener" title="${esc((VERSION.msg ? L("Denne version: ") + VERSION.msg : "") + ((VERSION.coming || []).length ? L("\n\nPå vej:\n") + VERSION.coming.map((c) => "• " + c.sha + " " + c.msg).join("\n") : ""))}">${esc(VERSION.short || "?")}</a>${VERSION.update ? "" : VERSION.building ? "" : VERSION.checked ? L(" · ✓ nyeste") : VERSION.check_failed ? L` · <span title="GitHub svarer ikke på opdateringstjekket lige nu (fx for mange opslag fra samme internetforbindelse)">? kan ikke tjekke GitHub lige nu</span>` : ""}</span>` + (SYS ? ` <span class="fs"><a href="#/settings?tab=system" class="sysline">${serverLine(SYS)}</a></span>` : "") + `</span><a href="#" class="replink frep">${L("✎ Rapportér et problem")}</a>`;
   // the footer may wrap, but never with a "·" at the start of a line: the dot stays with the word before it
   $("#foot").innerHTML = $("#foot").innerHTML.replace(/ · /g, "\u00a0· ").replace(/ %/g, "\u00a0%");
-  // the dot stays at the end of the line before; the server line breaks as one piece, never right before a dot
+  // the version part and the server part are two groups with space between them and no dot: a line never starts or ends with "·"
 }
 // one listener for every "Report" link (footer, error cards)
 document.addEventListener("click", (e) => { const a = e.target.closest && e.target.closest(".replink"); if (a) { e.preventDefault(); reportProblem(); } });

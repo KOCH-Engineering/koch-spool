@@ -1,5 +1,14 @@
 /* English texts for KOCH Spool. Key = the Danish text from the source (see i18n.js); "~…" keys are patterns for text from the server. */
 window.I18N_EN = {
+  "Hent pris fra Prusa": "Get price from Prusa",
+  "Henter prisen hos Prusa …": "Getting the price from Prusa …",
+  "Prusa skriver": "Prusa says",
+  "med moms": "incl. VAT",
+  "Overfør": "Transfer",
+  "Pris gemt": "Price saved",
+  "~Filamentet har intet link til Prusas produktside – tilføj det under Links (Hent oplysninger finder det)": "The filament has no link to Prusa's product page – add it under Links (Fetch details finds it)",
+  "~Prusas side svarede ikke": "Prusa's page did not answer",
+  "~Prusas side viser ingen pris lige nu (måske udsolgt eller flyttet)": "Prusa's page shows no price right now (sold out or moved?)",
   "Egen farve": "Own colour",
   "Søg: link, EAN eller navn": "Search: link, EAN or name",
   "Tomt felt: søger på filamentets eget navn": "Empty: searches for this filament's own name",

@@ -673,3 +673,12 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 /* colour dots are buttons: no ring after a tap; a keyboard ring is drawn inside the dot so a row never cuts it off */
 .sw[data-hex]:focus{outline:none}
 .sw[data-hex]:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+
+/* a message line with buttons: text and buttons share one centre line (the icon sits with the text) */
+.issue.withbtn{align-items:center;flex-wrap:wrap}
+.issue.withbtn::before{margin-top:0}
+.issue .ibtns{display:inline-flex;gap:var(--sp-2);flex-wrap:wrap}
+
+/* footer: [credit · version · newest] and [server] are two groups with a gap between – no "·" joins them, so no line starts or ends with a dot */
+#foot .fl{column-gap:1.2rem}
+@media(max-width:700px){#foot .fs{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;display:block}}
