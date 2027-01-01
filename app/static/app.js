@@ -70,6 +70,10 @@ const CODE_SHA = (document.querySelector('meta[name="app-sha"]') || {}).content 
 
 function toast(msg, err = false) {
   const t = $("#toast"); t.textContent = msg; t.className = "on" + (err ? " err" : "");
+  // an open dialog lies in the browser's top layer, above everything else: put the message inside it, or an error
+  // from "Save" would be hidden behind the dialog (and it looks as if nothing happened)
+  const open = document.querySelector("dialog[open]"); const home = open || document.body;
+  if (t.parentElement !== home) home.appendChild(t);
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = ""), err ? 5000 : 2500);
 }
 
