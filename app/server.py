@@ -1395,7 +1395,7 @@ def connect_printer_list():
 def diag_connect_get(path: str):
     """Read-only look at one Prusa Connect path (GET only, under /app/), with every key/token/secret/password field
     removed – to find where Connect keeps what the printer's NFC reader saw."""
-    if not re.fullmatch(r"/app/[A-Za-z0-9/_.?=&-]{1,200}", path or ""):
+    if not re.fullmatch(r"/(app|slicer)/[A-Za-z0-9/_.?=&-]{1,200}", path or ""):     # /slicer/v2/printers: PrusaSlicer's list, with each tool's NFC material
         raise HTTPException(400, "path")
     st, js = _connect_get(path)
     def clean(o):
