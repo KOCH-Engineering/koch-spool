@@ -86,6 +86,9 @@ def main_fields(f, s, salt):
         v = _num(f.get(src), cast)
         if v:
             d[key] = v
+    a = _num(s.get("full_g"), float)
+    if a and a != d.get("nominal_netto_full_weight"):
+        d["actual_netto_full_weight"] = a      # what this spool really held when full (Prusa weighs each one)
     e = _num(s.get("empty_g"), float) or _num(f.get("empty_g"), float)
     if e:
         d["empty_container_weight"] = e
@@ -98,7 +101,7 @@ GP_KEY_CODE = 65400         # … where the K-number stands in plain text, e.g. 
 
 def aux_fields(f, s):
     """What changes while printing (aux region): how much of the spool has been used – plus whose free fields follow."""
-    nom, left = _num(f.get("nominal_g")), _num(s.get("remaining_g"))
+    nom, left = _num(s.get("full_g")) or _num(f.get("nominal_g")), _num(s.get("remaining_g"))
     d = {"general_purpose_range_user": GP_USER}
     if nom and left is not None:
         d["consumed_weight"] = round(max(0.0, nom - left), 1)
@@ -118,6 +121,19 @@ def build(f, s, salt, size=SLIX2_BYTES, code=None):
     rec.regions["main"].update(update_fields=main_fields(f, s, salt))
     if "aux" in rec.regions:
         rec.regions["aux"].update(update_fields=aux_fields(f, s), update_unknown_fields=_gp_code(code) if code else {})
+    return bytes(rec.data)
+
+
+def add_code(data, code):
+    """Put our K-number in the free fields (aux region) of an existing tag – e.g. a factory Prusament tag – and leave
+    everything else on it as it is. Raises ValueError with a reason the user can act on."""
+    rec = Record(default_config_file, memoryview(bytearray(data)))
+    if "aux" not in rec.regions:
+        raise ValueError("NFC-tagget har intet frit område (aux) – K-nummeret kan ikke skrives på det")
+    user = rec.regions["aux"].read().get("general_purpose_range_user")
+    if user and user != GP_USER:
+        raise ValueError(f"De frie felter på NFC-tagget bruges allerede af {user}")
+    rec.regions["aux"].update(update_fields={"general_purpose_range_user": GP_USER}, update_unknown_fields=_gp_code(code))
     return bytes(rec.data)
 
 

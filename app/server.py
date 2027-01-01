@@ -116,7 +116,7 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+MIGRATE = [("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
@@ -2377,8 +2377,14 @@ def _opt_image(sid):
         f = one(c, "SELECT * FROM filaments WHERE id=?", s["filament_id"])
         salt = _opt_salt(c)
         full = _full_g(c, s["id"], f.get("nominal_g")) if f else None
-    if f and full:   # the tag tells the printer what THIS spool held when full (a 1 kg spool of a filament that also comes as 2 kg)
-        f = {**f, "nominal_g": full}
+    if f and full:
+        # the tag: the package it is sold as (nominal – for a spool that came in with the maker's own weight, the nearest
+        # standard size: 1047 g → 1000 g) and what THIS spool really held when full (actual); "used" counts from that
+        nom = f.get("nominal_g") or 0
+        if not nom or abs(nom - full) > 0.15 * full:
+            nom = min((250, 500, 750, 1000, 2000, 2500, 3000, 5000, 8000), key=lambda x: abs(x - full))
+        f = {**f, "nominal_g": nom}
+        s = {**s, "full_g": full}
     return s, f, opt_tag.build(f, s, salt, code=spool_code(s["id"]))
 
 
@@ -2492,6 +2498,48 @@ def spool_tag_write(sid: int):
     return {"ok": True, "uid": uid, "code": spool_code(sid), "check": opt_tag.read(img)["errors"]}
 
 
+@app.post("/api/spools/{sid}/tag/add-code")
+def spool_tag_add_code(sid: int):
+    """Put the K-number on the NFC tag lying on the station – in its free fields only, so a factory tag keeps all
+    of the maker's data. Read, change, write, read back."""
+    import opt_tag
+    with tx() as c:
+        sp = one(c, "SELECT * FROM spools WHERE id=?", sid)
+    if not sp:
+        raise HTTPException(404, "Rullen findes ikke")
+    r = _st_call("/tag/read", {}, timeout=20)
+    if not r.get("ok"):
+        raise HTTPException(424, r.get("error") or "Stationen kunne ikke læse NFC-tagget")
+    uid = str(r.get("uid") or "").upper()
+    if sp.get("nfc_uid") and uid and sp["nfc_uid"] != uid:
+        raise HTTPException(409, "~Det NFC-tag, der ligger på stationen, hører ikke til denne rulle")
+    data = bytes.fromhex(r.get("data") or "")
+    before = opt_tag.read(data)
+    if not (before["main"].get("brand_name") or before["main"].get("material_name")):
+        raise HTTPException(409, "~NFC-tagget har ingen data fra fabrikken – brug Skriv NFC-tag i stedet")
+    if before.get("code") and before["code"] != spool_code(sid):
+        raise HTTPException(409, f"~NFC-tagget har allerede et andet K-nummer ({before['code']})")
+    try:
+        img = opt_tag.add_code(data, spool_code(sid))
+    except ValueError as e:
+        raise HTTPException(409, "~" + str(e))
+    w = _st_call("/tag/write", {"data": img.hex()}, timeout=30)
+    if not w.get("ok"):
+        raise HTTPException(424, w.get("error") or "~Stationen kunne ikke skrive NFC-tagget (det kan være låst fra fabrikken)")
+    back = _st_call("/tag/read", {}, timeout=20)
+    after = opt_tag.read(bytes.fromhex(back.get("data") or "")) if back.get("ok") else {}
+    if after.get("code") != spool_code(sid):
+        raise HTTPException(424, "~K-nummeret kunne ikke læses tilbage fra NFC-tagget – det kan være låst fra fabrikken")
+    with tx() as c:
+        if uid:
+            c.execute("UPDATE spools SET nfc_uid=NULL WHERE nfc_uid=? AND id<>?", (uid, sid))
+            c.execute("UPDATE spools SET nfc_uid=?, updated=? WHERE id=?", (uid, now(), sid))
+        c.execute("UPDATE spools SET nfc_k=1 WHERE id=?", (sid,))
+        c.execute("INSERT INTO events(spool_id,ts,kind,note) VALUES(?,?,?,?)", (sid, now(), "tag", f"K-nummer skrevet på NFC-tagget fra fabrikken ({uid or 'ukendt UID'})"))
+    applog("station", f"{spool_code(sid)}: K-nummer skrevet i de frie felter på NFC-tag {uid}")
+    return {"ok": True, "uid": uid, "code": spool_code(sid), "main": after.get("main", {}), "aux": after.get("aux", {}), "tag_code": after.get("code")}
+
+
 @app.post("/api/spools/{sid}/nfc")
 def spool_nfc(sid: int, body: dict = Body(...)):
     """Which NFC tag the spool has: {"state": "factory" | "none" | "", "uid": the tag's id when read on the station}."""
@@ -2551,8 +2599,11 @@ def station_tag_read():
         if not sid and uid:
             hit = one(c, "SELECT id FROM spools WHERE nfc_uid=?", uid)
             sid = hit["id"] if hit else None
+    if sid and info.get("code") == spool_code(sid):
+        with tx() as c:
+            c.execute("UPDATE spools SET nfc_k=1 WHERE id=?", (sid,))   # our K-number is on this tag
     return {"ok": True, "uid": uid, "spool_id": sid, "code": spool_code(sid) if sid else None, "main": info["main"],
-            "aux": info["aux"], "errors": info["errors"]}
+            "aux": info["aux"], "errors": info["errors"], "tag_code": info.get("code")}
 
 
 @app.get("/api/spools/{sid}/openprinttag")

@@ -86,3 +86,11 @@ Printfilnavne vises altid på én linje med klassen `.fname`: de skæres af med 
 
 ## Søgning
 Et filament og dets ruller er én ting: søgeresultatet viser "I dit lager" med én række pr. filament og rullerne som K-bokse i rækken – aldrig rullerne som et særskilt fund. Kataloget viser kun filamenter, man ikke allerede har. Et K-nummer, en stregkode eller et NFC-tag springer direkte til rullen.
+
+## NFC-tagget på rullen
+Indholdet vises som små kasser i fire grupper (Identitet, Farve, Temperatur, Vægt). Værdien står stort, og OpenPrintTag-feltnavnet står i kassens øverste kant. En kasse er mindst lige så bred som sit feltnavn.
+- Fast ramme: det står på NFC-tagget (læst, eller skrevet af appen).
+- Prikket ramme (1,5 px) og dæmpet tekst: forventet indhold, som appen gætter. Mærket øverst siger "Forventet indhold – NFC-tagget er ikke læst endnu".
+- Orange ramme: vores eget felt i de frie felter (K-nummeret). Grå baggrund og stiplet ramme: vores felt er ikke på NFC-tagget.
+- ⚠ og begge værdier, når et læst NFC-tag og appen er uenige.
+- Knapperne står nederst i én række, aldrig mellem kasserne. Teksterne siger altid "NFC-tag" eller "NFC-tagget", aldrig bare "tag".

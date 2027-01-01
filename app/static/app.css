@@ -688,3 +688,27 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .item.stockhit .sh-f:hover .t{color:var(--acc)}
 .item.stockhit .sh-s{margin:0;justify-content:flex-end}
 .item.stockhit:hover{border-color:var(--line)}
+/* NFC tag content (OpenPrintTag): four groups of small boxes – value large, the field's name in the box's top edge.
+   Solid = on the NFC tag · dotted = what the app expects (not read yet) · orange = our own field (K-number in the free area)
+   · grey dashed = our field is not on the NFC tag. A box is at least as wide as its field name. See docs/DESIGN.md */
+#tagCard .chead{flex-wrap:wrap;gap:var(--sp-1) var(--sp-3)}
+.opt{display:flex;flex-direction:column}
+.og{display:grid;grid-template-columns:6.2rem minmax(0,1fr);gap:var(--sp-2);align-items:center;padding:.8rem 0 .4rem;border-top:1px solid var(--line)}
+.og:first-child{border-top:0;padding-top:.5rem}
+.ogt{font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:.3rem;white-space:nowrap}
+.obs{display:flex;flex-wrap:wrap;gap:.95rem .3rem}
+.ob{display:inline-flex;flex-direction:column;border:1px solid #b8bec6;border-radius:6px;padding:0 .45rem 1px;font-size:.86rem;line-height:1.45;color:var(--ink);white-space:nowrap;background:#fff}
+.ob i.f{align-self:flex-start;margin:-.42rem 0 0 -.25rem;font-style:normal;font-size:.69rem;line-height:1;padding:0 .2rem;background:#fff;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+.ob .v{margin-top:1px;display:flex;align-items:center;gap:.25rem}
+.ob.guess{border:1.5px dotted #8a929b;color:#5c6670}
+.ob.own{border:1.5px solid var(--acc)}.ob.own i.f{color:var(--acc2);font-family:inherit}
+.ob.miss{border:1.5px dashed #8a929b;background:#f1f3f5}.ob.miss i.f{background:#f1f3f5;font-family:inherit;border-radius:3px}.ob.miss .v{color:var(--muted);font-style:italic}
+.ob.off{border-color:var(--warn)}
+.expill{display:inline-flex;align-items:center;gap:.3rem;font-size:.8rem;color:var(--muted);border:1.5px dotted #8a929b;border-radius:99px;padding:0 .55rem;white-space:nowrap}
+.tagact{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);border-top:1px solid var(--line);padding-top:var(--sp-2);margin-top:var(--sp-2)}
+.tagact .st{margin-right:auto;font-size:.8rem;color:var(--muted);display:inline-flex;align-items:center;gap:.3rem}
+.tagact select{width:auto}
+@media(max-width:600px){.og{grid-template-columns:1fr}.ogt{margin-bottom:.25rem}}
+.tagact select{font-size:.82rem;padding:.2rem .45rem;height:auto}
+.expill{white-space:normal;line-height:1.3;padding:.1rem .55rem}
+.ob.own .v{margin-top:3px;padding-bottom:2px}

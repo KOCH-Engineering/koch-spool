@@ -343,7 +343,7 @@
   <div class="grid3">
     <div class="tile"><div class="ic">⚖️</div><h3>Weighs by itself</h3><p>Put the spool on the scale and press Weigh – the weight is filled in live. Bag and box are taken off, the empty spool too.</p></div>
     <div class="tile"><div class="ic">📶</div><h3>Writes OpenPrintTag</h3><p>One button writes Prusa's open NFC format on a blank tag: brand, material, colour, temperatures, weight – read back and checked.</p></div>
-    <div class="tile"><div class="ic">🏷️</div><h3>The K-number on the tag</h3><p>Each spool gets its own ID on the tag, and the K-number in plain text in the standard's free fields – so any reader finds K029.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>The K-number on the NFC tag</h3><p>In plain text in the standard's free fields – so any reader finds K029. On a factory Prusament NFC tag only the K-number is added; Prusa's data stays. The spool page shows the content as small boxes: dotted until read, ⚠ where NFC tag and app disagree.</p></div>
     <div class="tile"><div class="ic">🖨️</div><h3>Follow the print</h3><p>The printer card shows per tool which spool the running print takes from, grams used so far, and what is left – taken off when it ends.</p></div>
     <div class="tile"><div class="ic">✅</div><h3>Prusa's own format code</h3><p>The tag content is made with Prusa's open reference implementation, so the printer reads exactly what it expects.</p></div>
     <div class="tile"><div class="ic">🔑</div><h3>Its own key</h3><p>The app talks to the station with a key of its own, kept on the server. The station updates itself every hour – or at once from the app – and its address shows a small live status page.</p></div>

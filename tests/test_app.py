@@ -955,3 +955,28 @@ def test_prusa_price(srv, monkeypatch):
     monkeypatch.setattr(s.urllib.request, "urlopen", lambda *a, **k: R())
     r = c.post(f"/api/filaments/{fid}/prusa-price", json={}).json()
     assert r["price"] == 28.04 and r["currency"] == "EUR" and r["title"] == "Prusament PETG Mango Yellow 1kg"
+
+
+def test_factory_tag_add_code(srv, monkeypatch):
+    s, c = srv
+    import opt_tag
+    from opt_tag import nfc_initialize, Args, Record, default_config_file, SLIX2_BYTES, AUX_BYTES, BLOCK
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Prusa Orange", "type": "PETG", "nominal_g": 2000}).json()["id"]
+    sid = c.post("/api/scan/add", json={"filament_id": fid, "remaining_g": 1047, "ext_id": "prusament:1/x", "made": "2026-11-23"}).json()["id"]
+    # the app's own tag: sold as 1 kg, this spool held 1047 g
+    t = c.get(f"/api/spools/{sid}/openprinttag").json()
+    assert t["main"]["nominal_netto_full_weight"] == 1000 and t["main"]["actual_netto_full_weight"] == 1047
+    # a factory tag on the station: the K-number goes in the free fields, Prusa's data stays
+    img = nfc_initialize(Args(size=SLIX2_BYTES, aux_region=AUX_BYTES, block_size=BLOCK)); img += b"\x00" * (SLIX2_BYTES - len(img))
+    rec = Record(default_config_file, memoryview(bytearray(img)))
+    rec.regions["main"].update(update_fields={"material_class": "FFF", "brand_name": "Prusament", "material_name": "PETG Prusa Orange", "actual_netto_full_weight": 1047.0})
+    tag = {"data": bytes(rec.data).hex()}
+    def st(path, body=None, timeout=8):
+        if path == "/tag/write":
+            tag["data"] = body["data"]
+        return {"ok": True, "uid": "E0040", "data": tag["data"]}
+    monkeypatch.setattr(s, "_st_call", st)
+    r = c.post(f"/api/spools/{sid}/tag/add-code", json={}).json()
+    back = opt_tag.read(bytes.fromhex(tag["data"]))
+    assert r["tag_code"] == back["code"] == r["code"] and back["main"]["brand_name"] == "Prusament" and back["main"]["actual_netto_full_weight"] == 1047
+    assert c.get(f"/api/spools/{sid}").json()["nfc_k"] == 1

@@ -33,6 +33,10 @@ const LOGO_K = `<svg class="logok" viewBox="2.3 23.6 61 80" aria-hidden="true"><
 // ------------------------------------------------------------------ icons: one set – Tabler Icons (MIT, see static/icons/LICENSE-tabler.txt);
 // the K001 label and the 3D printer are drawn in the same style. Emoji written in texts are swapped for these as pages are drawn.
 const IC = {
+  id: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 7a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3l0 -10" /> <path d="M7 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /> <path d="M15 8l2 0" /> <path d="M15 12l2 0" /> <path d="M7 16l10 0" /> </svg>`,
+  palette: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M12 21a9 9 0 0 1 0 -18c4.97 0 9 3.582 9 8c0 1.06 -.474 2.078 -1.318 2.828c-.844 .75 -1.989 1.172 -3.182 1.172h-2.5a2 2 0 0 0 -1 3.75a1.3 1.3 0 0 1 -1 2.25" /> <path d="M7.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M11.5 7.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> <path d="M15.5 10.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" /> </svg>`,
+  temp: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5" /> <path d="M10 9l4 0" /> </svg>`,
+  clock: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" /> <path d="M12 7v5l3 3" /> </svg>`,
   ok: `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /> <path d="M9 12l2 2l4 -4" /></svg>`,
   bad: `<svg class="ico" viewBox="0 0 24 24" width="1.05em" height="1.05em" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" /> <path d="M10 10l4 4m0 -4l-4 4" /></svg>`,
   scan: `<svg class="ico" viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2" /> <path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" /></svg>`,
@@ -1174,33 +1178,56 @@ route("spool", async ([id]) => {
     }
     const ns = s.nfc_state || "";
     const made = /^\d{4}-\d\d/.test(s.nfc_info || "") ? s.nfc_info : "";
-    const nLine = ns === "factory" ? stPill(true, L("Har tag fra fabrikken")) + ` <span class="small muted">${made ? L`Prusament lavet ${made} – fra okt. 2025 har Prusament OpenPrintTag fra fabrikken` : s.nfc_info === "station" ? L("læst på stationen") : L("du behøver ikke skrive et – Læs tagget for at tjekke det")}</span>`
-      : ns === "app" ? stPill(true, L("Har tag skrevet af appen"))
-      : ns === "none" ? stPill(false, L("Intet tag")) + ` <span class="small muted">${made ? L`Prusament lavet ${made} – før okt. 2025, så uden tag` : L("skriv et, så printeren kender rullen")}</span>`
-      : `<span class="small muted">${L("Ukendt, om rullen har et tag")}${on ? L(" – læg den på stationen, og tryk Læs tagget") : ""}</span>`;
-    const nSel = `<select id="nfcSet" class="sm" title="${esc(L("Ret, hvilket tag rullen har"))}">${[["", L("ukendt")], ["factory", L("tag fra fabrikken")], ["app", L("tag skrevet af appen")], ["none", L("intet tag")]].map(([k, v]) => `<option value="${k}" ${k === ns ? "selected" : ""}>${v}</option>`).join("")}</select>`;
-    body.innerHTML = `<div class="row sp nfcstate" style="margin-bottom:var(--sp-2)"><div>${nLine}</div>${nSel}</div><div class="tagrow"><div class="tagmain" id="tagShow"><div class="small muted">${ns === "factory" ? L("Det appen ville skrive – ikke nødvendigt, rullen har sit eget tag") : L("Følgende bliver skrevet på tagget")}</div>${pre ? tagTable(pre) : ""}</div>
-      <div class="tagside">${on ? `<div class="stst small"><span class="muted">${esc(L("NFC-læser"))}</span> ${rdLine(rd)}</div>
-        <button class="pri" id="tagW">${I_NFC} ${L("Skriv NFC-tag")}</button><button id="tagR">${I_NFC} ${L("Læs tagget")}</button>`
-        : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("Tag-indholdet som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>
-        <div class="small muted">${L("Med en KOCH Spool-station skrives tagget herfra.")}</div>`}<div class="small" id="tagMsg"></div></div></div>`;
+    // what the app expects on the NFC tag: its own data – and for a factory tag also what the maker put on it
+    // (the weight Prusa gave and the production date), but not our K-number unless it has been added
+    const guess = pre ? { ...pre, main: { ...(pre.main || {}) }, aux: { ...(pre.aux || {}) } } : { main: {}, aux: {} };
+    if (ns === "factory") {
+      if (s.full_g) {
+        guess.main.actual_netto_full_weight = s.full_g;
+        // the package it is sold as: the nearest standard size to what Prusa weighed (1047 g → 1000 g)
+        guess.main.nominal_netto_full_weight = [250, 500, 750, 1000, 2000, 2500, 3000, 5000, 8000].reduce((b, x) => Math.abs(x - s.full_g) < Math.abs(b - s.full_g) ? x : b);
+      }
+      if (made) guess.main.manufactured_date = made;
+      delete guess.aux.general_purpose_range_user;
+    }
+    const codeOn = ns === "app" || (ns === "factory" && !!s.nfc_k);
+    const pill = ns === "factory" ? `<span class="expill">${IC.clock}${L("Forventet indhold – NFC-tagget er ikke læst endnu")}</span>`
+      : ns === "app" ? stPill(true, L("NFC-tag skrevet af appen"))
+      : ns === "none" ? stPill(false, L("Intet NFC-tag")) : `<span class="small muted">${L("Ukendt, om rullen har et NFC-tag")}</span>`;
+    const head = $("#tagCard .chead"); if (head) head.innerHTML = `<b>${L("NFC-tag")} <span class="small muted" style="font-weight:400">· OpenPrintTag</span></b>${pill}`;
+    const nSel = `<select id="nfcSet" class="sm" title="${esc(L("Ret, hvilket NFC-tag rullen har"))}">${[["", L("ukendt")], ["factory", L("NFC-tag fra fabrikken")], ["app", L("NFC-tag skrevet af appen")], ["none", L("intet NFC-tag")]].map(([k, v]) => `<option value="${k}" ${k === ns ? "selected" : ""}>${v}</option>`).join("")}</select>`;
+    const lead = ns === "none" || !ns ? `<div class="small muted" style="margin-bottom:var(--sp-2)">${ns === "none" && made ? L`Prusament lavet ${made} – før okt. 2025, så uden NFC-tag. ` : ""}${L("Dette bliver skrevet på NFC-tagget:")}</div>` : "";
+    const kind = ns === "app" ? "tag" : "guess";
+    const src = ns === "factory" ? L("Gættet ud fra Prusas QR-kode og kataloget") : "";
+    const addK = ns === "factory" && !s.nfc_k;
+    body.innerHTML = `${lead}<div id="tagShow">${tagBoxes(guess, { kind, code: s.code, codeOn })}</div>
+      <div class="tagact">${on ? `<span class="st">${I_NFC}${esc(L("NFC-læser"))} ${rdLine(rd)}</span>` : `<span class="st">${src ? IC.help + esc(src) : ""}</span>`}${nSel}
+        ${on ? `<button id="tagR" class="${ns === "factory" ? "pri" : ""}">${I_NFC} ${L("Læs NFC-tagget")}</button>
+          ${addK ? `<button id="tagK">${IC.pen} ${L`Skriv ${kcode(s.code, "sm")} på NFC-tagget`}</button>` : ns !== "factory" ? `<button class="pri" id="tagW">${IC.pen} ${L("Skriv NFC-tag")}</button>` : ""}`
+        : `<a class="small" href="/api/spools/${s.id}/openprinttag.bin" title="${esc(L("NFC-taggets indhold som fil – til test, eller til at skrive med et andet værktøj"))}">${L("NFC-tag (fil)")}</a>`}</div>
+      ${on || ns === "factory" ? "" : `<div class="small muted">${L("Med en KOCH Spool-station skrives NFC-tagget herfra.")}</div>`}<div class="small" id="tagMsg"></div>`;
     $("#nfcSet").onchange = async (e) => { await run(() => post(`/api/spools/${s.id}/nfc`, { state: e.target.value }), L("Gemt")); render(); };
-    if (ns === "factory" && $("#tagW")) { $("#tagW").classList.remove("pri"); $("#tagR").classList.add("pri"); $("#tagW").title = L("Skriver appens data oven i fabrikkens – normalt ikke nødvendigt"); }
     if (!on) return;
-    $("#tagW").onclick = async () => { $("#tagW").disabled = true; $("#tagMsg").innerHTML = `<span class="muted">${L("Skriver … lad tagget ligge på læseren")}</span>`;
+    const busy = (b, t) => { $$("#tagBody button").forEach((x) => (x.disabled = b)); $("#tagMsg").innerHTML = t ? `<span class="muted">${t}</span>` : ""; };
+    if ($("#tagW")) $("#tagW").onclick = async () => { busy(true, L("Skriver … lad NFC-tagget ligge på læseren"));
       try { const r = await post(`/api/spools/${s.id}/tag/write`, {}); toast(L`NFC-tag skrevet til ${r.code}`); render(); }
-      catch (e) { $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; $("#tagW").disabled = false; } };
-    $("#tagR").onclick = async () => { $("#tagMsg").innerHTML = `<span class="muted">${L("Læser … læg tagget på læseren")}</span>`;
+      catch (e) { busy(false); $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
+    if ($("#tagK")) $("#tagK").onclick = async () => { busy(true, L("Skriver K-nummeret i de frie felter … lad NFC-tagget ligge på læseren"));
+      try { const r = await post(`/api/spools/${s.id}/tag/add-code`, {}); toast(L`${r.code} står nu på NFC-tagget`); render(); }
+      catch (e) { busy(false); $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
+    $("#tagR").onclick = async () => { busy(true, L("Læser … læg NFC-tagget på læseren"));
       try { const r = await post("/api/station/tag/read", {});
-        const code = (r.aux || {})["65400"] || (r.code && (r.aux || {}).general_purpose_range_user === "KOCHSPL" ? r.code : "");
-        $("#tagShow").innerHTML = `<div class="small muted">${L("På tagget nu")}</div>` + tagTable({ ...r, code: null, tag_code: code });
-        $("#tagMsg").innerHTML = r.spool_id === s.id ? `<span class="ok">✓ ${L`Tagget er ${kcode(s.code, "sm")}`}</span>`
-          : r.spool_id ? `<span class="warn">${L`Tagget hører til`} <a href="#/spool/${r.spool_id}">${kcode(r.code, "sm")}</a></span>`
-          : (r.main && (r.main.brand_name || r.main.material_name)) ? `<span class="ok">✓ ${L("Tagget har data fra fabrikken")}</span> <button class="sm pri" id="tagMine">${L`Det er ${esc(s.code)}s tag – gem det`}</button>`
-          : `<span class="muted">${L("Tagget er tomt eller ikke skrevet til en rulle endnu")}</span>`;
+        busy(false);
+        const has = r.main && (r.main.brand_name || r.main.material_name);
+        const mine = r.spool_id === s.id, onTag = r.tag_code === s.code;
+        if (head) head.innerHTML = `<b>${L("NFC-tag")} <span class="small muted" style="font-weight:400">· OpenPrintTag</span></b>${stPill(!!has, has ? (onTag && ns === "app" ? L("NFC-tag skrevet af appen · læst nu") : L("NFC-tag fra fabrikken · læst nu")) : L("NFC-tagget er tomt"))}`;
+        $("#tagShow").innerHTML = tagBoxes(r, { kind: "tag", code: s.code, codeOn: onTag, cmp: mine || !r.spool_id ? guess : null });
+        $("#tagMsg").innerHTML = r.spool_id && !mine ? `<span class="warn">${L`NFC-tagget hører til`} <a href="#/spool/${r.spool_id}">${kcode(r.code, "sm")}</a></span>`
+          : has && !mine ? `<button class="sm pri" id="tagMine">${L`Det er ${esc(s.code)}s NFC-tag – gem det`}</button>`
+          : !has ? `<span class="muted">${L("NFC-tagget er tomt eller ikke skrevet til en rulle endnu")}</span>` : "";
         const tm = $("#tagMine");
         if (tm) tm.onclick = async () => { await run(() => post(`/api/spools/${s.id}/nfc`, { state: "factory", uid: r.uid, info: "station" }), L("Gemt")); render(); };
-      } catch (e) { $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
+      } catch (e) { busy(false); $("#tagMsg").innerHTML = `<span class="warn">${esc(LS(e.message))}</span>`; } };
   })();
   if ($("#editF")) $("#editF").onclick = () => editFilament(ff);
   if ($("#moreS")) $("#moreS").onclick = () => addSpools(ff, s);
@@ -2693,27 +2720,56 @@ const settingsPage = async () => {
 };
 // the station (a Raspberry Pi with the scale and the NFC reader): address, key (kept on the server, never shown again) and what it sees now
 // what is (or will be) on an OpenPrintTag tag: compact cells in a fixed-size box, the standard's fields with plain names
-const tagTable = (r) => {
-  const a = { ...(r.main || {}), ...(r.aux || {}) }, has = (k) => a[k] != null && a[k] !== "";
-  const rng = (lo, hi, u) => has(lo) || has(hi) ? `${esc(has(lo) ? a[lo] : "?")}${has(hi) && a[hi] !== a[lo] ? "–" + esc(a[hi]) : ""} ${u}` : "";
-  const code = r.tag_code || r.code;
-  const cells = [
-    [L("Filament"), has("brand_name") || has("material_name") ? `${has("primary_color") ? sw(a.primary_color) + " " : ""}${esc([a.brand_name, a.material_name].filter(Boolean).join(" "))}` : "", 2],
-    [L("Materiale"), esc([a.material_type, a.material_class].filter(Boolean).join(" · ") || "")],
-    [L("Dyse"), rng("min_print_temperature", "max_print_temperature", "°C")],
-    [L("Plade"), rng("min_bed_temperature", "max_bed_temperature", "°C")],
-    [L("Ny rulle"), has("nominal_netto_full_weight") ? esc(a.nominal_netto_full_weight) + " g" : ""],
-    [L("Brugt"), has("consumed_weight") ? esc(a.consumed_weight) + " g" : ""],
-    [L("Tom spole"), has("empty_container_weight") ? esc(a.empty_container_weight) + " g" : ""],
-    [L("Diameter"), has("filament_diameter") ? esc(a.filament_diameter) + " mm" : ""],
-    ["EAN", has("gtin") ? esc(a.gtin) : ""],
-    [L("Rullens id"), has("instance_uuid") ? `<span title="${esc(a.instance_uuid)}">${esc(String(a.instance_uuid).slice(0, 8))}…</span>` : ""],
-  ].filter(([, v]) => v);
-  const errs = (r.errors || []).length ? `<div class="warn small tagerr">${(r.errors || []).map((e) => esc(LS(e))).join("<br>")}</div>` : "";
-  // the K-number is what ties the tag to the spool: big, in the same box as on the spool and the label
-  const kb = `<div class="tagk"><span class="tl">${L("K-nummer")}</span>${code ? `<span class="kbox lg">${esc(code)}</span>` : `<span class="muted small">${L("intet")}</span>`}</div>`;
-  return `<div class="tagwrap">${kb}<div class="tagcells">${cells.map(([k, v, w]) => `<div${w ? ' class="w2"' : ""}><span class="tl">${k}</span><b>${v}</b></div>`).join("")}</div></div>${errs}`;
-};
+// OpenPrintTag content as small boxes in four groups – the value large, the field's name in the box's top edge.
+// kind: "tag" = what is on the NFC tag (read or written by the app) · "guess" = what the app expects is on it (dotted)
+// code: the K-number and whether it is on the NFC tag (own field in the free area); cmp: expected values to check a read against
+const OPT_GROUPS = [
+  ["id", IC.id || "", L("Identitet"), ["brand_name", "material_name", "material_type", "gtin"]],
+  ["col", IC.palette || "", L("Farve"), ["primary_color", "density", "filament_diameter"]],
+  ["tmp", IC.temp || "", L("Temperatur"), ["print_temperature", "bed_temperature", "chamber_temperature", "preheat_temperature"]],
+  ["wt", IC.scale || "", L("Vægt"), ["nominal_netto_full_weight", "actual_netto_full_weight", "empty_container_weight", "consumed_weight", "manufactured_date"]],
+];
+function optVal(a, k) {
+  const has = (x) => a[x] != null && a[x] !== "";
+  const num = (v) => Number(v).toLocaleString(LOCALE, { maximumFractionDigits: 2 });
+  const rng = (lo, hi) => has(lo) || has(hi) ? `${has(lo) ? num(a[lo]) : "?"}${has(hi) && a[hi] !== a[lo] ? "–" + num(a[hi]) : ""} °C` : "";
+  switch (k) {
+    case "print_temperature": return rng("min_print_temperature", "max_print_temperature");
+    case "bed_temperature": return rng("min_bed_temperature", "max_bed_temperature");
+    case "chamber_temperature": return has(k) ? num(a[k]) + " °C" : rng("min_chamber_temperature", "max_chamber_temperature");
+    case "preheat_temperature": return has(k) ? num(a[k]) + " °C" : "";
+    case "material_type": return has(k) ? String(a[k]) : "";
+    case "primary_color": return has(k) ? `${sw(a[k])} ${esc(colourName(a[k]) || a[k])}` : "";
+    case "density": return has(k) ? num(a[k]) + " g/cm³" : "";
+    case "filament_diameter": return has(k) ? num(a[k]) + " mm" : "";
+    case "manufactured_date": {
+      if (!has(k)) return "";
+      const d = typeof a[k] === "number" ? new Date(a[k] * 1000) : new Date(a[k]);
+      return isNaN(d) ? esc(a[k]) : d.toLocaleDateString(LOCALE);
+    }
+    default: return has(k) ? (/weight$/.test(k) ? num(a[k]) + " g" : esc(a[k])) : "";
+  }
+}
+const OPT_KEY = { print_temperature: "print_temperature", bed_temperature: "bed_temperature" };
+function tagBoxes(r, { kind = "tag", code = "", codeOn = false, cmp = null } = {}) {
+  const a = { ...(r.main || {}), ...(r.aux || {}) };
+  const c = cmp ? { ...(cmp.main || {}), ...(cmp.aux || {}) } : null;
+  const box = (k) => {
+    const v = optVal(a, k); if (!v) return "";
+    const e = c ? optVal(c, k) : "";
+    const off = c && e && e.replace(/<[^>]+>/g, "") !== v.replace(/<[^>]+>/g, "");
+    return `<span class="ob ${kind === "guess" ? "guess" : ""} ${off ? "off" : ""}"${off ? ` title="${esc(L("NFC-tagget og appen er uenige"))}"` : ""}><i class="f">${esc(OPT_KEY[k] || k)}</i><span class="v">${off ? `⚠ ${v} <span class="muted">· ${L("forventet")} ${e}</span>` : v}</span></span>`;
+  };
+  const kBox = code ? (codeOn
+    ? `<span class="ob own"><i class="f">${L("KOCH Spool · eget felt")}</i><span class="v">${kcode(code, "sm")}</span></span>`
+    : `<span class="ob miss"><i class="f">${L("KOCH Spool · eget felt")}</i><span class="v">${L("ikke på NFC-tagget")}</span></span>`) : "";
+  const rowsH = OPT_GROUPS.map(([id, ic, t, keys]) => {
+    const inner = (id === "id" ? kBox : "") + keys.map(box).join("");
+    return inner ? `<div class="og"><div class="ogt">${ic}${t}</div><div class="obs">${inner}</div></div>` : "";
+  }).join("");
+  const errs = (r.errors || []).length ? `<div class="warn small tagerr">${(r.errors || []).map((x) => esc(LS(x))).join("<br>")}</div>` : "";
+  return `<div class="opt">${rowsH}</div>${errs}`;
+}
 // spools matching what is typed: the K-number first, then names – at most a handful
 const spoolHits = (list, q) => {
   q = q.trim().toLowerCase(); if (!q) return [];
