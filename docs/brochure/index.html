@@ -343,7 +343,7 @@
   <div class="grid3">
     <div class="tile"><div class="ic">⚖️</div><h3>Weighs by itself</h3><p>Put the spool on the scale and press Weigh – the weight is filled in live. Bag and box are taken off, the empty spool too.</p></div>
     <div class="tile"><div class="ic">📶</div><h3>Writes OpenPrintTag</h3><p>One button writes Prusa's open NFC format on a blank tag: brand, material, colour, temperatures, weight – read back and checked.</p></div>
-    <div class="tile"><div class="ic">🏷️</div><h3>The K-number on the NFC tag</h3><p>In plain text in the standard's free fields – so any reader finds K029. On a factory Prusament NFC tag only the K-number is added; Prusa's data stays. The spool page shows the content as small boxes: dotted until read, ⚠ where NFC tag and app disagree.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>The K-number on the NFC tag</h3><p>In plain text in the standard's free fields – so any reader finds K029. On a factory Prusament NFC tag only the K-number is added; Prusa's data stays. The spool page shows the content as small boxes: grey and dotted until read, ⚠ where NFC tag and app disagree.</p></div>
     <div class="tile"><div class="ic">🖨️</div><h3>Follow the print</h3><p>The printer card shows per tool which spool the running print takes from, grams used so far, and what is left – taken off when it ends.</p></div>
     <div class="tile"><div class="ic">✅</div><h3>Prusa's own format code</h3><p>The tag content is made with Prusa's open reference implementation, so the printer reads exactly what it expects.</p></div>
     <div class="tile"><div class="ic">🔑</div><h3>Its own key</h3><p>The app talks to the station with a key of its own, kept on the server. The station updates itself every hour – or at once from the app – and its address shows a small live status page.</p></div>
@@ -440,7 +440,7 @@
     <div class="tile"><div class="ic">⬆️</div><h3>Newer firmware?</h3><p><b>✓ newest</b>, or <b>↑ 9.2.1-beta ready</b> with a link to what's new – from Prusa Connect's own list for that printer (also alpha/beta when the printer runs one).</p></div>
   </div>
   <div class="grid2" style="margin-top:4mm">
-    <div class="tile"><div class="ic">⚖️</div><h3>The station's own page</h3><p>Open the station's address: its version with <b>✓ latest version</b>, the scale with its model and the weight on it now (e.g. <b>M5 · 206 g</b>), the NFC reader and the app server – each as a ✓/✕ badge.</p></div>
+    <div class="tile"><div class="ic">⚖️</div><h3>The station's own page</h3><p>Open the station's address: its version with <b>✓ latest version</b>, the scale with its model, the NFC reader and the app server – each as a ✓/✕ badge – and the weight on it now in the same seven-segment display as the app.</p></div>
     <div class="tile"><div class="ic">🔎</div><h3>Honest about what Prusa shares</h3><p>Prusa Connect tells the app the material (PETG), not yet which spool the printer's NFC reader saw. Until it does, the station's NFC reader reads the whole tag.</p></div>
   </div>
   <figure style="margin:5mm 0 0"><img src="img/printer-cards.png" alt="Two printer cards with state badges" style="width:100%;border-radius:8px"><figcaption class="small muted" style="margin-top:1.5mm">States as ✓/✕ badges in fixed columns – here the CORE One+ has a newer firmware waiting.</figcaption></figure>

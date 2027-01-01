@@ -702,7 +702,7 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .ob{display:inline-flex;flex-direction:column;border:1px solid #b8bec6;border-radius:6px;padding:0 .45rem 1px;font-size:.86rem;line-height:1.45;color:var(--ink);white-space:nowrap;background:#fff}
 .ob i.f{align-self:flex-start;margin:-.42rem 0 0 -.25rem;font-style:normal;font-size:.69rem;line-height:1;padding:0 .2rem;background:#fff;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
 .ob .v{margin-top:1px;display:flex;align-items:center;gap:.25rem}
-.ob.guess{border:1.5px dotted #8a929b;color:#5c6670}
+.ob.guess{border:1.5px dotted #8a929b;color:#7d8690;background:#eef0f3}.ob.guess i.f{background:#eef0f3;border-radius:3px}   /* expected, not read: grey text on grey */
 .ob.own{border:1.5px solid var(--acc)}.ob.own i.f{color:var(--acc2);font-family:inherit}
 .ob.miss{border:1.5px dashed #8a929b;background:#f1f3f5}.ob.miss i.f{background:#f1f3f5;font-family:inherit;border-radius:3px}.ob.miss .v{color:var(--muted);font-style:italic}
 .ob.off{border-color:var(--warn)}
