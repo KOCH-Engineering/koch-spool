@@ -1378,6 +1378,22 @@ def connect_printer_list():
     return {"set": True, "items": [_pc_out(p) for p in _connect_mine(items)[0]]}
 
 
+@app.get("/api/diag/connect/get")
+def diag_connect_get(path: str):
+    """Read-only look at one Prusa Connect path (GET only, under /app/), with every key/token/secret/password field
+    removed – to find where Connect keeps what the printer's NFC reader saw."""
+    if not re.fullmatch(r"/app/[A-Za-z0-9/_.?=&-]{1,200}", path or ""):
+        raise HTTPException(400, "path")
+    st, js = _connect_get(path)
+    def clean(o):
+        if isinstance(o, dict):
+            return {k: clean(v) for k, v in o.items() if not re.search(r"(?i)key|token|secret|pass|otp", k)}
+        if isinstance(o, list):
+            return [clean(v) for v in o[:20]]
+        return o
+    return {"status": st, "body": clean(js)}
+
+
 @app.get("/api/diag/connect/probe")
 def diag_connect_probe(uuid: str):
     """Read-only: which Prusa Connect paths answer for one printer, and the top keys of each answer – to find where
