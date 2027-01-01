@@ -580,7 +580,7 @@ async function mountDialog(pid, tool, tools) {
   if ($("#mOut")) $("#mOut").onclick = async () => { await run(() => put(`/api/printers/${pid}/mounted`, { tool: +tool, spool_id: null }), L("Taget ud")); $("#dlg").close(); render(); };
 }
 function printerCard(p) {
-  const pill = !p.linked ? L`<span class="pill">ikke forbundet</span>` : !p.ok ? L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>`
+  const pill = !p.linked ? L`<span class="pill">ikke forbundet</span>` : !p.ok ? (/nøgle|adgangskode|401|403/i.test(p.error || "") ? `<span class="pill down">${IC.bad} ${esc(LS(p.error))}</span>` : L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>`)
     : `<span class="pill ${p.state === "PRINTING" ? "acc" : p.state === "ERROR" || p.state === "ATTENTION" ? "err" : p.state === "PAUSED" ? "warn" : "ok"}">${esc(p.state_da || p.state)}</span>`;
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
@@ -2351,7 +2351,7 @@ const settingsPage = async () => {
   const [ps, pairs, live, com] = await Promise.all([printers(true), api("/api/pairs"), api("/api/printers/status").catch(() => []), api("/api/community/setting").catch(() => ({ on: true }))]);
   const now = (id) => {
     const l = live.find((x) => x.id === id);
-    if (!l || !l.ok) return l && l.linked ? L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>` : "–";
+    if (!l || !l.ok) return l && l.linked ? (/nøgle|adgangskode|401|403/i.test(l.error || "") ? `<span class="pill down">${IC.bad} ${esc(LS(l.error))}</span>` : L`<span class="pill down" title="PrusaLink svarer ikke – printeren er sandsynligvis slukket eller uden netværk">Slukket eller offline</span>`) : "–";
     const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
     return [`<span class="pill ${l.state === "PRINTING" ? "acc" : "ok"}">${esc(l.state_da || l.state)}</span>`,
       t(l.temp_nozzle) && L("dyse ") + t(l.temp_nozzle), t(l.temp_bed) && L("plade ") + t(l.temp_bed), t(l.temp_chamber) && L("kammer ") + t(l.temp_chamber)].filter(Boolean).join(" · ");
