@@ -2326,7 +2326,10 @@ async function stockOthers(d, friends, who, q) {
   const th = (key, label, right) => `<th class="sortable"${sort === key ? ` data-dir="${(key === "grams" || key === "spools") !== rev ? "desc" : "asc"}"` : ""}${right ? ' style="text-align:right"' : ""}><a href="${link({ sort: key, dir: sort === key && !rev ? "rev" : "" })}">${label}</a></th>`;
   const hasN = list.some((x) => x.spools != null), hasLoc = list.some((x) => x.locations?.length), ownerCol = who === "all";
   const sumG = list.reduce((t, x) => t + (x.grams || 0), 0);
-  const types = Object.values(list.reduce((m, x) => { const t = (m[x.type] ||= { type: x.type, grams: 0, n: 0 }); t.grams += x.grams || 0; t.n++; return m; }, {})).sort((a, b) => b.grams - a.grams);
+  const types = Object.values(list.reduce((m, x) => { const t = (m[x.type] ||= { type: x.type, grams: 0, n: 0, s: 0 }); t.grams += x.grams || 0; t.n++; t.s += x.spools || 0; return m; }, {})).sort((a, b) => b.grams - a.grams);
+  // count spools like "My stock" does – only when every row says how many spools it has, else filaments
+  const allN = list.length > 0 && list.every((x) => x.spools != null), nSp = list.reduce((t, x) => t + (x.spools || 0), 0);
+  const cnt = (sp, n) => allN ? (sp === 1 ? L("1 rulle") : L`${sp} ruller`) : (n === 1 ? L("1 filament") : L`${n} filamenter`);
   const maxG = Math.max(1, ...types.map((t) => t.grams));
   const title = who === "all" ? L("Alles lager") : L`${esc(pick[0].name)}s lager`;
   const errs = got.filter((g) => g.err).map((g) => `<div class="issue warn">${esc(g.f.name)}: ${esc(g.err)}</div>`).join("");
@@ -2334,9 +2337,9 @@ async function stockOthers(d, friends, who, q) {
   app.innerHTML = L`<div class="row sp"><h1>${title}</h1><div class="row hbtns"><a class="btn" href="#/settings?tab=deling">👥 Deling</a></div></div>
   ${whoTabs(friends, who)}${errs}
   <div class="card"><input id="oQ" value="${esc(q.q || "")}" placeholder="${esc(L("Hvem har …? fx petg sort"))}" style="width:100%" autocomplete="off"></div>
-  <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${L`${list.length} filamenter`}</span></div>
+  <div class="card stockcard"><div class="row sp" style="margin-bottom:.4rem"><div><b style="font-size:1.25rem">${gr(sumG)}</b> <span class="muted">· ${allN ? `${cnt(nSp)} · ` : ""}${list.length === 1 ? L("1 filament") : L`${list.length} filamenter`}</span></div>
     <div class="small muted">${who === "all" ? L("Dit lager og dem du følger") : L("Delt med dig – kun visning")}</div></div>
-    <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${t.n === 1 ? L("1 filament") : L`${t.n} filamenter`}</span></div>`).join("")}</div>
+    <div class="srows">${types.map((t) => `<div class="srow2"><span class="sname">${mt(t.type)}</span><span class="sbar"><i style="width:${Math.round(100 * t.grams / maxG)}%"></i></span><b>${gr(t.grams)}</b><span class="small muted" style="text-align:right">${cnt(t.s, t.n)}</span></div>`).join("")}</div>
     ${when ? `<div class="small muted" style="margin-top:var(--sp-2)">${L`Hentet ${new Date(when * 1000).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })}`}</div>` : ""}</div>
   <div class="card tblcard" style="overflow-x:auto"><table class="stocktab"><tr><th></th>${th("name", L("Filament"))}${th("type", L("Materiale"))}${ownerCol ? th("owner", L("Ejer")) : ""}${hasN ? th("spools", L("Ruller"), 1) : ""}${th("grams", L("Tilbage"), 1)}${hasLoc ? `<th>${L("Placering")}</th>` : ""}</tr>
   ${list.map((x) => `<tr><td class="swc">${sw(x.color)}</td><td>${x.owner ? `${esc(x.brand)} ${esc(x.name)}` : `<a href="#/filament/${x.id}">${esc(x.brand)} ${esc(x.name)}</a>`}${!ownerCol ? " " + whoTag(x.owner) : ""}</td><td><span class="pill">${mt(x.type)}</span></td>
