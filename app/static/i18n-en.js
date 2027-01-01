@@ -1838,7 +1838,7 @@ window.I18N_EN = {
   "Kan printes på {}": "Can be printed on {}",
   "Kan printes på alle dine printere ({})": "Can be printed on all your printers ({})",
   "Alle dine printere": "All your printers",
-  "+ Rulle mere": "+ One more spool",
+  "+ Tilføj en rulle mere": "+ Add another spool",
   "En rulle mere af samme filament – samme placering og pris som denne": "Another spool of the same filament – same place and price as this one",
   "Samlet værdi i DKK": "Total value in DKK",
   "ECB-kurs {}": "ECB rate {}",
