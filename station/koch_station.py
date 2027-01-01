@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "20"
+VERSION = "21"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -435,10 +435,10 @@ systemctl restart koch-station
 echo "updated ($SHA)"
 """
 
-INFO_DA = INFO_PAGE.replace("{intro}", "Bruges fra KOCH Spool Tracker-appen:") \
+INFO_DA = INFO_PAGE.replace("{intro}", "Sættes op i KOCH Spool Tracker-appen under:") \
     .replace("{path}", "<span>Indstillinger →</span> <span>Printere og udstyr →</span> <span>KOCH Spool-station</span>") \
     .replace("{guide}", "Vejledning ↗")
-INFO_PAGE = INFO_PAGE.replace("{intro}", "Used from the KOCH Spool Tracker app:") \
+INFO_PAGE = INFO_PAGE.replace("{intro}", "Set up in the KOCH Spool Tracker app under:") \
     .replace("{path}", "<span>Settings →</span> <span>Printers &amp; devices →</span> <span>KOCH Spool station</span>") \
     .replace("{guide}", "Setup guide ↗")
 

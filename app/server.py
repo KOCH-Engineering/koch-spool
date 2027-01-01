@@ -1168,7 +1168,8 @@ def _pc_out(p):
     return {"uuid": str(p.get("uuid") or p.get("id") or ""), "name": str(p.get("name") or p.get("printer_name") or "?"), "sn": str(p.get("sn") or p.get("serial") or "")}
 
 
-_connect_sn: dict = {}   # Connect printer uuid → serial number (from its detail; the list doesn't carry it)
+_connect_sn: dict = {}
+_connect_fw: dict = {}   # Connect printer uuid → (time, Connect's "support": newest stable / pre-release firmware for that printer)   # Connect printer uuid → serial number (from its detail; the list doesn't carry it)
 
 
 def _connect_mine(items):
@@ -1189,6 +1190,8 @@ def _connect_mine(items):
             if u not in _connect_sn:
                 st, det = _connect_get(f"/app/printers/{u}")
                 _connect_sn[u] = str((det or {}).get("sn") or "") if st == 200 and isinstance(det, dict) else None
+                if st == 200 and isinstance(det, dict):
+                    _connect_fw[u] = (time.time(), det.get("support") or {})
             if _connect_sn.get(u):
                 p["sn"] = _connect_sn[u]
     mine = [p for p in items if str(p.get("sn") or "") in sns]
@@ -1375,7 +1378,17 @@ def connect_printer_list():
         _, items = _connect_printers()
     except HTTPException as e:
         return {"set": True, "items": [], "error": e.detail}
-    return {"set": True, "items": [_pc_out(p) for p in _connect_mine(items)[0]]}
+    out = []
+    for p in _connect_mine(items)[0]:
+        o, u = _pc_out(p), str(p.get("uuid") or "")
+        t, sup = _connect_fw.get(u, (0, {}))
+        if time.time() - t > 3600:           # Connect knows the newest firmware for each printer – refreshed hourly
+            st, det = _connect_get(f"/app/printers/{u}")
+            sup = (det or {}).get("support") or {} if st == 200 and isinstance(det, dict) else sup
+            _connect_fw[u] = (time.time(), sup)
+        o["fw"] = {k: sup.get(k) for k in ("latest", "stable", "prerelease", "current", "release_url") if sup.get(k)}
+        out.append(o)
+    return {"set": True, "items": out}
 
 
 @app.get("/api/diag/connect/get")
@@ -3169,6 +3182,21 @@ def spool_renumber(sid: int, body: dict = Body(...)):
     return {"id": to, "code": spool_code(to), "swapped": spool_code(sid) if other else None}
 
 
+@app.get("/api/lend/names")
+def lend_names():
+    """Names to lend to: the people you share stock with, and whom you have lent to before (newest first)."""
+    with tx() as c:
+        past = [r["to_"] for r in c.execute("""SELECT TRIM(SUBSTR(note, LENGTH('Lånt ud til ')+1, INSTR(note || ' (', ' (') - LENGTH('Lånt ud til ')-1)) AS to_
+                                               FROM events WHERE kind='lend' AND note LIKE 'Lånt ud til %' ORDER BY ts DESC LIMIT 200""")]
+        now_ = [r["loan_to"] for r in c.execute("SELECT loan_to FROM spools WHERE loan_to<>''")]
+    seen, out = set(), []
+    for n in now_ + past:
+        n = (n or "").strip()
+        if n and n.lower() not in seen:
+            seen.add(n.lower()); out.append(n)
+    return {"names": out[:12]}
+
+
 @app.post("/api/spools/{sid}/lend")
 def spool_lend(sid: int, body: dict = Body(...)):
     """{"to": "Martin", "gross_g": 1123 (optional – weigh before it goes), "bag", "box"}"""
@@ -4119,11 +4147,12 @@ def me_put(body: dict = Body(...)):
     return me_get()
 
 
-def _share_items(c, counts, locations):
-    """The stock as it is shared: filament (brand, name, material, colour) and grams – spool counts and places only when chosen. Never prices."""
+def _share_items(c, counts, locations, rolls=False):
+    """The stock as it is shared: filament (brand, name, material, colour) and grams – spool counts and places only when chosen,
+    and (when chosen) each spool's K-number and grams left, so friends see their spools by number. Never prices."""
     items = []
     for f in rows(c.execute("SELECT id, brand, name, type, color FROM filaments ORDER BY type, brand, name")):
-        sp = rows(c.execute("""SELECT s.remaining_g, l.name AS loc, r.name AS room FROM spools s LEFT JOIN locations l ON l.id=s.location_id
+        sp = rows(c.execute("""SELECT s.id, s.remaining_g, l.name AS loc, r.name AS room FROM spools s LEFT JOIN locations l ON l.id=s.location_id
                                LEFT JOIN rooms r ON r.id=l.room_id WHERE s.filament_id=? AND s.status='active'""", (f["id"],)))
         if not sp:
             continue
@@ -4132,13 +4161,31 @@ def _share_items(c, counts, locations):
             it["spools"] = len(sp)
         if locations:
             it["locations"] = sorted({" · ".join(v for v in (x["room"], x["loc"]) if v) for x in sp if x["loc"]})
+        if rolls:
+            it["ks"] = [{"k": spool_code(x["id"]), "g": round(x["remaining_g"]) if x["remaining_g"] is not None else None} for x in sp]
         items.append(it)
     return items
 
 
+def _clean_ks(ks):
+    out = []
+    for x in (ks if isinstance(ks, list) else [])[:200]:
+        if isinstance(x, dict) and re.fullmatch(r"[A-Z]\d{1,6}", str(x.get("k") or "")):
+            g = x.get("g")
+            out.append({"k": str(x["k"]), "g": round(float(g)) if isinstance(g, (int, float)) else None})
+    return out
+
+
 def _clean_items(raw):
-    return [{k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
-            for it in (raw or [])[:5000] if isinstance(it, dict)]
+    out = []
+    for it in (raw or [])[:5000]:
+        if not isinstance(it, dict):
+            continue
+        d = {k: it.get(k) for k in ("brand", "name", "type", "color", "grams", "spools", "locations") if it.get(k) is not None}
+        if it.get("ks"):
+            d["ks"] = _clean_ks(it["ks"])
+        out.append(d)
+    return out
 
 
 # ------------------------------------------------------------------ the shared pool: one app is the host, the others only call OUT to it,
@@ -4175,6 +4222,7 @@ def _pool_conf(c):
     return {"host": _meta(c, "pool_host") == "1", "title": _meta(c, "pool_title") or _meta(c, "share_name") or APP_NAME,
             "url": _meta(c, "pool_url") or "", "key": _meta(c, "pool_key") or "", "joined_title": _meta(c, "pool_joined_title") or "",
             "counts": (_meta(c, "pool_counts") or "1") == "1", "locations": _meta(c, "pool_locations") == "1",
+            "rolls": (_meta(c, "pool_rolls") or "1") == "1",
             "last_ok": float(_meta(c, "pool_last_ok") or 0) or None, "last_err": _meta(c, "pool_last_err") or ""}
 
 
@@ -4185,7 +4233,7 @@ def _pool_link(request, code):
 def _pool_others(c, skip_id=None):
     """Everyone in the pool as the host sees them: the host's own stock live, and each member's last sent stock."""
     cf = _pool_conf(c)
-    out = [{"name": _meta(c, "share_name") or cf["title"], "host": True, "synced": now(), "items": _share_items(c, cf["counts"], cf["locations"])}]
+    out = [{"name": _meta(c, "share_name") or cf["title"], "host": True, "synced": now(), "items": _share_items(c, cf["counts"], cf["locations"], cf["rolls"])}]
     for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name")):
         if m["id"] == skip_id:
             continue
@@ -4307,7 +4355,7 @@ def pool_sync_out(force=False):
             return None
         if not force and _pool_cache.get("t") and time.time() - _pool_cache["t"] < 300:
             return _pool_cache["data"]
-        items = _share_items(c, cf["counts"], cf["locations"])
+        items = _share_items(c, cf["counts"], cf["locations"], cf["rolls"])
         import hashlib
         h = hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest()[:32]
         # only the list when it changed since the host last got it – otherwise just its fingerprint (the call still fetches the others)
@@ -4387,7 +4435,7 @@ if os.environ.get("SHOPS_AUTO", "1") != "0":   # off in tests and local runs (li
 def pool_get(request: Request):
     with tx() as c:
         cf = _pool_conf(c)
-        out = {k: cf[k] for k in ("host", "title", "url", "joined_title", "counts", "locations", "last_ok", "last_err")}
+        out = {k: cf[k] for k in ("host", "title", "url", "joined_title", "counts", "locations", "rolls", "last_ok", "last_err")}
         out["member"] = bool(cf["url"] and cf["key"])
         if cf["host"]:
             out["members"] = [{"id": m["id"], "name": m["name"], "seen": m["seen"], "created": m["created"]} for m in rows(c.execute("SELECT * FROM pool_members ORDER BY name"))]
@@ -4405,7 +4453,7 @@ def pool_put(body: dict = Body(...)):
             _set_meta(c, "pool_host", "1" if body["host"] else "")
         if "title" in body:
             _set_meta(c, "pool_title", str(body["title"] or "").strip()[:60])
-        for k in ("counts", "locations"):
+        for k in ("counts", "locations", "rolls"):
             if k in body:
                 _set_meta(c, f"pool_{k}", "1" if body[k] else "0")
     _pool_cache.clear()

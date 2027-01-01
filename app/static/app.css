@@ -745,3 +745,4 @@ a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decorat
 @media (max-width:560px){.pgrid{grid-template-columns:5.6rem minmax(0,1fr)}.pgrid .pd{grid-column:2;margin-top:-.25rem}.pgrid .pd:empty{display:none}.pgrid .pv{grid-column:2}}
 #qlTxt{min-height:0;height:2.25rem;line-height:1.35}
 #stVer{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
+.chips.lendto{display:flex;gap:.35rem;flex-wrap:wrap;margin:.25rem 0 .45rem}.chips.lendto .chip.on{border-color:var(--acc);background:#fff0e6;color:var(--acc2);font-weight:600}

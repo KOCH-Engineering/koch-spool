@@ -2153,4 +2153,11 @@ window.I18N_EN = {
   "Skriv {} tydeligt på rullen med en tynd pen – eller": "Write {} clearly on the spool with a fine pen – or",
   "print labelen": "print the label",
   ", når rullen er scannet ind.": " once the spool is scanned in.",
+  "Mine ruller": "My spools",
+  "Mine og venners": "Mine and friends'",
+  "Kun {}s": "Only {}'s",
+  "Del K-numre (hver rulle og dens gram)": "Share K-numbers (each spool and its grams)",
+  "deler": "shares",
+  "Tryk på et navn, eller skriv et hvilket som helst navn – også en uden KOCH Spool.": "Tap a name, or type any name – also someone without KOCH Spool.",
+  "Skriv navnet – også en uden KOCH Spool.": "Type the name – also someone without KOCH Spool.",
 };

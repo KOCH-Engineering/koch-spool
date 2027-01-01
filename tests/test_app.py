@@ -1067,3 +1067,15 @@ def test_friends_qr_does_not_open_our_spool(srv):
     assert c.post("/api/scan/resolve", json={"code": f"https://kim.example.dk/#/spool/{sid}"}).json()["kind"] == "foreign"
     assert c.get("/api/lookup", params={"code": f"http://testserver/#/spool/{sid}"}).json() == {"kind": "spool", "id": sid}
     assert c.get("/api/lookup", params={"code": f"K{sid:03d}"}).json()["kind"] == "spool"
+
+
+def test_shared_items_carry_k_numbers_only_when_chosen(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Orange", "type": "PETG"}).json()["id"]
+    c.post("/api/spools", json={"filament_id": fid, "remaining_g": 900})
+    with s.tx() as cx:
+        it = s._share_items(cx, True, False, True)[0]
+        assert it["ks"][0]["g"] == 900 and it["ks"][0]["k"].startswith("K") and "locations" not in it
+        assert "ks" not in s._share_items(cx, True, False, False)[0]
+    clean = s._clean_items([{"brand": "B", "name": "N", "grams": 5, "ks": [{"k": "K001", "g": 5}, {"k": "<script>", "g": 1}, {"k": "K2", "g": "x"}]}])
+    assert clean[0]["ks"] == [{"k": "K001", "g": 5}, {"k": "K2", "g": None}]

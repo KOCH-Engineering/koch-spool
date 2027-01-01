@@ -212,6 +212,13 @@ function spoolItem(s) {   // one line: dot · K-number · name · material · pl
     <span class="sloc muted small">${esc([s.location, s.slot].filter(Boolean).join(" · "))}${extra}</span>
     <span class="sbar1">${bar(s.pct, s.pct != null && s.pct < 15)}</span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small">${s.pct != null ? s.pct + "%" : ""}</span></a>`;
 }
+// a friend's spool in the spool list: the same row, the K-box unchanged, their blue name tag after the name; not a link (it's theirs)
+function friendItem(s) {
+  const f = s.filament || {};
+  return `<div class="item srow1 friend">${sw(f.color)}<span class="kbox sm">${esc(s.code)}</span>
+    <span class="tline"><span class="t">${esc(f.brand)} ${esc(f.name)}</span><span class="pill who">${esc(s.who)}</span><span class="smat">${mt(f.type)}</span></span>
+    <span class="sloc muted small"></span><span class="sbar1"></span><b class="sg">${gr(s.remaining_g)}</b><span class="spct muted small"></span></div>`;
+}
 function issues(list) { return (list || []).map((i) => `<div class="issue ${i.level}">${esc(i.text)}</div>`).join(""); }
 
 // ------------------------------------------------------------------ sharing with friends
@@ -265,7 +272,7 @@ async function sharingSetup(root) {
     <p class="small muted" style="margin-top:0">Skriv navn og e-mail på en, der også har KOCH Spool Tracker. Personen klikker på linket i mailen og trykker »Ja, del« – så ser I begge hinandens lager under Lagerstatus. Delt: filament (brand, navn, materiale, farve) og gram – og hvis du vælger det, antal ruller og placering. Aldrig priser. Den anden behøver hverken åbne porte eller Cloudflare.</p>
     <div class="card"><div class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:14rem;margin:0">Mit navn, som de andre ser<input id="tMe" value="${esc(d.me)}" placeholder="fx Henrik – værkstedet" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
       <label class="f" style="flex:1;min-width:14rem;margin:0">Min e-mail (får en kopi af hver invitation)<input id="tMeMail" type="email" value="${esc(d.me_email)}" placeholder="dig@eksempel.dk" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label></div>
-      <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${!pool || pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool && pool.locations ? "checked" : ""}>Del placering</label></div></div>
+      <div class="row small" style="gap:1rem;margin-top:var(--sp-2)"><label class="row" style="gap:.3rem"><input type="checkbox" id="pCnt" ${!pool || pool.counts ? "checked" : ""}>Del antal ruller</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pLoc" ${pool && pool.locations ? "checked" : ""}>Del placering</label><label class="row" style="gap:.3rem"><input type="checkbox" id="pRolls" ${!pool || pool.rolls ? "checked" : ""}>Del K-numre (hver rulle og dens gram)</label></div></div>
     ${member ? L`<div class="card"><div class="row sp"><div><b>${esc(pool.joined_title || L("Delingen"))}</b> ${pool.last_ok && !pool.last_err ? stPill(true, L`I deler · opdateret ${dt(pool.last_ok)}`) : stPill(false, L("deler ikke lige nu"))} <a class="small" href="#/stock?who=all">${L("Se lageret →")}</a></div><button class="sm" id="pLeave">Stop delingen</button></div>
       ${pool.last_err ? `<div class="small" style="color:var(--err);margin-top:var(--sp-1)">${esc(LS(pool.last_err))}</div>` : ""}</div>`
     : L`<div class="card"><form id="pInvF" class="row" style="gap:.8rem;align-items:flex-end"><label class="f" style="flex:1;min-width:9rem;margin:0">Navn<input name="name" required placeholder="${esc(L("fx Kim"))}" autocomplete="off" data-lpignore="true" data-1p-ignore data-bwignore></label>
@@ -289,6 +296,7 @@ async function sharingSetup(root) {
   $("#tMeMail").onchange = async (e) => { await run(() => put("/api/me", { email: e.target.value }), L("Gemt")); paint(); };
   $("#pCnt").onchange = (e) => run(() => put("/api/pool", { counts: e.target.checked }), L("Gemt"));
   $("#pLoc").onchange = (e) => run(() => put("/api/pool", { locations: e.target.checked }), L("Gemt"));
+  $("#pRolls").onchange = (e) => run(() => put("/api/pool", { rolls: e.target.checked }), L("Gemt"));
   const f = $("#pInvF");
   if (f) f.onsubmit = async (e) => {
     e.preventDefault();
@@ -1065,7 +1073,10 @@ document.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key ==
 route("spools", async (_, q) => {
   await locs();
   const st = q.status || "active";
-  const list = await api(`/api/spools?status=${st}${q.location ? "&location_id=" + q.location : ""}`);
+  const [list, pl] = await Promise.all([api(`/api/spools?status=${st}${q.location ? "&location_id=" + q.location : ""}`), VERSION.demo || st !== "active" ? null : api("/api/pool/stock").catch(() => null)]);
+  // friends' spools (shared in the pool with their K-numbers): same K-box, their name tag after the name – never their places
+  const FR = (pl?.members || []).flatMap((m) => (m.items || []).flatMap((it) => (it.ks || []).map((k) => ({ who: m.name, code: k.k, remaining_g: k.g, filament: { brand: it.brand, name: it.name, type: it.type, color: it.color } }))));
+  const frNames = [...new Set(FR.map((x) => x.who))];
   let F = {};
   try { F = JSON.parse(lsGet("spoolFilter") || "{}"); } catch { F = {}; }
   if (q.type || q.q) F = { type: q.type || "", q: q.q || "" };     // a link with a material or search starts from that alone
@@ -1082,6 +1093,7 @@ route("spools", async (_, q) => {
         <select id="fLoc"><option value="">Alle placeringer</option>${places.map((t) => opt(t, F.loc)).join("")}</select>
         <select id="fCond"><option value="">Ny og brugt</option>
           ${[["new", L("Ny (uåbnet, fuld)")], ["used", L("Brugt (åbnet eller ikke fuld)")], ["low", L("Næsten tom (under 15 %)")], ["lent", L("Lånt ud")], ["nfc", L("Har NFC-tag")], ["nonfc", L("Mangler NFC-tag")]].map(([k, v]) => `<option value="${k}" ${F.cond === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+        ${frNames.length ? `<select id="fWho"><option value="">${L("Mine ruller")}</option><option value="all" ${F.who === "all" ? "selected" : ""}>${L("Mine og venners")}</option>${frNames.map((n) => `<option value="${esc(n)}" ${F.who === n ? "selected" : ""}>${L`Kun ${esc(n)}s`}</option>`).join("")}</select>` : ""}
         <select id="fSort">${[["code", L("Sortér: K-nummer")], ["least", L("Sortér: mindst tilbage")], ["most", L("Sortér: mest tilbage")], ["name", L("Sortér: navn")]].map(([k, v]) => `<option value="${k}" ${F.sort === k ? "selected" : ""}>${v}</option>`).join("")}</select>
         <button type="button" class="clearf" id="fClear" hidden>✕ Nulstil filtre</button>
       </div>
@@ -1093,11 +1105,13 @@ route("spools", async (_, q) => {
   const draw = () => {
     lsSet("spoolFilter", JSON.stringify(F));
     const words = String(F.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    let rows = list.filter((s) => {
+    const pool = !F.who ? list : F.who === "all" ? [...list, ...FR] : FR.filter((x) => x.who === F.who);
+    let rows = pool.filter((s) => {
       const f = s.filament || {};
       if (F.type && f.type !== F.type) return false;
       if (F.brand && f.brand !== F.brand) return false;
       if (F.loc && s.location !== F.loc) return false;
+      if (s.who && F.cond) return false;          // a friend's spool has no open/NFC/lent state here
       const full = s.pct == null || s.pct >= 98;
       if (F.cond === "new" && (s.opened_at || !full)) return false;
       if (F.cond === "used" && !(s.opened_at || !full)) return false;
@@ -1112,14 +1126,15 @@ route("spools", async (_, q) => {
     const by = { code: (a, b) => num(a.s) - num(b.s), least: (a, b) => (a.s.remaining_g ?? 1e9) - (b.s.remaining_g ?? 1e9), most: (a, b) => (b.s.remaining_g ?? -1) - (a.s.remaining_g ?? -1),
       name: (a, b) => ((a.s.filament || {}).brand + (a.s.filament || {}).name).localeCompare((b.s.filament || {}).brand + (b.s.filament || {}).name) }[F.sort || "code"];
     rows.sort((a, b) => (F.colour ? a.c - b.c : 0) || by(a, b));
-    $("#fList").innerHTML = rows.map((x) => spoolItem(x.s)).join("") || L`<div class="card muted">Ingen ruller passer til filtrene.</div>`;
-    $("#fCount").textContent = rows.length === list.length ? L`${list.length} ruller` : L`${rows.length} af ${list.length} ruller`;
+    $("#fList").innerHTML = rows.map((x) => (x.s.who ? friendItem(x.s) : spoolItem(x.s))).join("") || L`<div class="card muted">Ingen ruller passer til filtrene.</div>`;
+    $("#fCount").textContent = rows.length === pool.length ? L`${pool.length} ruller` : L`${rows.length} af ${pool.length} ruller`;
     $$("[data-col]").forEach((b) => b.classList.toggle("on", b.dataset.col === F.colour));
     const active = ["q", "type", "brand", "loc", "cond", "colour"].filter((k) => F[k]).length;
     $("#fClear").hidden = !active;
     $("#fClear").textContent = active > 1 ? L`✕ Nulstil ${active} filtre` : L("✕ Nulstil filter");
   };
   $("#fQ").oninput = (e) => { F.q = e.target.value; draw(); };
+  if ($("#fWho")) $("#fWho").onchange = (e) => { F.who = e.target.value; draw(); };
   for (const [id, k] of [["#fType", "type"], ["#fBrand", "brand"], ["#fLoc", "loc"], ["#fCond", "cond"], ["#fSort", "sort"]]) $(id).onchange = (e) => { F[k] = e.target.value; draw(); };
   $$("[data-col]").forEach((b) => (b.onclick = () => { F.colour = F.colour === b.dataset.col ? "" : b.dataset.col; draw(); }));
   $("#fClear").onclick = () => { F = { sort: F.sort }; $("#fQ").value = ""; ["#fType", "#fBrand", "#fLoc", "#fCond"].forEach((i) => ($(i).value = "")); draw(); };
@@ -1241,14 +1256,22 @@ route("spool", async ([id]) => {
   const loanWeigh = (pk) => L`<label class="f">Bruttovægt (g)<input name="g" inputmode="decimal"></label>
     <label class="row small" style="gap:.4rem"><input type="checkbox" name="bag"> I plastikpose (−${pk.bag_g} g)</label><label class="row small" style="gap:.4rem"><input type="checkbox" name="box"> I papæske (−${pk.box_g} g)</label>`;
   if ($("#lend")) $("#lend").onclick = async () => {
-    const [pk, pl] = await Promise.all([api("/api/packaging"), api("/api/pool/stock").catch(() => ({ members: [] }))]);
-    const tr = { items: (pl.members || []).map((m) => ({ name: m.name })) };
-    dialog(L`<h2>Lån ${esc(s.code)} ud</h2>
-      <label class="f">Til hvem?<input name="to" list="lendTo" required autofocus placeholder="fx Martin"><datalist id="lendTo">${tr.items.map((t) => `<option value="${esc(t.name)}">`).join("")}</datalist></label>
+    const [pk, pl, ln] = await Promise.all([api("/api/packaging"), api("/api/pool/stock").catch(() => ({ members: [] })), api("/api/lend/names").catch(() => ({ names: [] }))]);
+    // people you know, as buttons: the ones you share stock with (marked) first, then whom you lent to before; any other name can be typed
+    const shares = (pl.members || []).map((m) => m.name).filter(Boolean);
+    const names = [...shares.map((n) => ({ n, share: true })), ...(ln.names || []).filter((n) => !shares.some((x) => x.toLowerCase() === n.toLowerCase())).map((n) => ({ n }))];
+    dialog(L`<h2>Lån ${kcode(s.code, "sm")} ud</h2>
+      <div class="f">Til hvem?</div>
+      ${names.length ? `<div class="chips lendto">${names.map((x) => `<button type="button" class="chip" data-lt="${esc(x.n)}">${esc(x.n)}${x.share ? ` <span class="pill who">${L("deler")}</span>` : ""}</button>`).join("")}</div>` : ""}
+      <input name="to" required autofocus aria-label="${esc(L("Til hvem?"))}" style="width:100%;box-sizing:border-box">
+      <div class="small muted" style="margin-top:var(--sp-1)">${names.length ? L("Tryk på et navn, eller skriv et hvilket som helst navn – også en uden KOCH Spool.") : L("Skriv navnet – også en uden KOCH Spool.")}</div>
       <p class="small muted" style="margin:.6rem 0 .3rem">Vej rullen, før den går – så kan du se, hvor meget der er brugt, når den kommer tilbage. Lad feltet stå tomt for at bruge den nuværende mængde (${gr(s.remaining_g)}).</p>
       ${loanWeigh(pk)}
       <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Lån ud</button></div>`,
     async (f) => { await run(() => post(`/api/spools/${s.id}/lend`, { to: f.to.value, gross_g: f.g.value || null, bag: f.bag.checked, box: f.box.checked }), L("Lånt ud")); render(); });
+    const inp = $("#dlg [name=to]");
+    $$("#dlg [data-lt]").forEach((b) => (b.onclick = () => { inp.value = b.dataset.lt; $$("#dlg [data-lt]").forEach((x) => x.classList.toggle("on", x === b)); }));
+    inp.oninput = () => $$("#dlg [data-lt]").forEach((x) => x.classList.toggle("on", x.dataset.lt.toLowerCase() === inp.value.trim().toLowerCase()));
   };
   if ($("#ret")) $("#ret").onclick = async () => {
     const pk = await api("/api/packaging");
@@ -2377,6 +2400,12 @@ const settingsPage = async () => {
     for (const r of FWREL) { const v = pv(r.tag); if (!v || (r.pre && c[3] === 3)) continue; if (gt(v, c) && (!best || gt(v, best.v))) best = { v, r }; }
     return best ? { newer: best.r } : { newest: true };
   };
+  // Prusa Connect tells the newest firmware for each printer (stable, or pre-release when the printer runs one)
+  const fwConnect = (cn, cur) => {
+    const fw = cn && cn.fw; if (!fw || !fw.latest) return null;
+    const base = (v) => String(v || "").toLowerCase().replace(/^v/, "").replace(/\+.*$/, "");
+    return base(fw.latest) === base(cur) ? { newest: true } : { newer: { tag: fw.latest, url: fw.release_url || "https://github.com/prusa3d/Prusa-Firmware-Buddy/releases" } };
+  };
   const pcard = (p) => {
     const l = live.find((x) => x.id === p.id), sm = (p.link_info || {}).summary || {};
     const t = (v) => (v == null || v <= 0 ? null : Math.round(v) + " °C");
@@ -2390,7 +2419,7 @@ const settingsPage = async () => {
     }
     const cn = CONNECT_P && sm.serial ? CONNECT_P.find((x) => x.sn === String(sm.serial)) : null;
     if (CONNECT_P) rows.push(row("Connect", cn ? stPill(true, L("koblet")) : `<span class="pill none">${L("ikke fundet")}</span>`, "", cn ? cn.name : L("Printeren findes ikke i Prusa Connect med samme serienummer")));
-    if (sm.firmware) { const f = fwCmp(sm.firmware);
+    if (sm.firmware) { const f = fwConnect(cn, sm.firmware) || fwCmp(sm.firmware);
       rows.push(row("Firmware", !f ? `<span class="pill none">${L("ukendt")}</span>` : f.newest ? stPill(true, L("nyeste")) : `<a class="pill up" href="${esc(f.newer.url)}" target="_blank" rel="noopener" title="${esc(L("Prusa har en nyere firmware – se hvad der er nyt"))}">↑ ${esc(f.newer.tag.replace(/^v/, ""))} ${L("klar")}</a>`, esc(sm.firmware))); }
     rows.push(row(L("Værktøjer"), `<span class="pv">${p.tools}</span>`), row(L("Dyse"), `<span class="pv">${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</span>`),
       row(L("Kabinet"), `<span class="pv">${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</span>`));
