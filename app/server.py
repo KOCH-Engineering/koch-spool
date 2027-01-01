@@ -1040,6 +1040,27 @@ def mounted_set(pid: int, body: dict = Body(...)):
     return mounted_get(pid)
 
 
+@app.get("/api/diag/prusa-price")
+def diag_prusa_price(url: str):
+    """Look at a prusa3d.com product page as THIS server gets it: where the price sits in the page (for building
+    "Get price from Prusa"). Only prusa3d.com; read-only; not in the demo."""
+    if not re.match(r"^https://(www\.)?prusa3d\.com/", url or ""):
+        raise HTTPException(400, "Kun prusa3d.com")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) KOCH Spool", "Accept-Language": "da,en;q=0.8"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        html = r.read(3_000_000).decode("utf-8", "replace")
+        cookies = [h.split("=", 1)[0] for k, h in r.headers.items() if k.lower() == "set-cookie"]
+    hits = []
+    for m in re.finditer(r"price|currency|vat", html, re.I):
+        a = max(0, m.start() - 90)
+        hits.append(html[a:m.end() + 90].replace("\n", " "))
+        if len(hits) >= 40:
+            break
+    return {"bytes": len(html), "cookies": cookies,
+            "scripts": re.findall(r'<script[^>]*(?:id|type)="([^"]+)"', html)[:30],
+            "api": sorted(set(re.findall(r'https?://[\w.-]+/(?:api|graphql)[\w/.-]*', html)))[:20], "hits": hits}
+
+
 @app.get("/api/system")
 def system_api():
     return system_status()
