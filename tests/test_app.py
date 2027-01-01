@@ -1044,18 +1044,23 @@ def test_connect_signin_with_2fa(srv, monkeypatch):
     assert "pw-secret" not in c.get("/api/log?area=printer").text
 
 
-def test_lent_spool_label_carries_owner(srv):
+def test_label_carries_owner_name_in_strip(srv):
     s, c = srv
     fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Orange", "type": "PETG"}).json()["id"]
     sid = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 900}).json()["ids"][0]
     with s.tx() as cx:
-        s._set_meta(cx, "share_name", "Henrik Koch")
         sp = s.one(cx, "SELECT * FROM spools WHERE id=?", sid); f = s.one(cx, "SELECT * FROM filaments WHERE id=?", fid)
-    code = lambda: [t for fnt, t, w in s._spool_label_plan(sp, f, 24)["lines"] if fnt == "CODE"][0]
-    assert code()[2] == ""
-    sp["loan_to"] = "Kim"
-    assert code()[2] == "Henrik Koch"
-    assert c.get(f"/label/spool/{sid}.pdf?tape=12").status_code == 200
+    plain = s._spool_label_plan(sp, f, 24)
+    assert plain["owner"] == "" and plain["strip"] == 0          # no name set: no strip
+    with s.tx() as cx:
+        s._set_meta(cx, "share_name", "Henrik Koch")
+    named = s._spool_label_plan(sp, f, 24)
+    assert named["owner"] == "Henrik Koch" and named["strip"] > 0   # on every label, lent or not
+    assert named["length_mm"] > plain["length_mm"]
+    code = [t for fnt, t, w in named["lines"] if fnt == "CODE"][0]
+    assert code[1] == "PETG" and len(code) == 2                     # the material stays after the K-number, the name is not there
+    for tape in (12, 18, 24, 36):
+        assert c.get(f"/label/spool/{sid}.pdf?tape={tape}").status_code == 200
 
 
 def test_friends_qr_does_not_open_our_spool(srv):

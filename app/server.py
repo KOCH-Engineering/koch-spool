@@ -5822,12 +5822,12 @@ def _spool_label_plan(s, f, tape):
     q = min(H - 2 * m, 24 * mm)
     name = f"{f['brand']} {f['name']}".strip()
     # the K-number big and bold; the material after it, smaller and plain, so the two can't be mixed up
-    # a lent spool carries its owner's name, white in a black box after the K-number, so the borrower can't mix it up with his own K-numbers
-    owner = ""
-    if s.get("loan_to"):
-        with tx() as c:
-            owner = (_meta(c, "share_name") or "").strip()
-    code_line = ("CODE", (spool_code(s["id"]), f["type"] or "", owner), 1.6)
+    # every label carries the owner's name (the name under Settings → Sharing) in a black strip at the far left, so a
+    # spool lent to a friend with the same K-numbers can never be mixed up – the label is printed before anyone knows
+    # it will be lent. No name set: no strip.
+    with tx() as c:
+        owner = (_meta(c, "share_name") or "").strip()
+    code_line = ("CODE", (spool_code(s["id"]), f["type"] or ""), 1.6)
     extra = [("Helvetica", t, 1.0) for t in _print_lines(f)] if tape > 12 else []
     if tape == 18:
         extra = extra[:2]
@@ -5843,8 +5843,7 @@ def _spool_label_plan(s, f, tape):
             sizes = [min(small) if w == 1.0 else sz for (_, _, w), sz in zip(lines, sizes)]
         def wid(fnt, t, sz):
             if fnt == "CODE":
-                return stringWidth(t[0], KFONT, sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0) \
-                    + (stringWidth(t[2], "Helvetica-Bold", sz * 0.55) + sz * 0.9 if len(t) > 2 and t[2] else 0)
+                return stringWidth(t[0], KFONT, sz) + 2 * sz * 0.22 + (stringWidth("  " + t[1], "Helvetica", sz * 0.6) if t[1] else 0)
             return stringWidth(t, fnt, sz)
         width = max(wid(fnt, t, sz) for (fnt, t, _), sz in zip(lines, sizes))
         return lines, sizes, unit, width
@@ -5859,9 +5858,12 @@ def _spool_label_plan(s, f, tape):
         if len(words) > 1 and best[3] > 40 * mm:          # no brand and a long name: two lines, split where it is most even
             best = min((plan([" ".join(words[:i]), " ".join(words[i:])]) for i in range(1, len(words))), key=lambda p: p[3])
     lines, sizes, unit, width = best
-    length_mm = (0.8 * mm + width + 2 * mm + q + 0.8 * mm) / mm      # the printer adds its own margin in the ends
+    # the owner's name reads upwards, white in a black strip at the far left – the whole height of the label
+    strip = (H - 2 * m) * 0.24 if owner else 0
+    length_mm = (0.8 * mm + (strip + 1.6 * mm if owner else 0) + width + 2 * mm + q + 0.8 * mm) / mm      # the printer adds its own margin in the ends
     spare = (H - 2 * m) - unit * sum(w for _, _, w in lines)
-    return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "top": spare / 2, "length_mm": max(25.0, min(150.0, length_mm))}
+    return {"lines": lines, "sizes": sizes, "unit": unit, "m": m, "q": q, "top": spare / 2, "owner": owner, "strip": strip,
+            "length_mm": max(25.0, min(150.0, length_mm))}
 
 
 def _draw_spool_label(cv, s, f, request, tape, length):
@@ -5875,6 +5877,18 @@ def _draw_spool_label(cv, s, f, request, tape, length):
     cv.setFillColorRGB(0, 0, 0)
     # (no colour box: the tape printer only prints black, so it came out as an empty frame)
     x, maxw = 0.8 * mm, W - 1.6 * mm - q - 2 * mm
+    if pl.get("owner"):
+        sw_, oh = pl["strip"], H - 2 * m
+        cv.roundRect(x, m, sw_, oh, sw_ * 0.18, stroke=0, fill=1)
+        osz = min(sw_ * 0.66, 11.0)
+        while osz > 3 and stringWidth(pl["owner"], "Helvetica-Bold", osz) > oh - sw_ * 0.5:
+            osz -= 0.25
+        cv.saveState()
+        cv.setFillColorRGB(1, 1, 1); cv.setFont("Helvetica-Bold", osz)
+        cv.translate(x + sw_ / 2 + osz * 0.36, m + oh / 2); cv.rotate(90)
+        cv.drawCentredString(0, 0, _fit(cv, pl["owner"], "Helvetica-Bold", osz, oh - sw_ * 0.5))
+        cv.restoreState()
+        x += sw_ + 1.6 * mm; maxw -= sw_ + 1.6 * mm
     y = H - m - pl.get("top", 0)
     for (font, text, w), sz in zip(pl["lines"], pl["sizes"]):
         y -= unit * w
@@ -5883,7 +5897,6 @@ def _draw_spool_label(cv, s, f, request, tape, length):
         if font == "CODE":
             # K-number in a frame, so it stands out as the spool's id; the material after it, small and plain
             code, typ = text[0], text[1]
-            owner = text[2] if len(text) > 2 else ""
             pad, base = sz * 0.22, y + unit * w * 0.22
             cw = stringWidth(code, KFONT, sz)
             cv.setLineWidth(max(0.5, sz * 0.06))
@@ -5896,15 +5909,6 @@ def _draw_spool_label(cv, s, f, request, tape, length):
                 t2 = _fit(cv, "  " + typ, "Helvetica", sz * 0.6, maxw - cw - 2 * pad)
                 cv.drawString(tx_, base, t2)
                 tx_ += stringWidth(t2, "Helvetica", sz * 0.6)
-            if owner:
-                osz = sz * 0.55
-                ow = stringWidth(owner, "Helvetica-Bold", osz)
-                bx, bp = tx_ + sz * 0.3, osz * 0.35
-                if bx + ow + 2 * bp <= x + maxw:
-                    cv.roundRect(bx, base - osz * 0.28, ow + 2 * bp, osz * 1.0 + osz * 0.28, osz * 0.2, stroke=0, fill=1)
-                    cv.setFillColorRGB(1, 1, 1); cv.setFont("Helvetica-Bold", osz)
-                    cv.drawString(bx + bp, base, owner)
-                    cv.setFillColorRGB(0, 0, 0)
             continue
         cv.drawString(x, y + unit * w * 0.22, _fit(cv, text, font, sz, maxw))
 
