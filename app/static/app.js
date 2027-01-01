@@ -3148,7 +3148,11 @@ route("labels", async () => {
     const save = async (b) => { q = await post("/api/labels/queue", b); draw(); labelBadge(); };
     $("#qAuto").onchange = (e) => save({ auto: e.target.checked });
     if (!q.items.length) return;
-    $$("[data-q]").forEach((c) => (c.onchange = () => save({ sel: { [c.dataset.q]: c.checked } })));
+    // all labels at the same scale (64 px high): a long label takes two columns where there is room (computer);
+    // only on a one-column phone does it shrink to the width
+    const fitWide = (img) => { const it = img.closest(".item"), g = img.closest(".grow"); if (!img.naturalHeight || !it || !g) return;
+      it.classList.remove("wide"); if (img.naturalWidth / img.naturalHeight * 64 > g.clientWidth + 1) it.classList.add("wide"); };
+    $$(".qgrid img.lprev").forEach((img) => { if (img.complete) fitWide(img); else img.addEventListener("load", () => fitWide(img), { once: true }); });
     $$("[data-rm]").forEach((b) => (b.onclick = (e) => { e.preventDefault(); save({ remove: [+b.dataset.rm] }); }));
     $("#qAll").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, true])) });
     $("#qNone").onclick = () => save({ sel: Object.fromEntries(q.items.map((x) => [x.id, false])) });

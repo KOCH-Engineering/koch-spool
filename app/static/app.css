@@ -170,7 +170,7 @@ dialog::backdrop{background:rgba(15,20,25,.45)}
   table.rt td:last-child { grid-column: 2; grid-row: 2 / span 3; align-self: center; text-align: right !important; white-space: nowrap; }
   table.rt tr:has(th) { display: none; }
 }
-.qgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap:calc(.45rem * var(--space) / .8); }
+.qgrid { display: grid; grid-auto-flow: dense; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap:calc(.45rem * var(--space) / .8); }
 .qgrid .lprev.sm { max-height: 64px; width: auto; max-width: 100%; display: block; margin-top: .25rem; }
 .settings-rows .srow { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .3rem 1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); align-items: start; }
 .settings-rows .srow:last-child { border-bottom: 0; }
@@ -655,7 +655,8 @@ h2 .pill,h2 button{font-weight:400}
 .helpmenu[hidden]{display:none}.helpmenu a{padding:.45rem .7rem;border-radius:7px;color:var(--ink);text-decoration:none;white-space:nowrap}.helpmenu a:hover{background:#fff0e6;color:var(--acc2)}
 @media(max-width:1099px){.top .brand{order:1}.top .scan{order:2;flex:1}.top .helpwrap{order:3}.top nav{order:4}} /* the menu takes its own full line below 1100 px: the ? stays up with the logo and search */
 /* the label queue: every preview at the same scale (same height for the same tape), so a long label is not shown smaller – a very long one may be cut off at the right of its card */
-.qgrid .lprev.sm{height:auto;max-height:64px;width:auto;max-width:100%}   /* a long label shrinks to the width instead of being cut off on a phone */.qgrid .item .grow{min-width:0;overflow:hidden}
+.qgrid .lprev.sm{height:auto;max-height:64px;width:auto;max-width:100%}   /* a long label shrinks to the width instead of being cut off on a phone */
+@media (min-width:700px){.qgrid .item.wide{grid-column:span 2}}   /* computer: a long label takes two columns and keeps the same scale as the rest */.qgrid .item .grow{min-width:0;overflow:hidden}
 /* the total at the bottom of a table: as big as the rows (and bold) – the sum is the line you look for, so it is not the small grey heading style */
 tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px solid var(--line);padding-top:.45rem}
 .nfcmark{color:var(--muted);display:inline-flex;margin-left:.25rem}.nfcstate select{width:auto;font-size:.82rem;padding:.15rem .4rem}
