@@ -2362,14 +2362,15 @@ const settingsPage = async () => {
   const qtab = new URLSearchParams((location.hash.split("?")[1] || "")).get("tab");
   if (qtab === "materialer") { location.replace("#/pairs?edit=1"); return; }   // the material pairs live on their own page now
   const tab = STABS.some(([k]) => k === qtab) ? qtab : (STABS.some(([k]) => k === lsGet("settingsTab")) ? lsGet("settingsTab") : "printere");
-  app.innerHTML = L`<h1>Indstillinger</h1>
-  <div class="tabbar stabs" role="tablist">${STABS.map(([k, t]) => `<button class="tab ${k === tab ? "on" : ""}" data-stab="${k}" role="tab">${t}</button>`).join("")}</div>
-  <section class="stab" data-tab="printere">
-  <h2>3D-printere</h2><div class="grid wide">${ps.map((p) => L`<div class="card"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
+  const pcard = (p) => L`<div class="card" data-pcard="${p.id}"><div class="row sp"><b>${esc(p.name)}</b><button class="sm" data-ep="${p.id}">Ret</button></div>
     <dl class="kv small"><dt>Værktøjer</dt><dd>${p.tools}</dd><dt>Dyse</dt><dd>${p.nozzle_d} mm${p.hardened ? L(" · hærdet") : ""}</dd><dt>Nu</dt><dd>${now(p.id)}</dd><dt>Kabinet</dt><dd>${p.enclosed ? L("lukket") : L("åben")}${p.filter ? L(" · filter") : ""}</dd><dt>PrusaLink</dt><dd>${p.link_url ? esc(p.link_url) + (p.link_secret_set ? " ✓" : L(" (mangler nøgle)")) : "–"}</dd></dl>
     <div class="small muted" style="margin-top:var(--sp-1)">Kan maks.: dyse ${p.max_nozzle} °C · plade ${p.max_bed} °C${p.max_chamber ? L` · kammer ${p.max_chamber} °C` : ""} (bruges til at tjekke filamenter)</div>
     ${p.link_info && p.link_info.summary ? (() => { const sm = p.link_info.summary; return `<div class="small muted pinfo" style="margin-top:var(--sp-2)"><div>${L("Læst fra printeren")} ${esc(sm.read || "")}</div>${sm.serial ? `<div title="${esc(sm.serial)}">${L("Serienr.")} ${esc(sm.serial)}</div>` : ""}${sm.firmware ? `<div title="${esc(sm.firmware)}">Firmware ${esc(sm.firmware)}</div>` : ""}${sm.high_flow != null ? `<div>High flow ${sm.high_flow ? L("til") : L("fra")}</div>` : ""}</div>`; })() : ""}
-    ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`).join("")}</div>
+    ${p.link_url ? L`<div class="row" style="margin-top:var(--sp-2)"><button class="sm" data-sync="${p.id}">⟳ Hent fra printeren</button></div>` : ""}${p.notes ? `<div class="small muted">${esc(p.notes)}</div>` : ""}</div>`;
+  app.innerHTML = L`<h1>Indstillinger</h1>
+  <div class="tabbar stabs" role="tablist">${STABS.map(([k, t]) => `<button class="tab ${k === tab ? "on" : ""}" data-stab="${k}" role="tab">${t}</button>`).join("")}</div>
+  <section class="stab" data-tab="printere">
+  <h2>3D-printere</h2><div class="grid wide">${ps.map(pcard).join("")}</div>
   <div class="row" style="margin-top:var(--sp-2)"><button id="addP">+ 3D-printer</button></div>
   <h2 class="row" style="gap:var(--sp-2)">KOCH Spool-station <span id="stVer"></span></h2><div class="card" id="stCard"><p class="small muted" style="margin:0 0 var(--sp-2)">En Raspberry Pi med DYMO-vægt og NFC-læser – stil den, hvor det passer dig · <a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags" target="_blank" rel="noopener">sådan sættes den op ↗</a></p>
     <div class="small stsetup" id="stSetup" hidden></div>
@@ -2707,12 +2708,17 @@ const settingsPage = async () => {
     if ($("#testP")) $("#testP").onclick = async () => { $("#testRes").textContent = L("Tester…"); try { const r = await post(`/api/printers/${p.id}/test`); $("#testRes").innerHTML = L`<span class="issue ok">Forbundet: ${esc(r.state_da || r.state)} · plade ${Math.round(r.temp_bed ?? 0)} °C</span>`; } catch (e) { $("#testRes").innerHTML = `<span class="issue error">${esc(e.message)}</span>`; } };
     if (p.id) $("#delP").onclick = async () => { $("#dlg").close(); if (await confirmDlg(L`Slet ${esc(p.name)}?`)) { await run(() => del(`/api/printers/${p.id}`)); render(); } };
   };
-  $$("[data-ep]").forEach((b) => (b.onclick = () => editP(ps.find((p) => p.id === +b.dataset.ep))));
-  $$("[data-sync]").forEach((b) => (b.onclick = async () => {
+  const bindP = (root) => { $$("[data-ep]", root).forEach((b) => (b.onclick = () => editP(ps.find((p) => p.id === +b.dataset.ep))));
+  $$("[data-sync]", root).forEach((b) => (b.onclick = async () => {
     b.disabled = true; b.textContent = L("Henter…");
-    try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? L`Opdateret: ${Object.keys(r.changed).join(", ")}` : L("Allerede opdateret – intet ændret")); render(); }
+    try { const r = await post(`/api/printers/${b.dataset.sync}/sync`); const n = Object.keys(r.changed).length; toast(n ? L`Opdateret: ${Object.keys(r.changed).join(", ")}` : L("Allerede opdateret – intet ændret"));
+      // only this printer's card is redrawn – the rest of the page (station, label printer, Prusa Connect) stays as it is
+      const id = +b.dataset.sync, [np, nl] = await Promise.all([printers(true), api("/api/printers/status").catch(() => live)]);
+      live.splice(0, live.length, ...nl); const pp = np.find((x) => x.id === id), el = $(`[data-pcard="${id}"]`);
+      if (pp && el) { const i = ps.findIndex((x) => x.id === id); if (i >= 0) ps[i] = pp; el.outerHTML = pcard(pp); bindP($(`[data-pcard="${id}"]`)); } else render(); }
     catch (e) { toast(e.message, true); b.disabled = false; b.textContent = L("⟳ Hent fra printeren"); }
-  }));
+  })); };
+  bindP(document);
   $("#addP").onclick = () => editP(null);
   // Part-DB's address can be set here – it wins over PARTDB_URL in the stack (use the internal address, not one behind a login)
   const pdbU = $("#pdbUrlF");
