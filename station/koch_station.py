@@ -15,6 +15,7 @@ KOCH Spool Tracker – PolyForm Noncommercial 1.0.0 – Copyright (c) 2026 Henri
 """
 import glob
 import hmac
+import re
 import html
 import json
 import os
@@ -25,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "16"
+VERSION = "17"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -241,24 +242,28 @@ def _key():
 INFO_PAGE = """<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KOCH Spool station</title><style>body{font-family:system-ui,sans-serif;color:#1f2933;background:#f4f5f7;margin:0;display:grid;place-items:center;min-height:100vh}
 .c{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.6rem 1.8rem;max-width:30rem}.logo{height:3.4rem;display:block;margin-bottom:1rem}
-h1{font-size:1.35rem;margin:0}.sw{color:#6b7682;font-size:.95rem;margin:.2rem 0 1rem}.sw b{color:#1f2933;font-family:monospace}
-.dev{display:grid;gap:.35rem;margin:0 0 1rem}.dev div{display:flex;align-items:baseline;gap:.5rem}.dev b{white-space:nowrap}.dev span.t{flex:1;min-width:0}.d{flex:0 0 auto;width:1em;height:1em;color:#2b8a3e;align-self:center}.d.off{color:#a61e4d}
+h1{font-size:1.35rem;margin:0}.sw{display:flex;gap:.4rem;align-items:center;margin:.4rem 0 1rem}
+.v{background:#1f2933;color:#fff;border-radius:6px;padding:.05rem .45rem;font-weight:700;font-size:.85rem;white-space:nowrap}
+.p{display:inline-flex;align-items:center;gap:.3rem;border-radius:99px;padding:.05rem .55rem;font-size:.8rem;font-weight:600;white-space:nowrap;background:#e6f6ea;color:#2b8a3e;justify-self:start}.p.off{background:#fde8ef;color:#a61e4d}.p.up{background:#fff3e0;color:#b35c00}
+.dev{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);gap:.45rem .7rem;align-items:center;margin:0 0 1rem}.dev b{white-space:nowrap;font-weight:600}.dev .t{color:#6b7682;font-size:.9rem;min-width:0;overflow-wrap:anywhere}.d{flex:0 0 auto;width:.95em;height:.95em}
+@media (max-width:520px){.dev .t:empty{display:none}.dev{grid-template-columns:max-content max-content}.dev .t{grid-column:2/-1;margin-top:-.35rem;white-space:normal}}
 p{margin:.5rem 0;line-height:1.45}.path{display:inline-block;margin-top:.15rem}.path span{white-space:nowrap}.m{color:#6b7682;font-size:.9rem}a{color:#b8470a}</style></head><body><div class="c">
 <img class="logo" alt="KOCH Spool" src="data:image/svg+xml;base64,{logo}">
 <h1>KOCH Spool station</h1>
-<div class="sw">SW v. <b>{v}</b></div>
+<div class="sw" id="sw">{sw}</div>
 <div class="dev" id="dev">{devices}</div>
 <p>{intro}<br><b class="path">{path}</b></p>
 <p class="m"><a href="https://koch-engineering.github.io/koch-spool/docs/install/#koch-spool-station-scale-nfc-tags">{guide}</a></p>
 </div>
 <script>
 // keep the rows up to date while the page is open (every 3 s)
-const MOK = '<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', MBAD = '<svg class="d off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
+const MOK = '<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', MBAD = '<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>';
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 setInterval(async () => {
   try {
     const r = await (await fetch("/devices", {cache: "no-store"})).json();
-    document.getElementById("dev").innerHTML = r.devices.map((d) => `<div>${d.ok ? MOK : MBAD}<b>${esc(d["{lang}"][0])}</b><span class="t">${esc(d["{lang}"][1])}</span></div>`).join("");
+    document.getElementById("dev").innerHTML = r.devices.map((d) => `<b>${esc(d["{lang}"][0])}</b><span class="p${d.ok ? "" : " off"}">${d.ok ? MOK : MBAD}${esc(d["{lang}"][1])}</span><span class="t">${esc(d["{lang}"][2] || "")}</span>`).join("");
+    document.getElementById("sw").innerHTML = r.sw_html;
   } catch (e) { /* the station is restarting */ }
 }, 3000);
 </script></body></html>""".replace("{logo}", "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii01LjY1IC00LjA3IDMwNi40NyAxNjIuMDciIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iS09DSCBTcG9vbCI+PHRpdGxlPktPQ0ggU3Bvb2w8L3RpdGxlPjxwYXRoIGQ9Ik0xOC4xIDY3LjMgNTAuMiA5OS4zQzUyLjYgMTAxLjQgNTYuNDAwMDAwMDAwMDAwMDA2IDEwMS41IDU4LjYgOTkuNUM2MC43IDk3LjQgNjEuMCA5My4yIDU4LjgwMDAwMDAwMDAwMDAwNCA5MS4xTDMwLjQwMDAwMDAwMDAwMDAwMiA2MS4zTDU1LjgwMDAwMDAwMDAwMDAwNCAzNy4wOTk5OTk5OTk5OTk5OTRDNTguMiAzNS4wIDU4LjEgMzEuMCA1NS45MDAwMDAwMDAwMDAwMDYgMjguNTk5OTk5OTk5OTk5OTk0QzUzLjYgMjYuMjAwMDAwMDAwMDAwMDAzIDQ5LjgwMDAwMDAwMDAwMDAwNCAyNi4zOTk5OTk5OTk5OTk5OSA0Ny40MDAwMDAwMDAwMDAwMDYgMjguNUwxOC4xIDU2LjU5OTk5OTk5OTk5OTk5NFYzMy4yQzE4LjEgMjguNSAxNS4xMDAwMDAwMDAwMDAwMDEgMjUuODk5OTk5OTk5OTk5OTkgMTEuNCAyNS44OTk5OTk5OTk5OTk5OUM3LjcgMjUuODk5OTk5OTk5OTk5OTkgNC42MDAwMDAwMDAwMDAwMDA1IDI4LjUgNC42MDAwMDAwMDAwMDAwMDA1IDMzLjJWOTMuN0M0LjYwMDAwMDAwMDAwMDAwMDUgOTguNiA3LjcgMTAxLjAgMTEuNCAxMDEuMEMxNS4xMDAwMDAwMDAwMDAwMDEgMTAxLjAgMTguMSA5OC42IDE4LjEgOTMuN1oiIGZpbGw9IiMxZjI5MzMiIHN0cm9rZT0iIzFmMjkzMyIgc3Ryb2tlLXdpZHRoPSI0LjUwIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTExLjM3IiBjeT0iNjMuNDUiIHI9IjM5LjgwIiBmaWxsPSIjMWYyOTMzIi8+PGNpcmNsZSBjeD0iMTExLjM3IiBjeT0iNjMuNDUiIHI9IjM2LjE0IiBmaWxsPSIjZTg1OTBjIi8+PGNpcmNsZSBjeD0iMTExLjM3IiBjeT0iNjMuNDUiIHI9IjI2LjcxIiBmaWxsPSJub25lIiBzdHJva2U9IiNhODQzMGEiIHN0cm9rZS13aWR0aD0iMi4zMCIvPjxjaXJjbGUgY3g9IjExMS4zNyIgY3k9IjYzLjQ1IiByPSIzMS40MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjYTg0MzBhIiBzdHJva2Utd2lkdGg9IjIuMzAiLz48Y2lyY2xlIGN4PSIxMTEuMzciIGN5PSI2My40NSIgcj0iMjIuMDAiIGZpbGw9IiMxZjI5MzMiLz48cGF0aCBkPSJNMTE2Ljg3IDQ2LjUxQTE3LjgxIDE3LjgxIDAgMCAxIDEyOC43OSA2Ny4xNUwxMjIuMTMgNjUuNzRBMTEuMDAgMTEuMDAgMCAwIDAgMTE0Ljc3IDUyLjk5WiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0xMjMuMjkgNzYuNjhBMTcuODEgMTcuODEgMCAwIDEgOTkuNDYgNzYuNjhMMTA0LjAxIDcxLjYyQTExLjAwIDExLjAwIDAgMCAwIDExOC43MyA3MS42MloiIGZpbGw9IiNmZmZmZmYiLz48cGF0aCBkPSJNOTMuOTUgNjcuMTVBMTcuODEgMTcuODEgMCAwIDEgMTA1Ljg3IDQ2LjUxTDEwNy45NyA1Mi45OUExMS4wMCAxMS4wMCAwIDAgMCAxMDAuNjEgNjUuNzRaIiBmaWxsPSIjZmZmZmZmIi8+PGNpcmNsZSBjeD0iMTExLjM3IiBjeT0iNjMuNDUiIHI9IjcuMzMiIGZpbGw9IiNmZmZmZmYiLz48cGF0aCBkPSJNMjE1LjcyMzkzMzUwNjUwMzAyIDMyLjNDMjExLjgyMzkzMzUwNjUwMyAyOC43MDAwMDAwMDAwMDAwMDMgMjA3LjAyMzkzMzUwNjUwMzAzIDI2LjA5OTk5OTk5OTk5OTk5NCAxOTYuNDIzOTMzNTA2NTAzMDMgMjUuODk5OTk5OTk5OTk5OTlDMTc1LjAyMzkzMzUwNjUwMzAzIDI2LjA5OTk5OTk5OTk5OTk5NCAxNjIuNDIzOTMzNTA2NTAzMDMgNDIuNSAxNjIuNDIzOTMzNTA2NTAzMDMgNjMuM0MxNjIuNDIzOTMzNTA2NTAzMDMgODQuMSAxNzQuNDIzOTMzNTA2NTAzMDMgMTAxLjAgMTk2LjQyMzkzMzUwNjUwMzAzIDEwMS4wQzIwOS42MjM5MzM1MDY1MDMwMiAxMDEuMCAyMTQuNTIzOTMzNTA2NTAzMDMgOTYuMCAyMTUuOTIzOTMzNTA2NTAzMDMgOTQuM0MyMTguMzIzOTMzNTA2NTAzIDkxLjQgMjE3LjUyMzkzMzUwNjUwMzAzIDg2LjkgMjE0LjYyMzkzMzUwNjUwMzAyIDg1LjVDMjExLjcyMzkzMzUwNjUwMzAyIDg0LjIgMjA4LjkyMzkzMzUwNjUwMzAzIDg1LjcgMjA2LjkyMzkzMzUwNjUwMzAzIDg3LjJDMjAzLjUyMzkzMzUwNjUwMzAzIDg5LjUgMTk5LjQyMzkzMzUwNjUwMzAzIDkwLjYgMTk2LjQyMzkzMzUwNjUwMzAzIDkwLjJDMTgxLjQyMzkzMzUwNjUwMzAzIDg4LjEgMTc2LjYyMzkzMzUwNjUwMzAyIDc3LjggMTc2LjAyMzkzMzUwNjUwMzAzIDYzLjNDMTc1LjQyMzkzMzUwNjUwMzAzIDQ5LjA5OTk5OTk5OTk5OTk5NCAxODIuMzIzOTMzNTA2NTAzIDM3LjU5OTk5OTk5OTk5OTk5NCAxOTYuNDIzOTMzNTA2NTAzMDMgMzcuMEMyMDEuMzIzOTMzNTA2NTAzIDM2LjggMjA0LjIyMzkzMzUwNjUwMzAyIDM4LjU5OTk5OTk5OTk5OTk5NCAyMDcuNDIzOTMzNTA2NTAzMDMgNDAuM0MyMTAuMTIzOTMzNTA2NTAzMDIgNDEuNjk5OTk5OTk5OTk5OTk2IDIxMy40MjM5MzM1MDY1MDMwMyA0Mi45IDIxNS43MjM5MzM1MDY1MDMwMiA0MC42OTk5OTk5OTk5OTk5OTZDMjE4LjYyMzkzMzUwNjUwMzAyIDM4LjA5OTk5OTk5OTk5OTk5NCAyMTcuODIzOTMzNTA2NTAzIDM0LjA5OTk5OTk5OTk5OTk5NCAyMTUuNzIzOTMzNTA2NTAzMDIgMzIuM1oiIGZpbGw9IiMxZjI5MzMiIHN0cm9rZT0iIzFmMjkzMyIgc3Ryb2tlLXdpZHRoPSI0LjUwIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTTI0Mi45NzM5MzM1MDY1MDMwMiA1Ni41VjMzLjJDMjQyLjk3MzkzMzUwNjUwMzAyIDI4LjM5OTk5OTk5OTk5OTk5IDIzOS45NzM5MzM1MDY1MDMwMiAyNS44OTk5OTk5OTk5OTk5OSAyMzYuMjczOTMzNTA2NTAzMDMgMjUuODk5OTk5OTk5OTk5OTlDMjMyLjU3MzkzMzUwNjUwMyAyNS44OTk5OTk5OTk5OTk5OSAyMjkuNDczOTMzNTA2NTAzMDIgMjguMzk5OTk5OTk5OTk5OTkgMjI5LjQ3MzkzMzUwNjUwMzAyIDMzLjJWOTMuN0MyMjkuNDczOTMzNTA2NTAzMDIgOTguNiAyMzIuNTczOTMzNTA2NTAzIDEwMS4wIDIzNi4yNzM5MzM1MDY1MDMwMyAxMDEuMEMyMzkuOTczOTMzNTA2NTAzMDIgMTAxLjAgMjQyLjk3MzkzMzUwNjUwMzAyIDk4LjYgMjQyLjk3MzkzMzUwNjUwMzAyIDkzLjdWNjguM0gyNzcuMTczOTMzNTA2NTAzMDNWOTMuN0MyNzcuMTczOTMzNTA2NTAzMDMgOTguNiAyODAuMjczOTMzNTA2NTAzIDEwMS4wIDI4My45NzM5MzM1MDY1MDMwNCAxMDEuMEMyODcuNjczOTMzNTA2NTAzMDMgMTAxLjAgMjkwLjU3MzkzMzUwNjUwMyA5OC42IDI5MC41NzM5MzM1MDY1MDMgOTMuN1YzMy4yQzI5MC41NzM5MzM1MDY1MDMgMjguMzk5OTk5OTk5OTk5OTkgMjg3LjY3MzkzMzUwNjUwMzAzIDI1Ljg5OTk5OTk5OTk5OTk5IDI4My45NzM5MzM1MDY1MDMwNCAyNS44OTk5OTk5OTk5OTk5OUMyODAuMjczOTMzNTA2NTAzIDI1Ljg5OTk5OTk5OTk5OTk5IDI3Ny4xNzM5MzM1MDY1MDMwMyAyOC4zOTk5OTk5OTk5OTk5OSAyNzcuMTczOTMzNTA2NTAzMDMgMzMuMlY1Ni41WiIgZmlsbD0iIzFmMjkzMyIgc3Ryb2tlPSIjMWYyOTMzIiBzdHJva2Utd2lkdGg9IjQuNTAiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNMTExLjM3IDI5LjQxIEMxNDcuMTkgMjguNDEgMTczLjA3IDIxLjY2IDE5Ni45NSA2LjkzIiBmaWxsPSJub25lIiBzdHJva2U9IiNlODU5MGMiIHN0cm9rZS13aWR0aD0iMy4zNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHJlY3QgeD0iMi4zNSIgeT0iMTE2LjAwIiB3aWR0aD0iMjkwLjQ3IiBoZWlnaHQ9IjM0IiByeD0iNSIgZmlsbD0iI2U4NTkwYyIvPjxwYXRoIGQ9Ik0yMC45NDYwMjIwNzI3MjUwNDcgMTQwLjYzNjUzMDQzNzU5MzhDMjIuMjQ2MDIyMDcyNzI1MDQ3IDE0MS44MzY1MzA0Mzc1OTM3OCAyNC4xNDYwMjIwNzI3MjUwNSAxNDIuMTExNTMwNDM3NTkzNzkgMjQuOTcxMDIyMDcyNzI1MDUgMTQyLjE4NjUzMDQzNzU5Mzc3QzI2Ljk0NjAyMjA3MjcyNTA1IDE0Mi4zNjE1MzA0Mzc1OTM3OSAyOS4zMjEwMjIwNzI3MjUwNSAxNDIuMTM2NTMwNDM3NTkzOCAzMC45OTYwMjIwNzI3MjUwNDcgMTQwLjE4NjUzMDQzNzU5Mzc3QzMyLjQ0NjAyMjA3MjcyNTA1IDEzOC40NjE1MzA0Mzc1OTM3OCAzMi42OTYwMjIwNzI3MjUwNSAxMzYuNDExNTMwNDM3NTkzOCAzMi4yNzEwMjIwNzI3MjUwNDYgMTM0Ljk2MTUzMDQzNzU5Mzc4QzMxLjc5NjAyMjA3MjcyNTA0OCAxMzIuOTExNTMwNDM3NTkzOCAyOS45MjEwMjIwNzI3MjUwNDggMTMyLjAzNjUzMDQzNzU5MzggMjguMDIxMDIyMDcyNzI1MDQ2IDEzMS4xMTE1MzA0Mzc1OTM3OUwyNS44MjEwMjIwNzI3MjUwNSAxMzAuMTExNTMwNDM3NTkzNzlDMjMuNjQ2MDIyMDcyNzI1MDUgMTI5LjExMTUzMDQzNzU5Mzc5IDI0LjA0NjAyMjA3MjcyNTA0OCAxMjYuODg2NTMwNDM3NTkzNzkgMjUuODIxMDIyMDcyNzI1MDUgMTI2LjQxMTUzMDQzNzU5Mzc4QzI3LjMyMTAyMjA3MjcyNTA1IDEyNS45MzY1MzA0Mzc1OTM3OSAyOC44OTYwMjIwNzI3MjUwNDYgMTI2Ljk4NjUzMDQzNzU5Mzc5IDI5LjM3MTAyMjA3MjcyNTA0NyAxMjcuMzM2NTMwNDM3NTkzNzhDMzAuMTQ2MDIyMDcyNzI1MDUgMTI3LjgxMTUzMDQzNzU5Mzc5IDMxLjE0NjAyMjA3MjcyNTA1IDEyNy4yODY1MzA0Mzc1OTM3OCAzMS41MjEwMjIwNzI3MjUwNSAxMjYuNjExNTMwNDM3NTkzNzlDMzEuODcxMDIyMDcyNzI1MDQ3IDEyNS44MzY1MzA0Mzc1OTM3OCAzMS41MjEwMjIwNzI3MjUwNSAxMjQuODYxNTMwNDM3NTkzNzkgMzAuNzcxMDIyMDcyNzI1MDUgMTI0LjQ2MTUzMDQzNzU5Mzc4QzI5LjMyMTAyMjA3MjcyNTA1IDEyMy42MzY1MzA0Mzc1OTM3OSAyNy40OTYwMjIwNzI3MjUwNDcgMTIzLjQ2MTUzMDQzNzU5Mzc4IDI2LjI0NjAyMjA3MjcyNTA0NyAxMjMuNDYxNTMwNDM3NTkzNzhDMjMuMDk2MDIyMDcyNzI1MDUgMTIzLjQ2MTUzMDQzNzU5Mzc4IDIxLjA3MTAyMjA3MjcyNTA0NyAxMjUuNDExNTMwNDM3NTkzNzggMjAuOTIxMDIyMDcyNzI1MDQ4IDEyOC4xODY1MzA0Mzc1OTM3N0MyMC43NzEwMjIwNzI3MjUwNSAxMzAuOTYxNTMwNDM3NTkzNzggMjMuMDIxMDIyMDcyNzI1MDUgMTMyLjUxMTUzMDQzNzU5MzggMjUuNjQ2MDIyMDcyNzI1MDUgMTMzLjUxMTUzMDQzNzU5MzhDMjcuMTcxMDIyMDcyNzI1MDQ4IDEzNC4xODY1MzA0Mzc1OTM3NyAyOC40OTYwMjIwNzI3MjUwNDcgMTM0LjYxMTUzMDQzNzU5Mzc5IDI4Ljk0NjAyMjA3MjcyNTA1IDEzNS44NjE1MzA0Mzc1OTM3OUMyOS4zMjEwMjIwNzI3MjUwNSAxMzYuODYxNTMwNDM3NTkzNzkgMjguNjcxMDIyMDcyNzI1MDQ4IDEzOS4xNjE1MzA0Mzc1OTM4IDI2LjA5NjAyMjA3MjcyNTA1IDEzOS4xODY1MzA0Mzc1OTM3N0MyNS40NzEwMjIwNzI3MjUwNSAxMzkuMTYxNTMwNDM3NTkzOCAyNC4yOTYwMjIwNzI3MjUwNDggMTM5LjA4NjUzMDQzNzU5Mzc4IDIyLjg5NjAyMjA3MjcyNTA1IDEzOC4xNjE1MzA0Mzc1OTM4QzIyLjA3MTAyMjA3MjcyNTA0NyAxMzcuNjYxNTMwNDM3NTkzOCAyMS4wOTYwMjIwNzI3MjUwNSAxMzcuNzYxNTMwNDM3NTkzOCAyMC42MjEwMjIwNzI3MjUwNDcgMTM4LjUxMTUzMDQzNzU5MzhDMjAuMTQ2MDIyMDcyNzI1MDUgMTM5LjE4NjUzMDQzNzU5Mzc3IDIwLjMyMTAyMjA3MjcyNTA0NyAxMzkuOTg2NTMwNDM3NTkzNzkgMjAuOTQ2MDIyMDcyNzI1MDQ3IDE0MC42MzY1MzA0Mzc1OTM4WiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik04NC43Njg2NjAzMDkyMDM0IDEyMy42MzY1MzA0Mzc1OTM3OUg4MC42OTM2NjAzMDkyMDM0Qzc5Ljc2ODY2MDMwOTIwMzQgMTIzLjYzNjUzMDQzNzU5Mzc5IDc4Ljk5MzY2MDMwOTIwMzQgMTI0LjI2MTUzMDQzNzU5Mzc5IDc4Ljk5MzY2MDMwOTIwMzQgMTI1LjQzNjUzMDQzNzU5Mzc5VjE0MC40MTE1MzA0Mzc1OTM4Qzc4Ljk5MzY2MDMwOTIwMzQgMTQxLjYzNjUzMDQzNzU5MzggNzkuNzY4NjYwMzA5MjAzNCAxNDIuMjM2NTMwNDM3NTkzNzkgODAuNjkzNjYwMzA5MjAzNCAxNDIuMjM2NTMwNDM3NTkzNzlDODEuNjE4NjYwMzA5MjAzNCAxNDIuMjM2NTMwNDM3NTkzNzkgODIuMzY4NjYwMzA5MjAzNCAxNDEuNjM2NTMwNDM3NTkzOCA4Mi4zNjg2NjAzMDkyMDM0IDE0MC40MTE1MzA0Mzc1OTM4VjEzNS40NjE1MzA0Mzc1OTM3OEg4NC4yOTM2NjAzMDkyMDM0Qzg2Ljg5MzY2MDMwOTIwMzQgMTM1LjQ2MTUzMDQzNzU5Mzc4IDg5LjA5MzY2MDMwOTIwMzQgMTM1LjUzNjUzMDQzNzU5MzggOTAuNzE4NjYwMzA5MjAzNCAxMzIuNzM2NTMwNDM3NTkzNzlDOTEuNjkzNjYwMzA5MjAzNDEgMTMxLjAzNjUzMDQzNzU5MzggOTEuNzkzNjYwMzA5MjAzNCAxMjguNDExNTMwNDM3NTkzOCA5MC43NDM2NjAzMDkyMDM0IDEyNi41NjE1MzA0Mzc1OTM3OUM4OS4yNDM2NjAzMDkyMDM0IDEyMy45MTE1MzA0Mzc1OTM3OCA4Ni43OTM2NjAzMDkyMDM0IDEyMy42MzY1MzA0Mzc1OTM3OSA4NC43Njg2NjAzMDkyMDM0IDEyMy42MzY1MzA0Mzc1OTM3OVpNODIuMzY4NjYwMzA5MjAzNCAxMjYuNTExNTMwNDM3NTkzNzlIODUuMTE4NjYwMzA5MjAzNEM4Ni44NDM2NjAzMDkyMDM0IDEyNi41MTE1MzA0Mzc1OTM3OSA4OC4xOTM2NjAzMDkyMDM0MSAxMjcuODg2NTMwNDM3NTkzNzkgODguMTkzNjYwMzA5MjAzNDEgMTI5LjU4NjUzMDQzNzU5Mzc4Qzg4LjE5MzY2MDMwOTIwMzQxIDEzMS4yNjE1MzA0Mzc1OTM4IDg2Ljc5MzY2MDMwOTIwMzQgMTMyLjYzNjUzMDQzNzU5MzggODUuMTE4NjYwMzA5MjAzNCAxMzIuNjM2NTMwNDM3NTkzOEg4Mi4zNjg2NjAzMDkyMDM0WiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0xNDYuNTI3MTQ5NjIzMDU0OSAxMjMuNDYxNTMwNDM3NTkzNzhDMTQxLjE3NzE0OTYyMzA1NDkgMTIzLjQ2MTUzMDQzNzU5Mzc4IDEzOC4wMjcxNDk2MjMwNTQ5IDEyNy42MTE1MzA0Mzc1OTM3OSAxMzguMDI3MTQ5NjIzMDU0OSAxMzIuODExNTMwNDM3NTkzNzdDMTM4LjAyNzE0OTYyMzA1NDkgMTM4LjAxMTUzMDQzNzU5MzggMTQxLjAyNzE0OTYyMzA1NDkgMTQyLjIzNjUzMDQzNzU5Mzc5IDE0Ni41MjcxNDk2MjMwNTQ5IDE0Mi4yMzY1MzA0Mzc1OTM3OUMxNTEuODI3MTQ5NjIzMDU0ODggMTQyLjIzNjUzMDQzNzU5Mzc5IDE1NS4wNTIxNDk2MjMwNTQ5IDEzOC4wMTE1MzA0Mzc1OTM4IDE1NS4wNTIxNDk2MjMwNTQ5IDEzMi44MTE1MzA0Mzc1OTM3N0MxNTUuMDUyMTQ5NjIzMDU0OSAxMjcuNjExNTMwNDM3NTkzNzkgMTUxLjcwMjE0OTYyMzA1NDg4IDEyMy40NjE1MzA0Mzc1OTM3OCAxNDYuNTI3MTQ5NjIzMDU0OSAxMjMuNDYxNTMwNDM3NTkzNzhaTTE0MS40MjcxNDk2MjMwNTQ5IDEzMi44MTE1MzA0Mzc1OTM3N0MxNDEuNDI3MTQ5NjIzMDU0OSAxMjkuMTYxNTMwNDM3NTkzOCAxNDMuMzUyMTQ5NjIzMDU0ODggMTI2LjI4NjUzMDQzNzU5Mzc4IDE0Ni41MjcxNDk2MjMwNTQ5IDEyNi4yODY1MzA0Mzc1OTM3OEMxNDkuNjUyMTQ5NjIzMDU0OSAxMjYuMjg2NTMwNDM3NTkzNzggMTUxLjY1MjE0OTYyMzA1NDkgMTI5LjE2MTUzMDQzNzU5MzggMTUxLjY1MjE0OTYyMzA1NDkgMTMyLjgxMTUzMDQzNzU5Mzc3QzE1MS42NTIxNDk2MjMwNTQ5IDEzNi40MzY1MzA0Mzc1OTM3NyAxNDkuNzAyMTQ5NjIzMDU0ODggMTM5LjQxMTUzMDQzNzU5MzggMTQ2LjUyNzE0OTYyMzA1NDkgMTM5LjQxMTUzMDQzNzU5MzhDMTQzLjI1MjE0OTYyMzA1NDkgMTM5LjQxMTUzMDQzNzU5MzggMTQxLjQyNzE0OTYyMzA1NDkgMTM2LjQzNjUzMDQzNzU5Mzc3IDE0MS40MjcxNDk2MjMwNTQ5IDEzMi44MTE1MzA0Mzc1OTM3N1oiIGZpbGw9IiNmZmZmZmYiLz48cGF0aCBkPSJNMjEwLjA4ODA0MTU2NDc3ODk2IDEyMy40NjE1MzA0Mzc1OTM3OEMyMDQuNzM4MDQxNTY0Nzc4OTcgMTIzLjQ2MTUzMDQzNzU5Mzc4IDIwMS41ODgwNDE1NjQ3Nzg5NiAxMjcuNjExNTMwNDM3NTkzNzkgMjAxLjU4ODA0MTU2NDc3ODk2IDEzMi44MTE1MzA0Mzc1OTM3N0MyMDEuNTg4MDQxNTY0Nzc4OTYgMTM4LjAxMTUzMDQzNzU5MzggMjA0LjU4ODA0MTU2NDc3ODk2IDE0Mi4yMzY1MzA0Mzc1OTM3OSAyMTAuMDg4MDQxNTY0Nzc4OTYgMTQyLjIzNjUzMDQzNzU5Mzc5QzIxNS4zODgwNDE1NjQ3Nzg5NCAxNDIuMjM2NTMwNDM3NTkzNzkgMjE4LjYxMzA0MTU2NDc3ODk3IDEzOC4wMTE1MzA0Mzc1OTM4IDIxOC42MTMwNDE1NjQ3Nzg5NyAxMzIuODExNTMwNDM3NTkzNzdDMjE4LjYxMzA0MTU2NDc3ODk3IDEyNy42MTE1MzA0Mzc1OTM3OSAyMTUuMjYzMDQxNTY0Nzc4OTQgMTIzLjQ2MTUzMDQzNzU5Mzc4IDIxMC4wODgwNDE1NjQ3Nzg5NiAxMjMuNDYxNTMwNDM3NTkzNzhaTTIwNC45ODgwNDE1NjQ3Nzg5NyAxMzIuODExNTMwNDM3NTkzNzdDMjA0Ljk4ODA0MTU2NDc3ODk3IDEyOS4xNjE1MzA0Mzc1OTM4IDIwNi45MTMwNDE1NjQ3Nzg5NSAxMjYuMjg2NTMwNDM3NTkzNzggMjEwLjA4ODA0MTU2NDc3ODk2IDEyNi4yODY1MzA0Mzc1OTM3OEMyMTMuMjEzMDQxNTY0Nzc4OTYgMTI2LjI4NjUzMDQzNzU5Mzc4IDIxNS4yMTMwNDE1NjQ3Nzg5NiAxMjkuMTYxNTMwNDM3NTkzOCAyMTUuMjEzMDQxNTY0Nzc4OTYgMTMyLjgxMTUzMDQzNzU5Mzc3QzIxNS4yMTMwNDE1NjQ3Nzg5NiAxMzYuNDM2NTMwNDM3NTkzNzcgMjEzLjI2MzA0MTU2NDc3ODk0IDEzOS40MTE1MzA0Mzc1OTM4IDIxMC4wODgwNDE1NjQ3Nzg5NiAxMzkuNDExNTMwNDM3NTkzOEMyMDYuODEzMDQxNTY0Nzc4OTYgMTM5LjQxMTUzMDQzNzU5MzggMjA0Ljk4ODA0MTU2NDc3ODk3IDEzNi40MzY1MzA0Mzc1OTM3NyAyMDQuOTg4MDQxNTY0Nzc4OTcgMTMyLjgxMTUzMDQzNzU5Mzc3WiIgZmlsbD0iI2ZmZmZmZiIvPjxwYXRoIGQ9Ik0yNzMuMzQ4OTMzNTA2NTAzMDQgMTM4Ljk4NjUzMDQzNzU5Mzc5SDI2OC41OTg5MzM1MDY1MDMwNFYxMjUuMjg2NTMwNDM3NTkzNzhDMjY4LjU5ODkzMzUwNjUwMzA0IDEyNC4xMTE1MzA0Mzc1OTM3OSAyNjcuNzczOTMzNTA2NTAzIDEyMy40NjE1MzA0Mzc1OTM3OCAyNjYuODQ4OTMzNTA2NTAzMDQgMTIzLjQ2MTUzMDQzNzU5Mzc4QzI2NS45MjM5MzM1MDY1MDMwMyAxMjMuNDYxNTMwNDM3NTkzNzggMjY1LjE0ODkzMzUwNjUwMyAxMjQuMTExNTMwNDM3NTkzNzkgMjY1LjE0ODkzMzUwNjUwMyAxMjUuMjg2NTMwNDM3NTkzNzhWMTQwLjE2MTUzMDQzNzU5MzhDMjY1LjE0ODkzMzUwNjUwMyAxNDEuMjYxNTMwNDM3NTkzOCAyNjUuOTIzOTMzNTA2NTAzMDMgMTQxLjk4NjUzMDQzNzU5Mzc5IDI2Ni44NDg5MzM1MDY1MDMwNCAxNDEuOTg2NTMwNDM3NTkzNzlIMjczLjI0ODkzMzUwNjUwM0MyNzQuMDczOTMzNTA2NTAzIDE0MS45ODY1MzA0Mzc1OTM3OSAyNzQuODIzOTMzNTA2NTAzIDE0MS4zMzY1MzA0Mzc1OTM3OCAyNzQuODIzOTMzNTA2NTAzIDE0MC41MzY1MzA0Mzc1OTM4QzI3NC44MjM5MzM1MDY1MDMgMTM5LjcxMTUzMDQzNzU5Mzc4IDI3NC4xNzM5MzM1MDY1MDMwMyAxMzguOTg2NTMwNDM3NTkzNzkgMjczLjM0ODkzMzUwNjUwMzA0IDEzOC45ODY1MzA0Mzc1OTM3OVoiIGZpbGw9IiNmZmZmZmYiLz48L3N2Zz4K")
@@ -276,21 +281,44 @@ def _devices():
         if _LAST_APP.get("t") else "not connected yet – put this station's address and key into the app"
     app_da = (f"forbundet – {ip}, sidste kontakt for {int(ago)} s siden" if ago < 120 else f"sidste kontakt for {int(ago // 60)} min siden fra {ip}") \
         if _LAST_APP.get("t") else "ikke forbundet endnu – skriv stationens adresse og nøgle ind i appen"
-    return [{"ok": bool(sc.get("ok")), "en": ("DYMO scale", "connected" if sc.get("ok") else "not found – plugged in and switched on?"),
-             "da": ("DYMO-vægt", "tilsluttet" if sc.get("ok") else "ikke fundet – er den sat i og tændt?")},
-            {"ok": bool(rd.get("ok")), "en": ("NFC reader", reader or "connected" if rd.get("ok") else "not found"),
-             "da": ("NFC-læser", reader or "tilsluttet" if rd.get("ok") else "ikke fundet")},
-            {"ok": ago < 300, "en": ("App server", app_en), "da": ("App-server", app_da)}]
+    app_en = (f"{ip} · {int(ago)} s ago" if ago < 120 else f"{ip} · {int(ago // 60)} min ago") if _LAST_APP.get("t") else "put this station's address and key into the app"
+    app_da = (f"{ip} · for {int(ago)} s siden" if ago < 120 else f"{ip} · for {int(ago // 60)} min siden") if _LAST_APP.get("t") else "skriv stationens adresse og nøgle ind i appen"
+    ok_app = bool(_LAST_APP.get("t")) and ago < 300
+    return [{"ok": bool(sc.get("ok")), "en": ("DYMO scale", "connected" if sc.get("ok") else "not found", "" if sc.get("ok") else "plugged in and switched on?"),
+             "da": ("DYMO-vægt", "tilsluttet" if sc.get("ok") else "ikke fundet", "" if sc.get("ok") else "er den sat i og tændt?")},
+            {"ok": bool(rd.get("ok")), "en": ("NFC reader", "connected" if rd.get("ok") else "not found", reader if rd.get("ok") else ""),
+             "da": ("NFC-læser", "tilsluttet" if rd.get("ok") else "ikke fundet", reader if rd.get("ok") else "")},
+            {"ok": ok_app, "en": ("App server", "connected" if ok_app else "not connected", app_en),
+             "da": ("App-server", "forbundet" if ok_app else "ikke forbundet", app_da)}]
+
+
+def _vnum(v):
+    try:
+        return int(str(v).strip().lstrip("v"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _sw(lang):
+    """The version box and, when the app has told us the newest station version, whether this is it."""
+    da = lang == "da"
+    lat = _LAST_APP.get("latest")
+    out = f'<span class="v">v{html.escape(VERSION)}</span>'
+    if lat and _vnum(lat) > _vnum(VERSION):
+        out += f'<span class="p up">↑ v{html.escape(str(lat))} {"klar – appen installerer den" if da else "ready – the app installs it"}</span>'
+    elif lat:
+        out += f'<span class="p">{MARK_OK}{"nyeste version" if da else "latest version"}</span>'
+    return out
 
 
 # a check or a cross drawn as a line icon – the same thickness in every browser and font
 MARK_OK = '<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
-MARK_BAD = '<svg class="d off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>'
+MARK_BAD = '<svg class="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>'
 
 
 def _rows(devs, lang):
-    return "".join(f'<div>{MARK_OK if d["ok"] else MARK_BAD}<b>{html.escape(d[lang][0])}</b>'
-                   f'<span class="t">{html.escape(d[lang][1])}</span></div>' for d in devs)
+    return "".join(f'<b>{html.escape(d[lang][0])}</b><span class="p{"" if d["ok"] else " off"}">{MARK_OK if d["ok"] else MARK_BAD}{html.escape(d[lang][1])}</span>'
+                   f'<span class="t">{html.escape(d[lang][2])}</span>' for d in devs)
 
 
 class H(BaseHTTPRequestHandler):
@@ -314,6 +342,9 @@ class H(BaseHTTPRequestHandler):
             self._send(401, {"ok": False, "error": "Forkert stationsnøgle"})
             return False
         _LAST_APP.update(t=time.time(), ip=self.client_address[0])   # the app (the server) reached us with the right key
+        lat = self.headers.get("X-Station-Latest", "")
+        if re.fullmatch(r"\d{1,4}", lat):
+            _LAST_APP["latest"] = lat                                   # … and told us the newest station version
         lang = self.headers.get("X-App-Lang")
         if lang in ("da", "en") and lang != _app_lang():
             _LAST_APP["lang"] = lang                                    # … and told us its language: kept across restarts
@@ -329,14 +360,15 @@ class H(BaseHTTPRequestHandler):
             da = _app_lang() == "da"                    # one rule: the language set in the app (English until the app has called)
             lang = "da" if da else "en"
             dev = _rows(_devices(), lang)
-            b = (INFO_DA if da else INFO_PAGE).replace("{v}", VERSION).replace("{devices}", dev).replace("{lang}", lang).encode()
+            b = (INFO_DA if da else INFO_PAGE).replace("{sw}", _sw(lang)).replace("{devices}", dev).replace("{lang}", lang).encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             return self.wfile.write(b)
         if self.path == "/devices":                    # for the station's own page, which refreshes itself
-            return self._send(200, {"version": VERSION, "devices": _devices()})
+            lang = "da" if _app_lang() == "da" else "en"
+            return self._send(200, {"version": VERSION, "devices": _devices(), "sw_html": _sw(lang)})
         if self.path == "/health":
             return self._send(200, {"ok": True, "version": VERSION})
         if not self._auth():
