@@ -19,7 +19,7 @@ window.I18N_EN = {
   "forventet": "expected",
   "NFC-tagget og appen er uenige": "The NFC tag and the app disagree",
   "KOCH Spool · eget felt": "KOCH Spool · own field",
-  "ikke på NFC-tagget": "not on the NFC tag",
+  "mangler på NFC-tagget": "missing on the NFC tag",
   "Forventet indhold – NFC-tagget er ikke læst endnu": "Expected content – the NFC tag has not been read yet",
   "NFC-tag skrevet af appen": "NFC tag written by the app",
   "Intet NFC-tag": "No NFC tag",

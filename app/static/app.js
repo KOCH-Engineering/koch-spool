@@ -2893,9 +2893,14 @@ function tagBoxes(r, { kind = "tag", code = "", codeOn = false, cmp = null } = {
     const off = c && e && e.replace(/<[^>]+>/g, "") !== v.replace(/<[^>]+>/g, "");
     return `<span class="ob ${kind === "guess" ? "guess" : ""} ${off ? "off" : ""}"${off ? ` title="${esc(L("NFC-tagget og appen er uenige"))}"` : ""}><i class="f">${esc(OPT_KEY[k] || k)}</i><span class="v">${off ? `⚠ ${v} <span class="muted">· ${L("forventet")} ${e}</span>` : v}</span></span>`;
   };
-  const kBox = code ? (codeOn
-    ? `<span class="ob own"><i class="f">${L("KOCH Spool · eget felt")}</i><span class="v">${kcode(code, "sm")}</span></span>`
-    : `<span class="ob miss"><i class="f">${L("KOCH Spool · eget felt")}</i><span class="v">${L("ikke på NFC-tagget")}</span></span>`) : "";
+  // expected (tag not read yet): the K-number as plain bold text, grey like the other expected values – no box in a box.
+  // read: the K-box when the tag carries it, otherwise "✕ missing on the NFC tag" (only then is that true)
+  const kLbl = `<i class="f">${L("KOCH Spool · eget felt")}</i>`;
+  const kBox = !code ? "" : kind === "guess"
+    ? `<span class="ob guess kown">${kLbl}<span class="v kplain">${esc(code)}</span></span>`
+    : codeOn
+      ? `<span class="ob own">${kLbl}<span class="v">${kcode(code, "sm")}</span></span>`
+      : `<span class="ob miss">${kLbl}<span class="v">✕ ${L("mangler på NFC-tagget")}</span></span>`;
   const rowsH = OPT_GROUPS.map(([id, ic, t, keys]) => {
     const inner = (id === "id" ? kBox : "") + keys.map(box).join("");
     return inner ? `<div class="og"><div class="ogt">${ic}${t}</div><div class="obs">${inner}</div></div>` : "";

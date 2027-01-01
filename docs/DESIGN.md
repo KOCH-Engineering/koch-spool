@@ -29,7 +29,7 @@ Brug altid variablerne i `app/static/app.css` (`:root`), aldrig tilfældige tal 
 ## K-numre
 
 - K-numre er et brand: **samme runde skrift overalt** – Varela Round (SIL OFL, en gratis VAG Rounded-lignende skrift, som logoet) i appen, på labels og i K001-ikonet, gjort lidt kraftigere med en tynd kontur.
-- **Udseendet er låst:** et K-nummer vises altid i sin sorte ramme med samme lille margen hele vejen rundt, som på labelen – aldrig som løs tekst, aldrig i en anden skrift, farve eller ramme. I appen laves det kun med `kcode(code, size)` (størrelser `sm`, `lg`, `xl`), som giver `.kbox`. Overskrift/forklaring står uden for rammen, ikke inde i den.
+- **Udseendet er låst:** et K-nummer vises altid i sin sorte ramme med samme lille margen hele vejen rundt, som på labelen – aldrig som løs tekst, aldrig i en anden skrift, farve eller ramme. I appen laves det kun med `kcode(code, size)` (størrelser `sm`, `lg`, `xl`), som giver `.kbox`. Overskrift/forklaring står uden for rammen, ikke inde i den. **Eneste undtagelse** (aftalt 1. jan. 2027): inde i et forventet datafelt på NFC-kortet står K-nummeret som fed tekst i K-nummerets skrift (`.kplain`) uden ramme – feltet har allerede en ramme, og en kasse i en kasse skal undgås.
 
 - **Samme størrelse på alle labels** for samme tapebredde: K-nummer, navn og materiale har faste størrelser – altid **mærket på første linje og filamentets navn på anden** (fx "Prusament" / "PETG Mango Yellow"), så alle labels er bygget ens.
 
@@ -91,6 +91,7 @@ Et filament og dets ruller er én ting: søgeresultatet viser "I dit lager" med 
 Indholdet vises som små kasser i fire grupper (Identitet, Farve, Temperatur, Vægt). Værdien står stort, og OpenPrintTag-feltnavnet står i kassens øverste kant. En kasse er mindst lige så bred som sit feltnavn.
 - Fast ramme: det står på NFC-tagget (læst, eller skrevet af appen).
 - Prikket ramme (1,5 px) og dæmpet tekst: forventet indhold, som appen gætter. Mærket øverst siger "Forventet indhold – NFC-tagget er ikke læst endnu".
-- Orange ramme: vores eget felt i de frie felter (K-nummeret). Grå baggrund og stiplet ramme: vores felt er ikke på NFC-tagget.
+- Forventet (tagget ikke læst): alle felter grå tekst på grå baggrund med prikket ramme – også K-nummeret, som fed tekst uden K-boks.
+- Læst, og K-nummeret er på tagget: orange ramme med K-boksen. Læst, men uden K-nummer: orange stiplet ramme med "✕ mangler på NFC-tagget" – kun da, fordi det først da er sandt.
 - ⚠ og begge værdier, når et læst NFC-tag og appen er uenige.
 - Knapperne står nederst i én række, aldrig mellem kasserne. Teksterne siger altid "NFC-tag" eller "NFC-tagget", aldrig bare "tag".
