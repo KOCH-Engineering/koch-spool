@@ -1052,6 +1052,7 @@ window.I18N_EN = {
   "Materiale B": "Material B",
   "allerede importeret": "already imported",
   "intet": "none",
+  "Se {}s lager →": "See {}'s stock →",
   "Printeren har læst {} fra NFC-tagget{} – ingen rulle er sat i.": "The printer read {} from the NFC tag{} – no spool is mounted.",
   "Printeren har læst {} fra NFC-tagget{} – ikke {}.": "The printer read {} from the NFC tag{} – not {}.",
   "læst af printeren": "read by the printer",

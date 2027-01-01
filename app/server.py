@@ -4413,7 +4413,7 @@ def _pool_others(c, skip_id=None):
             items = json.loads(m["items"] or "[]")
         except ValueError:
             items = []
-        out.append({"name": m["name"], "synced": m["seen"], "items": items})
+        out.append({"id": m["id"], "name": m["name"], "synced": m["seen"], "items": items})
     return out
 
 
