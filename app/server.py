@@ -1346,6 +1346,23 @@ def connect_printer_list():
     return {"set": True, "items": [_pc_out(p) for p in items]}
 
 
+@app.get("/api/diag/connect/probe")
+def diag_connect_probe(uuid: str):
+    """Read-only: which Prusa Connect paths answer for one printer, and the top keys of each answer – to find where
+    Connect keeps what the printer's NFC reader saw. Only GET, only paths under this printer."""
+    if not re.fullmatch(r"[0-9a-f-]{36}", uuid):
+        raise HTTPException(400, "uuid")
+    st, det = _connect_get(f"/app/printers/{uuid}")
+    out = {"detail_keys": sorted(det.keys()) if isinstance(det, dict) else [], "team": (det or {}).get("team_id") if isinstance(det, dict) else None,
+           "org": (det or {}).get("organization_id") if isinstance(det, dict) else None, "paths": []}
+    for sub in ("materials", "slots", "tools", "filaments", "filament", "spools", "telemetry", "state", "status", "snapshot", "info"):
+        st, js = _connect_get(f"/app/printers/{uuid}/{sub}")
+        keys = sorted(js.keys())[:40] if isinstance(js, dict) else (f"list[{len(js)}]" if isinstance(js, list) else None)
+        sample = json.dumps(js)[:1500] if st == 200 and re.search(r"(?i)material|color|uuid|weight", json.dumps(js or "")) else ""
+        out["paths"].append({"sub": sub, "status": st, "keys": keys, "sample": sample})
+    return out
+
+
 @app.get("/api/diag/connect")
 def diag_connect():
     """What Prusa Connect tells about each printer – the keys that are about filament, material, tools or spools,
