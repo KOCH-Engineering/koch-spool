@@ -191,7 +191,7 @@ $("#scan").onsubmit = async (e) => {
     else if (r.kind === "spool") go(`#/spool/${r.id}`);
     else if (r.kind === "filament") go(`#/filament/${r.id}`);
     else if (r.kind === "catalog") go(`#/catalog?slug=${encodeURIComponent(r.slug)}&package=${r.package}`);
-  } catch { go(`#/search?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
+  } catch { go(/^\d{8,14}$/.test(code.replace(/[\s-]/g, "")) ? `#/scan?code=${encodeURIComponent(code.replace(/[\s-]/g, ""))}` : `#/search?q=${encodeURIComponent(code)}`); $("#scanIn").value = ""; }
 };
 
 // ------------------------------------------------------------------ shared bits
@@ -1877,7 +1877,7 @@ function loadZXing() {
 const lsGet = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
-route("scan", async () => {
+route("scan", async (_, q = {}) => {
   const [ls, rs] = await Promise.all([locs(true), rooms(true)]);
   let room = lsGet("scanRoom"), loc = lsGet("scanLoc");
   app.innerHTML = L`<div class="card" style="padding:.5rem .7rem"><div class="row" style="gap:.5rem;flex-wrap:nowrap">
@@ -2044,6 +2044,8 @@ route("scan", async () => {
     setTimeout(() => (scanBusy = false), 800);
   }
   $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c, true); $("#sCode").value = ""; } };
+  // a barcode typed in the search field at the top that isn't known yet: the same result as here (Find with AI, New filament, search the web)
+  if (q.code) { history.replaceState(null, "", "#/scan"); lastCode = ""; handle(String(q.code), true); }
   $("#sStart").onclick = async () => {
     let stream = null;
     // the browser only gives the camera to a page on https:// (or localhost) – on http://<ip> say so plainly, with the way out
