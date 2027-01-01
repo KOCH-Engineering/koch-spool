@@ -568,7 +568,9 @@ html.demo #app button:disabled, html.demo #app input:disabled, html.demo #app se
 /* the weigh dialog: the same digital display as the station card */
 .wlcd{border-radius:var(--r);padding:.55rem .8rem;margin:var(--sp-2) 0}
 .wchange{margin-top:var(--sp-2);font-size:.95rem}
-.verbadge{font-family:"B612 Mono",ui-monospace,monospace;font-weight:700;font-size:.85rem;padding:.1rem .5rem;border-radius:6px;background:var(--ink);color:#fff;letter-spacing:.03em}.verbadge.old{background:var(--warn)}
+/* version box: sizes measured so the digits sit exactly in the middle (font 12.5 px in a 20 px box, 2 px extra at the top
+   for B612 Mono's high ascent) – checked at 100 %, 125 %, 150 % and 200 % zoom */
+.verbadge{display:inline-flex;align-items:center;box-sizing:border-box;height:20px;padding:2px 7px 0;line-height:1;font-family:"B612 Mono",ui-monospace,monospace;font-weight:700;font-size:12.5px;border-radius:6px;background:var(--ink);color:#fff;letter-spacing:.03em}.verbadge.old{background:var(--warn)}
 h2 .pill,h2 button{font-weight:400}
 .sttiles .stscale{flex:0 0 13.2rem;max-width:13.2rem}.stscale>.small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:600px){.sttiles .stscale{flex:1 1 100%;max-width:none}}
@@ -742,4 +744,4 @@ a.pill.up,.pill.up{background:#fff3e0;color:#b35c00;font-weight:600;text-decorat
 .grid.wide.pcards{grid-template-columns:repeat(auto-fill,minmax(min(100%,26rem),1fr))}
 @media (max-width:560px){.pgrid{grid-template-columns:5.6rem minmax(0,1fr)}.pgrid .pd{grid-column:2;margin-top:-.25rem}.pgrid .pd:empty{display:none}.pgrid .pv{grid-column:2}}
 #qlTxt{min-height:0;height:2.25rem;line-height:1.35}
-#stVer{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}#stVer .verbadge{line-height:1.25}
+#stVer{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap}
