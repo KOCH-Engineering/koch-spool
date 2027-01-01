@@ -605,7 +605,7 @@ route("overview", async () => {
   const [o, ps, sys, nx] = await Promise.all([api("/api/overview"), api("/api/printers/status").catch(() => []), api("/api/system").catch(() => null), api("/api/next-code").catch(() => ({}))]);
   app.innerHTML = L`
   <div class="row sp"><div class="row" style="align-items:center;gap:var(--sp-3)"><h1>Oversigt</h1><a id="ovDemo" class="small" href="#/settings?tab=deling" hidden></a></div><div class="row"><a class="btn pri" href="#/catalog">+ Fra katalog</a><a class="btn" href="#/filaments?new=1">+ Manuelt</a></div></div>
-  ${nx.code ? L`<div class="small muted nextk-lbl">Næste rulle får ID</div><a href="#/scan" class="nextk" title="${L("Scan rullen ind")}">${kcode(nx.code, "xl")}</a><div class="small muted nextk-help">Skriv det på rullen med tusch – eller print labelen · <a href="#/scan">📷 Scan rullen ind →</a></div>` : ""}
+  ${nx.code ? L`<div class="small muted nextk-lbl">Næste rulle får ID</div><a href="#/scan" class="nextk" title="${L("Scan rullen ind")}">${kcode(nx.code, "xl")}</a><div class="small muted nextk-help">${L`Skriv ${kcode(nx.code, "sm")} tydeligt på rullen med en tynd pen – eller <a href="#/labels">print labelen</a>, når rullen er scannet ind.`}</div><div class="small nextk-help"><a href="#/scan">${L("📷 Scan rullen ind →")}</a></div>` : ""}
   ${ps.length ? L`<h2 style="margin-top:0">Printere</h2><div class="grid wide" id="pcards">${ps.map(printerCard).join("")}</div>` : ""}
   <h2>Lager</h2>${(() => {
     // one compact card: the total on one line, then one row per material with a bar for its share

@@ -2150,4 +2150,7 @@ window.I18N_EN = {
   "Din egen tekst – op til tre linjer": "Your own text – up to three lines",
   "intet værktøj taget": "no tool picked up",
   "Åbn printerens egen PrusaLink-side (virker på dit eget netværk)": "Open the printer's own PrusaLink page (works on your own network)",
+  "Skriv {} tydeligt på rullen med en tynd pen – eller": "Write {} clearly on the spool with a fine pen – or",
+  "print labelen": "print the label",
+  ", når rullen er scannet ind.": " once the spool is scanned in.",
 };
