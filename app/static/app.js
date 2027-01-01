@@ -3611,3 +3611,36 @@ async function boot() {
   }, 30000);
 }
 boot();
+
+// Touch screens have no hover: a tap on a material name (or anything else that only explains itself on hover) shows the text in a small box
+// under it; a tap anywhere else, scrolling or Escape closes it. Mouse users keep the ordinary hover text.
+(() => {
+  const touch = () => matchMedia("(hover: none)").matches;
+  let box = null, owner = null;
+  const close = () => { if (box) { box.remove(); box = null; } if (owner) { if (owner.dataset.tt != null) { owner.title = owner.dataset.tt; delete owner.dataset.tt; } owner = null; } };
+  const show = (el) => {
+    const txt = el.title || el.dataset.tt || ""; if (!txt) return;
+    close(); owner = el; el.dataset.tt = txt; el.removeAttribute("title");      // no native bubble on top of ours
+    box = document.createElement("div"); box.className = "ttip"; box.setAttribute("role", "tooltip"); box.textContent = txt;
+    document.body.appendChild(box);
+    const r = el.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight, vw = document.documentElement.clientWidth;
+    const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
+    const below = r.bottom + 6 + h < innerHeight - 8;
+    box.style.left = left + scrollX + "px"; box.style.top = (below ? r.bottom + 6 : r.top - h - 6) + scrollY + "px";
+  };
+  document.addEventListener("click", (e) => {
+    if (!touch()) return;
+    const el = e.target.closest && e.target.closest(".mt, [title], [data-tt]");
+    const self = el && (el === owner);
+    const act = e.target.closest("a, button, input, select, textarea, label, summary, [role=button], [data-lg], [tabindex], #dlg, .ttip");
+    // a material name always explains itself; other hover texts only where the tap doesn't already do something (a link, a button, a field)
+    if (el && (el.classList.contains("mt") || !act)) {
+      e.preventDefault(); e.stopPropagation();
+      if (self) close(); else show(el);
+      return;
+    }
+    if (box && !(e.target.closest && e.target.closest(".ttip"))) close();
+  }, true);
+  addEventListener("scroll", close, { passive: true }); addEventListener("hashchange", close);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+})();
