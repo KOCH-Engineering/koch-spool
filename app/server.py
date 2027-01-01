@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
 CATALOG_PATH = os.environ.get("CATALOG", os.path.join(HERE, "catalog.json.gz"))
 SHA = os.environ.get("APP_SHA", "dev")
+_SHA12 = re.sub(r"[^0-9A-Za-z]", "", SHA)[:12] or "dev"      # in picture links, so a new logo is never served from a cache
 os.makedirs(IMG_DIR, exist_ok=True)
 
 app = FastAPI(title=APP_NAME)
@@ -376,8 +377,9 @@ DEMO_QUEUE_PAGE = """<!doctype html><html lang="da"><head><meta charset="utf-8">
 <style>body{font:17px/1.5 system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0}
 .c{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:2rem 2.4rem;text-align:center;max-width:26rem}
 .n{font-size:3.2rem;font-weight:800;color:#e8590c;line-height:1.1}img{height:54px;margin-bottom:.8rem}.m{color:#6b7682;font-size:.9rem}</style></head>
-<body><div class="c"><img src="/static/logo.svg" alt="KOCH Spool"><div>Der er mange i demoen lige nu.<br>Du er i kø som nummer</div><div class="n">{pos}</div>
+<body><div class="c"><img src="/static/logo.svg?v={_SHA12}" alt="KOCH Spool"><div>Der er mange i demoen lige nu.<br>Du er i kø som nummer</div><div class="n">{pos}</div>
 <div class="m">Siden åbner af sig selv, når det er din tur.<br>You are number {pos} in the queue – the page opens by itself.</div></div></body></html>"""
+DEMO_QUEUE_PAGE = DEMO_QUEUE_PAGE.replace("{_SHA12}", _SHA12)
 
 
 def _demo_conf():
@@ -4448,7 +4450,7 @@ try{{localStorage.setItem("myKochSpool",v)}}catch(e){{}}location.href=v+"/#/join
 </script>"""
     return HTMLResponse(f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>KOCH Spool</title>
 <body style="font-family:system-ui,sans-serif;background:#f4f5f7;color:#1f2933;display:grid;place-items:center;min-height:100vh;margin:0">
-<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem;line-height:1.5"><img src="/static/logo.svg" alt="KOCH Spool" style="height:3rem">{body}</div></body>""")
+<div style="background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:1.4rem 1.6rem;max-width:30rem;line-height:1.5"><img src="/static/logo.svg?v={_SHA12}" alt="KOCH Spool" style="height:3rem">{body}</div></body>""")
 
 
 @app.post("/api/shared/pool/join")
