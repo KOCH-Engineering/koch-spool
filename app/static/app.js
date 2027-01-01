@@ -740,13 +740,13 @@ function colourField(v, label) {
   const list = COLOUR_LIST(), known = list.some(([h]) => h === v);
   return `<label class="f">${label}<span class="colfield"><span class="sw" id="colSw"></span><select id="colSel">
     <option value="">${L("– ingen farve –")}</option>${list.map(([h, n]) => `<option value="${h}" ${h === v ? "selected" : ""}>${esc(n)}</option>`).join("")}
-    ${v && !known ? `<option value="${v}" selected>${L`Egen farve (${v.toUpperCase()})`}</option>` : ""}<option value="custom">${L("Anden farve …")}</option></select>
+    ${v && !known ? `<option value="${v}" selected title="${v.toUpperCase()}">${L("Egen farve")}</option>` : ""}<option value="custom">${L("Anden farve …")}</option></select>
     <input type="color" id="colPick" value="${esc(v || "#888888")}" tabindex="-1" aria-hidden="true"><input type="hidden" name="color" value="${esc(v)}"></span></label>`;
 }
 function wireColourField(form) {
   const sel = $("#colSel", form), pick = $("#colPick", form), dot = $("#colSw", form); if (!sel) return;
   const show = (v) => { form.color.value = v; dot.className = "sw" + (!v ? " nocol" : v === SEE_HEX ? " see" : ""); dot.style.background = v && v !== SEE_HEX ? v : ""; dot.dataset.hex = v; };
-  const set = (v) => { v = (v || "").toLowerCase(); if (v && ![...sel.options].some((o) => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}">${L`Egen farve (${v.toUpperCase()})`}</option>`); sel.value = v; show(v); };
+  const set = (v) => { v = (v || "").toLowerCase(); if (v && ![...sel.options].some((o) => o.value === v)) sel.insertAdjacentHTML("beforeend", `<option value="${v}" title="${v.toUpperCase()}">${L("Egen farve")}</option>`); sel.value = v; show(v); };
   sel.onchange = () => { if (sel.value === "custom") { pick.click(); sel.value = form.color.value; } else show(sel.value); };
   pick.oninput = pick.onchange = () => set(pick.value);
   form.color.setColour = set;          // used when the AI look-up fills in a colour
@@ -765,7 +765,7 @@ function editFilament(f, opts = {}) {
   f = f || { diameter: 1.75, color: "#888888" };
   let aiLinks = [];
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
-    <div class="aibox"><div class="row"><input id="aiQ" placeholder="Søg: produkt-link, EAN eller navn (tom = filamentets navn)"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
+    <div class="aibox"><div class="row"><input id="aiQ" placeholder="Søg: link, EAN eller navn" title="Tomt felt: søger på filamentets eget navn"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
     <div class="form">
     ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : k === "color" ? colourField(f.color, l) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}"></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
