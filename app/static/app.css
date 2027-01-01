@@ -728,3 +728,7 @@ tr.totrow th{font-size:1rem;color:var(--ink);font-weight:700;border-top:2px soli
 .plrow>.f.grow{flex:1 1 auto}
 @media (max-width:560px){.plrow{flex-wrap:wrap}.plrow>.f.grow{flex-basis:100%}}
 .pcsteps{margin:var(--sp-2) 0 var(--sp-1) 1.1rem;padding:0;display:grid;gap:var(--sp-1)}
+/* printer card: the state badge's text lines up with the other values (the badge's padding hangs out to the left);
+   read-from-printer facts one per line, never broken */
+.kv dd>.pill:first-child{margin-left:-.5rem}
+.pinfo>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

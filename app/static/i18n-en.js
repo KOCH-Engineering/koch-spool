@@ -2129,4 +2129,6 @@ window.I18N_EN = {
   "Dine printere: {}": "Your printers: {}",
   "Ingen af printerne her er fundet i Prusa Connect endnu": "None of the printers here was found in Prusa Connect yet",
   "{} andre på kontoen vises ikke": "{} others on the account are not shown",
+  "Læst fra printeren": "Read from the printer",
+  "Serienr.": "Serial no.",
 };
