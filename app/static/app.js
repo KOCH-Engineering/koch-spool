@@ -655,7 +655,7 @@ route("overview", async () => {
   })()}
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
-  <h2>Seneste</h2>${(() => {
+  <h2>${L("Seneste · alle ruller")}</h2>${(() => {
     if (!o.recent.length) return L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`;
     // the same thing done to many spools at once (e.g. an import) becomes one line
     const g = [];
@@ -1208,7 +1208,7 @@ route("spool", async ([id]) => {
       <div class="row" style="margin-top:var(--sp-2)"><button class="sm" id="toQ">+ Læg i label-køen</button> <a class="small" href="#/labels">Label-kø →</a></div></div>
   </div>
   <div class="card tagcard" id="tagCard"><div class="row sp chead"><b>NFC-tag</b><span class="small muted">OpenPrintTag – printeren læser rullen herfra</span></div><div id="tagBody" class="small muted">…</div></div>
-  <h2>Historik</h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
+  <h2 class="hk">${L("Historik for rulle")}<span class="kbox">${esc(s.code)}</span></h2><div class="card"><table class="rt"><tr><th>Tid</th><th>Hændelse</th><th style="text-align:right">Ændring</th><th style="text-align:right">Tilbage</th></tr>
     ${s.events.map((e) => `<tr><td class="small muted">${dt(e.ts)}</td><td>${esc(KIND[e.kind] || e.kind)}${e.note && L(e.note) !== (KIND[e.kind] || e.kind) && e.note !== (KIND[e.kind] || e.kind) ? ` – <span class="muted">${esc(L(e.note))}</span>` : ""}</td><td style="text-align:right">${e.delta_g != null ? gr(e.delta_g) : ""}</td><td style="text-align:right">${gr(e.remaining_g)}</td></tr>`).join("")}</table></div>
   <div class="row" style="margin-top:var(--sp-3)"><button id="renum" title="Giv rullen et andet K-nummer – fx det der allerede står på rullen. Er nummeret i brug, bytter de to ruller numre">🔢 Skift K-nummer</button><button class="del" id="delS">Slet rulle</button></div>`;
   // no picture yet: fetch one from the maker by itself once, or let the user add their own right here
