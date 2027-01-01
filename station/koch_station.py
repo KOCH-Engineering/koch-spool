@@ -26,7 +26,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "18"
+VERSION = "19"
 PORT = int(os.environ.get("STATION_PORT", "8765"))
 KEY_FILE = os.environ.get("STATION_KEY_FILE", "/etc/koch-station.key")
 DYMO_VID = 0x0922
@@ -78,6 +78,9 @@ def parse_dymo(rep):
     return r.get("grams"), r.get("stable", False), r.get("error")
 
 
+SCALE_MODEL: dict = {}   # the model the scale calls itself (HID_NAME, e.g. "DYMO M5 …" → "M5")
+
+
 def find_dymo():
     for d in glob.glob("/sys/class/hidraw/hidraw*"):
         try:
@@ -88,6 +91,9 @@ def find_dymo():
             if line.startswith("HID_ID="):              # HID_ID=0003:00000922:00008003
                 parts = line.split("=")[1].split(":")
                 if len(parts) == 3 and int(parts[1], 16) == DYMO_VID:
+                    nm = next((x.split("=", 1)[1] for x in uev.splitlines() if x.startswith("HID_NAME=")), "")
+                    m = re.search(r"\b([MS]\d{1,3})\b", nm)
+                    SCALE_MODEL["m"] = m.group(1) if m else ""
                     return "/dev/" + os.path.basename(d)
     return None
 
@@ -285,7 +291,7 @@ def _devices():
     app_da = (f"{ip} · for {int(ago)} s siden" if ago < 120 else f"{ip} · for {int(ago // 60)} min siden") if _LAST_APP.get("t") else "skriv stationens adresse og nøgle ind i appen"
     ok_app = bool(_LAST_APP.get("t")) and ago < 300
     g = sc.get("grams")
-    w = (f"{g:.0f} g" if isinstance(g, (int, float)) else "") + ("" if sc.get("stable", True) else " …")
+    w = " · ".join(x for x in (SCALE_MODEL.get("m", ""), (f"{g:.0f} g" if isinstance(g, (int, float)) else "") + ("" if sc.get("stable", True) else " …")) if x.strip())
     return [{"ok": bool(sc.get("ok")), "en": ("DYMO scale", "connected" if sc.get("ok") else "not found", w.strip() if sc.get("ok") else "plugged in and switched on?"),
              "da": ("DYMO-vægt", "tilsluttet" if sc.get("ok") else "ikke fundet", w.strip() if sc.get("ok") else "er den sat i og tændt?")},
             {"ok": bool(rd.get("ok")), "en": ("NFC reader", "connected" if rd.get("ok") else "not found", reader if rd.get("ok") else ""),
