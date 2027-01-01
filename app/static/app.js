@@ -765,7 +765,7 @@ function editFilament(f, opts = {}) {
   f = f || { diameter: 1.75, color: "#888888" };
   let aiLinks = [];
   dialog(L`<h2>${f.id ? L("Ret filament") : L("Nyt filament")}</h2>
-    <div class="aibox"><div class="row"><input id="aiQ" placeholder="Produkt-link, EAN eller navn" value="${esc(f.gtin || [f.brand, f.name].filter(Boolean).join(" "))}"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
+    <div class="aibox"><div class="row"><input id="aiQ" placeholder="Søg: produkt-link, EAN eller navn (tom = filamentets navn)"><button type="button" id="aiGo" title="Lad AI'en hente oplysningerne fra producentens side eller nettet – du vælger selv, hvad der bruges">🔎 Hent oplysninger</button></div><div id="aiRes" class="small"></div></div>
     <div class="form">
     ${FFORM.map(([k, l, t]) => k === "diameter" ? diaSelect(f[k]) : k === "color" ? colourField(f.color, l) : `<label class="f">${l}<input name="${k}" type="${t || "text"}" value="${esc(f[k] ?? "")}"></label>`).join("")}
     <label class="f full">Egenskaber (kommasepareret, fx silk, abrasive)<input name="tags" value="${esc((f.tags || []).join(", "))}"></label>
@@ -785,7 +785,8 @@ function editFilament(f, opts = {}) {
   wireColourField(form);
   $("#aiQ").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("#aiGo").click(); } };
   $("#aiGo").onclick = async () => {
-    const q = $("#aiQ").value.trim(); if (!q) return;
+    // an empty search box means: look up this filament (its EAN, else brand + name from the fields below)
+    const q = $("#aiQ").value.trim() || form.gtin.value.trim() || [form.brand.value, form.name.value].map((x) => x.trim()).filter(Boolean).join(" "); if (!q) return;
     const res = $("#aiRes"), btn = $("#aiGo");
     btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:var(--sp-2)">${L("Søger … (op til et minut)")}</div>`;
     let r;
