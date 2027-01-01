@@ -1168,6 +1168,27 @@ def _pc_out(p):
     return {"uuid": str(p.get("uuid") or p.get("id") or ""), "name": str(p.get("name") or p.get("printer_name") or "?"), "sn": str(p.get("sn") or p.get("serial") or "")}
 
 
+def _connect_mine(items):
+    """Only the Connect printers that are also printers here (same serial number as PrusaLink reported) – the printers
+    in the house. Others on the account (e.g. a workplace's) are left out. Returns (mine, others_count)."""
+    with tx() as c:
+        sns = set()
+        for r in c.execute("SELECT link_info FROM printers"):
+            try:
+                sn = (json.loads(r["link_info"] or "{}").get("summary") or {}).get("serial")
+            except Exception:  # noqa: BLE001
+                sn = None
+            if sn:
+                sns.add(str(sn))
+    mine = [p for p in items if str(p.get("sn") or "") in sns]
+    return mine, len(items) - len(mine)
+
+
+def _connect_answer(items, when):
+    mine, others = _connect_mine(items)
+    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in mine], "others": others}
+
+
 @app.get("/api/connect")
 def connect_get():
     with tx() as c:
@@ -1211,7 +1232,7 @@ def connect_login_finish(body: dict = Body(...)):
     with tx() as c:
         _set_meta(c, "connect_tested", when)
     applog("printer", f"Prusa Connect: logget ind – {len(items)} printer(e)")
-    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+    return _connect_answer(items, when)
 
 
 _signin: dict = {}   # one sign-in in progress (cookies and the 2FA page), kept in memory for a few minutes – never the password
@@ -1262,7 +1283,7 @@ def _signin_done(cb_url, verifier):
     with tx() as c:
         _set_meta(c, "connect_tested", when)
     applog("printer", f"Prusa Connect: logget ind – {len(items)} printer(e)")
-    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+    return _connect_answer(items, when)
 
 
 @app.post("/api/connect/signin")
@@ -1331,7 +1352,7 @@ def connect_test():
     when = time.strftime("%H:%M")
     with tx() as c:
         _set_meta(c, "connect_tested", when)
-    return {"set": True, "ok": True, "tested": when, "printers": [_pc_out(p)["name"] for p in items]}
+    return _connect_answer(items, when)
 
 
 @app.get("/api/connect/printers")
@@ -1343,7 +1364,7 @@ def connect_printer_list():
         _, items = _connect_printers()
     except HTTPException as e:
         return {"set": True, "items": [], "error": e.detail}
-    return {"set": True, "items": [_pc_out(p) for p in items]}
+    return {"set": True, "items": [_pc_out(p) for p in _connect_mine(items)[0]]}
 
 
 @app.get("/api/diag/connect/probe")

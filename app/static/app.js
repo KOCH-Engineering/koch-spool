@@ -2260,7 +2260,7 @@ async function connectSettings() {
   const card = $("#pcCard"); if (!card) return;
   const draw = (r, fail) => {
     const on = !!r.set && !r.change;
-    const body = (on ? `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? esc(r.printers.length === 1 ? L("1 printer") : L`${r.printers.length} printere`) + ": " + r.printers.map(esc).join(" · ") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
+    const body = (on ? `<div class="small muted" style="margin-top:var(--sp-2)">${r.printers ? (r.printers.length ? L`Dine printere: ${r.printers.map(esc).join(" · ")}` : L("Ingen af printerne her er fundet i Prusa Connect endnu")) + (r.others ? " · " + L`${r.others} andre på kontoen vises ikke` : "") : L("Tester …")}${r.tested ? " · " + L`testet ${esc(r.tested)}` : ""}</div>
         ${r.error ? `<div class="pcfail"><b>✕</b> ${esc(LS(r.error))}</div>` : ""}
         <div class="row" style="gap:var(--sp-2);margin-top:var(--sp-2)"><button class="sm" id="pcTest">${L("Test igen")}</button><button class="sm del" id="pcOut">${L("Log ud")}</button></div>`
       : r.otp ? `<form id="pcOtp" class="row" style="gap:var(--sp-2);flex-wrap:nowrap;margin-top:var(--sp-2)" autocomplete="off"><label class="f" style="flex:0 0 11rem">${L("6-cifret kode fra din authenticator")}<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required></label><button class="pri ctl" style="align-self:flex-end">${L("Forbind")}</button><button type="button" class="ctl" id="pcBack" style="align-self:flex-end">${L("Fortryd")}</button></form>`

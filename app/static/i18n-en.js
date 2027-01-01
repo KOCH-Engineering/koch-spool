@@ -2126,4 +2126,7 @@ window.I18N_EN = {
   "~Prusa sendte ingen kode tilbage – prøv igen": "Prusa sent no code back – try again",
   "~Prusa godtog ikke login – prøv igen": "Prusa did not accept the sign-in – try again",
   "<div class=\"card\"><div class=\"issue warn\">Denne rulle er ikke din – labelen er lavet i en anden KOCH Spool-app (<b>{}</b>). Din egen rulle med samme K-nummer er ikke åbnet.</div><div class=\"small\" style=\"margin-top:var(--sp-2)\"><a href=\"{}\" target=\"_blank\" rel=\"noopener\">Åbn i ejerens app ↗</a></div></div>": "<div class=\"card\"><div class=\"issue warn\">This spool is not yours – the label was made in another KOCH Spool app (<b>{}</b>). Your own spool with the same K-number was not opened.</div><div class=\"small\" style=\"margin-top:var(--sp-2)\"><a href=\"{}\" target=\"_blank\" rel=\"noopener\">Open in the owner's app ↗</a></div></div>",
+  "Dine printere: {}": "Your printers: {}",
+  "Ingen af printerne her er fundet i Prusa Connect endnu": "None of the printers here was found in Prusa Connect yet",
+  "{} andre på kontoen vises ikke": "{} others on the account are not shown",
 };

@@ -991,11 +991,14 @@ def test_connect_login_keeps_tokens_on_server(srv, monkeypatch):
         sent.append(data)
         return 200, {"access_token": jwt(time.time() + 3600), "refresh_token": "secret-refresh", "expires_in": 3600}
     monkeypatch.setattr(s, "_oauth_post", fake_post)
-    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, {"printers": [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}]}))
+    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, {"printers": [{"uuid": "u1", "name": "CoreOne+", "sn": "SN1"}, {"uuid": "u2", "name": "Work MK4", "sn": "W9"}]}))
+    pid = c.post("/api/printers", json={"name": "P"}).json()["id"]
+    with s.tx() as cx:
+        cx.execute("UPDATE printers SET link_info=? WHERE id=?", ('{"summary": {"serial": "SN1"}}', pid))
     url = c.post("/api/connect/login").json()["url"]
     assert "code_challenge=" in url and url.startswith("https://account.prusa3d.com/o/authorize/")
     r = c.post("/api/connect/finish", json={"url": "https://connect.prusa3d.com/login/auth-callback?code=AbC123def"}).json()
-    assert r["ok"] and r["printers"] == ["CoreOne+"] and sent[0]["code"] == "AbC123def" and sent[0]["code_verifier"]
+    assert r["ok"] and r["printers"] == ["CoreOne+"] and r["others"] == 1 and sent[0]["code"] == "AbC123def" and sent[0]["code_verifier"]
     assert c.get("/api/connect").json()["set"]
     for t in (c.get("/api/connect").text, c.get("/api/export").text, c.get("/api/connect/printers").text):
         assert "secret-refresh" not in t and "x.ey" not in t
@@ -1030,7 +1033,10 @@ def test_connect_signin_with_2fa(srv, monkeypatch):
         return next(steps)
     monkeypatch.setattr(s, "_signin_open", fake_open)
     monkeypatch.setattr(s, "_oauth_post", lambda d: (200, {"access_token": "a", "refresh_token": "r", "expires_in": 3600}))
-    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, [{"uuid": "u", "name": "CoreOne+"}]))
+    monkeypatch.setattr(s, "_connect_raw", lambda path, token, timeout=10: (200, [{"uuid": "u", "name": "CoreOne+", "sn": "S7"}]))
+    pid = c.post("/api/printers", json={"name": "P"}).json()["id"]
+    with s.tx() as cx:
+        cx.execute("UPDATE printers SET link_info=? WHERE id=?", ('{"summary": {"serial": "S7"}}', pid))
     r = c.post("/api/connect/signin", json={"email": "a@b.dk", "password": "pw-secret"}).json()
     assert r == {"ok": False, "need_otp": True} and posted[1]["password"] == "pw-secret" and posted[1]["next"] == "/o/authorize/?x"
     r = c.post("/api/connect/signin", json={"otp": "123 456"}).json()
