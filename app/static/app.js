@@ -154,6 +154,7 @@ async function render() {
   document.body.className = "r-" + name;
   const on = $("nav a.on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest", inline: "nearest" });
   const fn = routes[name] || routes.overview;
+  try { if (name !== "scan" && camStream) stopScanner(); } catch {}
   if (VERSION.demo && ["log", "ocr", "join"].includes(name)) {   // private pages: a friendly note instead of an error
     app.innerHTML = `<div class="card"><h2 style="margin-top:0">${L("Ikke med i demoen")}</h2><p class="small muted" style="margin:0">${L("Denne side viser private oplysninger (log, andres lager eller håndskrift) og er derfor kun med i den rigtige app.")}</p><div class="row" style="margin-top:var(--sp-2)"><a class="btn pri" href="#/overview">${L("Til forsiden")}</a></div></div>`;
     window.scrollTo(0, 0); return;
@@ -1734,8 +1735,19 @@ function parseLabel(txt, brands) {
 }
 let liveLast = "";
 let camStream = null;
-function stopScanner() { try { scanner && scanner.reset(); } catch {} scanner = null; try { camStream && camStream.getTracks().forEach((t) => t.stop()); } catch {} camStream = null; }
-window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/scan")) stopScanner(); });
+// the camera must be off whenever the scan page is not showing – also when the page is left while the camera is still starting
+// (the stream arrives after the page changed), when Start is pressed twice, or when the app goes to the background
+let camGen = 0;
+const onScan = () => location.hash.startsWith("#/scan");
+function stopScanner() {
+  camGen++;
+  try { scanner && scanner.reset(); } catch {} scanner = null;
+  try { camStream && camStream.getTracks().forEach((t) => t.stop()); } catch {} camStream = null;
+  const v = document.getElementById("sVid"); if (v) { try { v.pause(); } catch {} v.srcObject = null; }
+}
+window.addEventListener("hashchange", () => { if (!onScan()) stopScanner(); });
+window.addEventListener("pagehide", stopScanner);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopScanner(); });
 // read a barcode/QR from a picture: the whole picture and enlarged bands across the middle, with two ways of turning it black and white
 const ZX_FORMATS = () => [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.DATA_MATRIX];
 function zxDecode(cv, all) {
@@ -1988,12 +2000,16 @@ route("scan", async () => {
   $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c); $("#sCode").value = ""; } };
   $("#sStart").onclick = async () => {
     let stream = null;
+    stopScanner(); const gen = camGen;          // a second press never leaves the first camera running
+    const stale = () => gen !== camGen || !onScan();
     try {
       // ask for the camera FIRST, straight from the tap: iPhone/iPad Safari and Chrome refuse the camera
       // ("not allowed") if the page waits for something else (loading the reader) between the tap and the request
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] } });
+      if (stale()) { stream.getTracks().forEach((t) => t.stop()); return; }   // the page was left while the camera started
       camStream = stream;
       await loadZXing();
+      if (stale()) { stream.getTracks().forEach((t) => t.stop()); return; }
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.DATA_MATRIX]); hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       scanner = new ZXing.BrowserMultiFormatReader(hints, 300);
       $("#sCam").style.display = "block"; $("#sStart").style.display = "none"; $("#sStop").style.display = ""; $("#sOcr").style.display = ""; $("#sK").style.display = "";
