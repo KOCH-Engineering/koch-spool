@@ -2045,6 +2045,13 @@ route("scan", async () => {
   $("#sMan").onsubmit = (e) => { e.preventDefault(); const c = $("#sCode").value.trim(); if (c) { lastCode = ""; handle(c); $("#sCode").value = ""; } };
   $("#sStart").onclick = async () => {
     let stream = null;
+    // the browser only gives the camera to a page on https:// (or localhost) – on http://<ip> say so plainly, with the way out
+    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      dialog(L`<h2>Kameraet kræver https</h2><p>Siden er åbnet på <b>${esc(location.origin)}</b>. Telefoner og browsere giver kun kameraet til sider på <b>https://</b> – det kan ikke slås til i browserens indstillinger.</p>
+        <p>Brug <b>📸 Foto af koden</b> her – det virker også på http. Eller giv appen en https-adresse (Cloudflare Tunnel, Tailscale eller en reverse proxy).</p>
+        <div class="row" style="margin-top:var(--sp-3)"><a class="btn pri" href="https://koch-engineering.github.io/koch-spool/docs/install/#using-it-from-the-phone-https" target="_blank" rel="noopener">Sådan får du https ↗</a></div>`);
+      return;
+    }
     stopScanner(); const gen = camGen;          // a second press never leaves the first camera running
     const stale = () => gen !== camGen || !onScan();
     try {
