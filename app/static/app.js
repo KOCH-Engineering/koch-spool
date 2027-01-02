@@ -625,7 +625,8 @@ function printerCard(p) {
     : `<span class="pill ${p.state === "PRINTING" ? "acc" : p.state === "ERROR" || p.state === "ATTENTION" ? "err" : p.state === "PAUSED" ? "warn" : "ok"}">${esc(p.state_da || p.state)}</span>`;
   // PrusaLink reports -1 (or 0) for the nozzle on INDX, which has one hotend per tool – show a dash instead of a wrong number
   const t = (a, b) => (a == null || a <= 0 ? "–" : Math.round(a) + " °C") + (b > 0 ? ` → ${Math.round(b)} °C` : "");
-  return `<div class="card"><div class="row sp"><b>${esc(p.name)}</b>${pill}</div>
+  // the status always sits beside the name (agreed 2 Jan 2027); a name too long for the card is cut with … (full name on hover)
+  return `<div class="card"><div class="row sp phead"><b title="${esc(p.name)}">${esc(p.name)}</b>${pill}</div>
     ${p.ok && (p.state === "PRINTING" || p.state === "PAUSED") ? L`<div class="small fname" style="margin-top:var(--sp-2)" title="${esc(p.file || "")}">${esc(p.file || "")}</div>${bar(p.progress)}<div class="small muted">${Math.round(p.progress || 0)} % · ${fmtDur(p.time_remaining)} tilbage</div>${jobUse(p)}` : ""}
     ${p.ok ? L`<div class="small muted" style="margin-top:var(--sp-1)">${p.tools > 1 && !(p.temp_nozzle > 0) ? "" : L`Dyse ${t(p.temp_nozzle, p.target_nozzle)} · `}Plade ${t(p.temp_bed, p.target_bed)}</div>` : p.linked ? `<div class="small muted">${esc(p.error || L("Venter på første svar…"))}</div>` : L`<div class="small muted">Tilføj PrusaLink under <a href="#/settings">Indstillinger</a></div>`}
     ${mountedBlock(p)}

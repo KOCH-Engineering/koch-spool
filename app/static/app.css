@@ -785,3 +785,12 @@ h2.hk{display:flex;align-items:center;gap:.5rem;flex-wrap:nowrap}
 
 /* a guest's K-number (a friend's spool): the locked K-box, only the background is the light blue of the 👤 name tag – your own stay white */
 .kbox.guest,.kbox.sm.guest,.kbox.lg.guest{background:#e7effc}
+
+/* printer card on the Overview: name and status on one line – the status keeps its width, the name gives way with … */
+.row.phead{flex-wrap:nowrap;align-items:center}
+.row.phead>b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.phead>.pill{flex-shrink:0;white-space:nowrap}
+
+/* the Overview printer cards: wide enough that a name like "Prusa CORE One INDX" and its status fit on one line (2 per row on an iPad) */
+#pcards{grid-template-columns:repeat(auto-fill,minmax(380px,1fr))}
+@media (max-width:820px){#pcards{grid-template-columns:minmax(0,1fr)}}
