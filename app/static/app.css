@@ -811,3 +811,4 @@ h2.hk{display:flex;align-items:center;gap:.5rem;flex-wrap:nowrap}
 /* "👤 Kim har den" – a friend has this filament (search, catalogue, filament page) */
 .friendhas{display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;margin:0 0 .8rem}
 .friendhas .ksibs{display:inline-flex;gap:.35rem;flex-wrap:wrap}
+.runsearch .tabs{margin-bottom:0}.runsearch{margin-bottom:var(--sp-3)}.runsearch input{width:100%;max-width:28rem}

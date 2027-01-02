@@ -235,7 +235,7 @@
   </table>
   <div class="callout" style="margin-top:3mm">
     <b>Coming: KOCH Seeker</b> – a smart hand-held finder. Battery-free EPC Gen2 (ISO 18000-63) UHF tags on the spools answer an industrial Chainway CM710 reader from metres away; the wand points you to the right shelf or box, so "where is K027?" ends with a beep.<br>
-    <b>Now in:</b> NFC tags read by the printer (p. 14) and the weighing station (p. 10).
+    <b>Now in:</b> NFC tags read by the printer (p. 15) and the weighing station (p. 10).
   </div>
   <div style="margin-top:3mm;display:flex;gap:8mm;align-items:center">
     <img src="img/logo.svg" alt="" style="height:13mm">
@@ -447,12 +447,61 @@
   <div class="foot"><span>KOCH Spool Tracker</span><span>14</span></div>
 </section>
 
+<section class="page" id="nfcprinter">
+  <div class="kicker">The NFC tag in the printer</div>
+  <h2>The printer reads the tag – KOCH Spool knows the spool.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">A Prusa with an NFC reader reads the OpenPrintTag on the spool you load: material, colour, weight. KOCH Spool picks that up from Prusa Connect and ties it to your own spool – so the right K-number is in the printer without a single click.</p>
+  <svg viewBox="0 0 600 150" style="width:100%;margin:1mm 0 5mm" font-family="inherit" aria-label="From the NFC tag to your spool: tag, printer, Prusa Connect, KOCH Spool">
+    <defs><marker id="na" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#e8590c"/></marker></defs>
+    <g font-size="12" fill="#1f2933">
+      <rect x="4" y="20" width="128" height="96" rx="10" fill="#fff" stroke="#c9cfd6" stroke-width="1.5"/>
+      <text x="18" y="44" font-weight="700" font-size="13.5">Spool + tag</text><text x="18" y="64" font-size="10.5" fill="#5f6b7a">OpenPrintTag:</text><text x="18" y="79" font-size="10.5" fill="#5f6b7a">brand, material,</text><text x="18" y="94" font-size="10.5" fill="#5f6b7a">colour, weight</text>
+      <rect x="160" y="20" width="128" height="96" rx="10" fill="#fff" stroke="#c9cfd6" stroke-width="1.5"/>
+      <text x="174" y="44" font-weight="700" font-size="13.5">Prusa printer</text><text x="174" y="64" font-size="10.5" fill="#5f6b7a">reads the tag when</text><text x="174" y="79" font-size="10.5" fill="#5f6b7a">you load the spool –</text><text x="174" y="94" font-size="10.5" fill="#5f6b7a">one per tool (INDX)</text>
+      <rect x="316" y="20" width="128" height="96" rx="10" fill="#fff" stroke="#c9cfd6" stroke-width="1.5"/>
+      <text x="330" y="44" font-weight="700" font-size="13.5">Prusa Connect</text><text x="330" y="64" font-size="10.5" fill="#5f6b7a">each tool's filament:</text><text x="330" y="79" font-size="10.5" fill="#5f6b7a">name, colour, EAN,</text><text x="330" y="94" font-size="10.5" fill="#5f6b7a">weight, tag id</text>
+      <rect x="472" y="20" width="124" height="96" rx="10" fill="#fff7f0" stroke="#e8590c" stroke-width="2"/>
+      <text x="486" y="44" font-weight="700" font-size="13.5">KOCH Spool</text><text x="486" y="64" font-size="10.5" fill="#5f6b7a">finds your spool,</text><text x="486" y="79" font-size="10.5" fill="#5f6b7a">mounts it and takes</text><text x="486" y="94" font-size="10.5" fill="#5f6b7a">each print off it</text>
+    </g>
+    <g stroke="#e8590c" stroke-width="2" fill="none" marker-end="url(#na)"><path d="M134 68 H156"/><path d="M290 68 H312"/><path d="M446 68 H468"/></g>
+    <text x="300" y="140" text-anchor="middle" font-size="10.5" fill="#5f6b7a">read only · with your Prusa account under Settings → Printers &amp; devices</text>
+  </svg>
+  <div class="grid3">
+    <div class="tile"><div class="ic">✅</div><h3>One fits</h3><p>The tag's EAN – or brand and name – matches one of your spools, never one with more left than the tag's spool holds. The card says <b>✓ NFC tag · read by the printer</b>.</p></div>
+    <div class="tile"><div class="ic">❓</div><h3>Which spool?</h3><p>Two alike, say <b>K029 · K034</b>: tap the one that is in the printer. From then on the app knows that spool's tag id and finds it by itself.</p></div>
+    <div class="tile"><div class="ic">⚠️</div><h3>Wrong spool</h3><p>Set K030 by hand, but the printer read another tag? The Overview says <b>✕ Wrong spool</b> with the one it really is – before grams are taken off the wrong spool.</p></div>
+  </div>
+  <div class="grid2" style="margin-top:4mm;align-items:stretch">
+    <div class="tile"><div class="ic">🎨</div><h3>The colour from the tag</h3><p>The colour the printer read is shown as a swatch by each tool, next to the filament's name – on an INDX you see at a glance what sits where.</p></div>
+    <div class="tile"><div class="ic">🏷️</div><h3>Your own tags too</h3><p>Tags written by the KOCH Spool station carry the K-number in the standard's free fields. A Prusament factory tag works as it is.</p></div>
+  </div>
+  <div class="callout" style="margin-top:4mm">Prusa has no official API for this yet. KOCH Spool reads the same list PrusaSlicer uses, and will switch to Prusa's own way when it comes.</div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>15</span></div>
+</section>
+<section class="page" id="new">
+  <div class="kicker">New in KOCH Spool</div>
+  <h2>Better answers, fewer clicks.</h2>
+  <div class="bar"></div>
+  <p class="lead" style="margin-bottom:4mm">What came in lately – most of it because a user asked.</p>
+  <div class="grid2" style="gap:5mm;align-items:stretch">
+    <div class="tile"><div class="ic">🛒</div><h3>Found at – every shop, with its price</h3><p>The AI look-up lists each shop it found the filament at, with price and spool size, your own country first. Tick the ones to keep as links. A <b>Parameters</b> table shows every value and where it came from.</p></div>
+    <div class="tile"><div class="ic">⭐</div><h3>Favourite shops, always searched</h3><p>Name your shops once – <i>prusa3d.com</i>, your local dealer – under Settings → Sources &amp; AI. They are searched on every look-up and listed first, also when the product is not there. Shops the app already reads count too, without AI.</p></div>
+    <div class="tile"><div class="ic">🕘</div><h3>The filament's history</h3><p>Every change to a filament – temperatures, price, links – with old and new value, and whether you or the AI made it.</p></div>
+    <div class="tile"><div class="ic">📦</div><h3>Stock per spool or per filament</h3><p>On Stock, Kim's and All: <b>Per spool | Per filament</b>. The app remembers what you last chose; the header counts kilos, spools and filaments.</p></div>
+    <div class="tile"><div class="ic">👥</div><h3>Friends in the search</h3><p>Search “Buddy” and a <b>Friends have</b> group shows Kim's spools. The filament page and the catalogue say it too: <i>Kim has it</i>, with his K&#8209;numbers.</p></div>
+    <div class="tile"><div class="ic">🔍</div><h3>Search the prints</h3><p>Find a print by file name, note, printer, filament or K-number – <i>grommet</i> finds every grommet and the spool it was printed with. Filter on <b>Waiting for a rating · 👍 · 👎</b>.</p></div>
+    <div class="tile"><div class="ic">⚖️</div><h3>The right size from the start</h3><p>A 500 g spool imported as 1 kg? Set <b>Full spool (g)</b> in Edit spool, or correct the amount before it is used – it becomes what the spool held, not a leftover.</p></div>
+    <div class="tile"><div class="ic">👆</div><h3>Tap to explain</h3><p>On iPad and phone, tap a small label or badge and it tells you what it means – no mouse to hover with.</p></div>
+  </div>
+  <div class="foot"><span>KOCH Spool Tracker</span><span>16</span></div>
+</section>
 <section class="page land" id="overview">
   <div class="kicker">How it fits together</div>
   <h2 style="margin-bottom:2mm">One server in your workshop – everything else is optional.</h2>
-  <p class="lead" style="max-width:none;margin:0 0 3mm;font-size:13px">Everything talks on your own network; the printers and Part-DB are only read. The internet is only used for new versions, AI look-ups with your own key and makers' product pages – and, if you want, a Cloudflare tunnel for your phone away from home.</p>
-  <img src="img/diagram.svg" alt="Block diagram: phone and PC, the KOCH Spool server, Prusa printers, Brother label printer, the KOCH Spool station with scale and NFC reader, Part-DB, and GitHub, OpenRouter, makers and Cloudflare on the internet – with what goes which way on each line" style="display:block;height:146mm;margin:0 auto">
-  <div class="foot"><span>KOCH Spool Tracker</span><span>15</span></div>
+  <p class="lead" style="max-width:none;margin:0 0 3mm;font-size:13px">Everything talks on your own network; the printers and Part-DB are only read. The internet is only used for new versions, AI look-ups with your own key, makers' product pages, Prusa Connect and the friends you share stock with – and, if you want, a Cloudflare tunnel for your phone away from home.</p>
+  <img src="img/diagram.svg" alt="Block diagram: phone and PC, the KOCH Spool server, Prusa printers, Brother label printer, the KOCH Spool station with scale and NFC reader, Part-DB, and GitHub, OpenRouter, makers, Prusa Connect, friends’ KOCH Spool apps and Cloudflare on the internet – with what goes which way on each line" style="display:block;height:146mm;margin:0 auto">
+  <div class="foot"><span>KOCH Spool Tracker</span><span>17</span></div>
 </section>
 
 </body>

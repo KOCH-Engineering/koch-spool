@@ -1315,3 +1315,17 @@ def test_spool_size_set_in_edit_spool(srv):
     c.put(f"/api/spools/{sid}", json={"full_g": 750})                          # used already: only the size changes, not what is left
     sp = c.get(f"/api/spools/{sid}").json()
     assert sp["full_g"] == 750 and sp["remaining_g"] == 300 and sp["pct"] == 40
+
+
+def test_prints_are_found_in_the_search(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Galaxy Black", "type": "PETG"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid, "count": 1}).json()["ids"][0]
+    with s.tx() as cx:
+        for f, n in (("Grommet_0.4n_PETG.bgcode", "Passede i hullet"), ("Bracket.bgcode", "")):
+            cx.execute("INSERT INTO print_runs(ts,file,state,spools,note) VALUES(?,?,?,?,?)",
+                       (1e9, f, "finished", json.dumps([{"tool": 1, "spool_id": sid, "filament_id": fid, "brand": "Prusament", "name": "PETG Galaxy Black", "type": "PETG"}]), n))
+    r = c.get("/api/search", params={"q": "grommet"}).json()["runs"]
+    assert r["total"] == 1 and r["items"][0]["file"].startswith("Grommet") and r["items"][0]["spools"][0]["code"].startswith("K")
+    assert c.get("/api/search", params={"q": "galaxy"}).json()["runs"]["total"] == 2       # by filament
+    assert c.get("/api/search", params={"q": "hullet"}).json()["runs"]["total"] == 1       # by note

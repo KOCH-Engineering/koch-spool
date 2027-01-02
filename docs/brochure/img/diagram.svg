@@ -7,6 +7,7 @@
   <style>
     .box{fill:#fff;stroke:#d5dae0;stroke-width:1.3}
     .core{fill:#fff7f0;stroke:#e8590c;stroke-width:2}
+    .boxn{fill:#fff;stroke:#e8590c;stroke-width:1.5}
     .t{font-size:15px;font-weight:700;fill:#1f2933}
     .s{font-size:11.5px;fill:#6b7682}
     .lbl{font-size:10.5px;fill:#6b7682}
@@ -22,15 +23,19 @@
   <!-- the internet (top) -->
   <text x="20" y="24" class="zt">THE INTERNET (OPTIONAL)</text>
   <g filter="url(#sh)">
-    <rect x="20" y="36" width="190" height="58" rx="10" class="box"/>
-    <rect x="232" y="36" width="190" height="58" rx="10" class="box"/>
-    <rect x="444" y="36" width="190" height="58" rx="10" class="box"/>
-    <rect x="656" y="36" width="224" height="58" rx="10" class="box"/>
+    <rect x="20" y="32" width="135" height="66" rx="10" class="box"/>
+    <rect x="165" y="32" width="135" height="66" rx="10" class="box"/>
+    <rect x="310" y="32" width="135" height="66" rx="10" class="box"/>
+    <rect x="455" y="32" width="135" height="66" rx="10" class="boxn"/>
+    <rect x="600" y="32" width="135" height="66" rx="10" class="box"/>
+    <rect x="745" y="32" width="135" height="66" rx="10" class="boxn"/>
   </g>
-  <text x="36" y="60" class="t">GitHub</text><text x="36" y="79" class="s">new versions, catalogue</text>
-  <text x="248" y="60" class="t">OpenRouter</text><text x="248" y="79" class="s">AI look-ups, your own key</text>
-  <text x="460" y="60" class="t">Makers &amp; shops</text><text x="460" y="79" class="s">product pages, pictures</text>
-  <text x="672" y="60" class="t">Cloudflare tunnel</text><text x="672" y="79" class="s">phone away from home, demo</text>
+  <text x="34" y="54" class="t" style="font-size:14px">GitHub</text><text x="34" y="72" class="s" style="font-size:10.5px">new versions,</text><text x="34" y="86" class="s" style="font-size:10.5px">catalogue</text>
+  <text x="179" y="54" class="t" style="font-size:14px">OpenRouter</text><text x="179" y="72" class="s" style="font-size:10.5px">AI look-ups,</text><text x="179" y="86" class="s" style="font-size:10.5px">your own key</text>
+  <text x="324" y="54" class="t" style="font-size:14px">Makers &amp; shops</text><text x="324" y="72" class="s" style="font-size:10.5px">product pages,</text><text x="324" y="86" class="s" style="font-size:10.5px">pictures, prices</text>
+  <text x="469" y="54" class="t" style="font-size:14px">Prusa Connect</text><text x="469" y="72" class="s" style="font-size:10.5px">the spool each tool</text><text x="469" y="86" class="s" style="font-size:10.5px">read from its NFC tag</text>
+  <text x="759" y="54" class="t" style="font-size:14px">Friends</text><text x="759" y="72" class="s" style="font-size:10.5px">their KOCH Spool,</text><text x="759" y="86" class="s" style="font-size:10.5px">shared stock</text>
+  <text x="614" y="54" class="t" style="font-size:14px">Cloudflare</text><text x="614" y="72" class="s" style="font-size:10.5px">tunnel: phone away</text><text x="614" y="86" class="s" style="font-size:10.5px">from home, demo</text>
 
   <!-- the workshop network -->
   <rect x="10" y="122" width="880" height="428" rx="16" class="zone"/>
@@ -124,10 +129,14 @@
   <path d="M482 512 H136 V486" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
   <text x="150" y="532" class="lbl">tagged spool – the printer reads its OpenPrintTag</text>
 
-  <text x="578" y="158" class="sm">↓ new versions · AI answers · product pages</text>
+  <text x="586" y="138" class="sm">↓ versions · AI answers · product pages</text>
+  <text x="586" y="150" class="sm">↓ what the printer read from the tag</text>
+  <text x="586" y="162" class="lblo" style="font-size:9.5px">↕ friends' stock – you call out, every 15 min</text>
   <!-- internet links -->
-  <path d="M115 94 V110 H400 V164" class="ln" marker-end="url(#ar)"/>
-  <path d="M327 94 V110" class="ln"/>
-  <path d="M539 94 V110 H470 V164" class="ln" marker-end="url(#ar)"/>
-  <path d="M768 94 V140 H560 V164" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+  <path d="M87 98 V108 H345 V164" class="ln" marker-end="url(#ar)"/>
+  <path d="M232 98 V108" class="ln"/>
+  <path d="M377 98 V164" class="ln" marker-end="url(#ar)"/>
+  <path d="M522 98 V106 H505 V164" class="ln" marker-end="url(#ar)"/>
+  <path d="M812 100 V124 H560 V162" class="lno" marker-end="url(#aro)" marker-start="url(#aro)"/>
+  <path d="M667 98 V114 H540 V164" class="ln" stroke-dasharray="4 4" marker-end="url(#ar)"/>
 </svg>

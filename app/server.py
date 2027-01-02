@@ -3572,7 +3572,7 @@ def search_all(q: str = ""):
     """The search field at the top: spools, filaments, locations and the catalogue in one go – no page filters."""
     toks = [t for t in re.split(r"\s+", q.lower().strip()) if t]
     if not toks:
-        return {"spools": [], "filaments": [], "locations": [], "catalog": {"total": 0, "items": []}}
+        return {"spools": [], "filaments": [], "locations": [], "catalog": {"total": 0, "items": []}, "runs": {"total": 0, "items": []}}
     hit = lambda txt: all(t in txt for t in toks)
     locs_ = {l["id"]: l for l in locations()}
     with tx() as c:
@@ -3608,7 +3608,10 @@ def search_all(q: str = ""):
     cat = catalog_search(q=q, limit=20)
     items = [m for m in cat["items"] if m.get("slug") not in mine and f"{(m.get('brand') or '').lower().strip()}|{(m.get('name') or '').lower().strip()}" not in mine]
     cat = {**cat, "total": max(0, cat["total"] - (len(cat["items"]) - len(items))), "items": items[:8]}
-    return {"stock": stock[:60], "spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": cat}
+    with tx() as c:   # prints, found by file name, note, printer or the spools in them
+        rr = _runs_match([_run_out(r) for r in c.execute("""SELECT r.*, p.name AS printer FROM print_runs r LEFT JOIN printers p ON p.id=r.printer_id
+                                                            ORDER BY r.ts DESC LIMIT 1000""")], q)
+    return {"stock": stock[:60], "spools": sp[:60], "filaments": fl_out, "locations": lo[:30], "catalog": cat, "runs": {"total": len(rr), "items": rr[:5]}}
 
 
 def _foreign_spool(code, request):
@@ -4219,9 +4222,23 @@ def _run_out(r):
             d[k] = json.loads(d.get(k) or ("{}" if k == "settings" else "[]"))
         except ValueError:
             d[k] = {} if k == "settings" else []
+    for x in d["spools"]:
+        if isinstance(x, dict) and x.get("spool_id"):
+            x["code"] = spool_code(x["spool_id"])
     d.pop("meta", None)
     d["photo_src"] = f"/img/{d['photo']}" if d.get("photo") else ""
     return d
+
+
+def _run_hay(r):
+    """What a print is found by: file name, note, printer and the spools in it (K-number, brand, name, material)."""
+    sp = " ".join(f"{x.get('code', '')} {x.get('brand', '')} {x.get('name', '')} {x.get('type', '')}" for x in r["spools"] if isinstance(x, dict))
+    return re.sub(r"[^a-z0-9æøå]+", " ", f"{r.get('file', '')} {r.get('note', '')} {r.get('printer') or ''} {sp}".lower())
+
+
+def _runs_match(rs, q):
+    words = [w for w in re.sub(r"[^a-z0-9æøå]+", " ", (q or "").lower()).split() if w]
+    return [r for r in rs if all(w in _run_hay(r) for w in words)] if words else rs
 
 
 @app.get("/api/runs")

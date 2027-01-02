@@ -448,7 +448,7 @@ function settingsLine(st) {
     .filter(Boolean).join(" · ") || L("Ingen indstillinger i filen");
 }
 function runCard(r) {
-  const fil = (r.spools || []).map((x) => `${x.tool > 1 || (r.spools || []).length > 1 ? "T" + x.tool + " " : ""}<a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a>`).join(", ");
+  const fil = (r.spools || []).map((x) => `${x.tool > 1 || (r.spools || []).length > 1 ? "T" + x.tool + " " : ""}${x.code ? `<a href="#/spool/${x.spool_id}">${kcode(x.code, "sm")}</a> ` : ""}<a href="#/filament/${x.filament_id}">${esc(x.brand)} ${esc(x.name)}</a>`).join(", ");
   return L`<div class="card run ${r.rating === 1 ? "good" : r.rating === -1 ? "bad" : ""}"><div class="row sp" style="align-items:flex-start">
     <div class="grow"><b>${esc(r.file || "Print")}</b> <span class="muted small">${esc(r.printer || "")} · ${dt(r.ts)}${r.state === "stopped" ? L` · stoppet ved ${Math.round(r.progress || 0)} %` : ""}</span>
       <div class="small">${fil || L`<span class="muted">Ingen rulle var sat i printeren</span>`}</div>
@@ -527,13 +527,28 @@ async function filamentRuns(fid) {
     ${list.map(runCard).join("")}<p class="small"><a href="#/runs?filament=${fid}">Alle print med dette filament →</a></p>`;
   hookRuns(list, () => filamentRuns(fid));
 }
+// what a print is found by (same as the server's _run_hay): file, note, printer and the spools in it
+const runHay = (r) => normN(`${r.file || ""} ${r.note || ""} ${r.printer || ""} ${(r.spools || []).map((x) => `${x.code || ""} ${x.brand || ""} ${x.name || ""} ${x.type || ""}`).join(" ")}`);
 route("runs", async (_, q) => {
-  const list = await api(`/api/runs?limit=200${q.filament ? "&filament_id=" + q.filament : ""}`);
+  const list = await api(`/api/runs?limit=500${q.filament ? "&filament_id=" + q.filament : ""}`);
   const open = list.filter((r) => !r.rating).length;
+  let rf = ["open", "good", "bad"].includes(q.r) ? q.r : "";
   app.innerHTML = L`<p class="small"><a href="#/jobs">← Print</a></p><div class="row sp"><h1>Print-resultater</h1><span class="muted small">${open ? L`${open} venter på bedømmelse` : ""}</span></div>
     <p class="small muted">Hvert print gemmes med indstillingerne fra print-filen og rullen, der sad i. Giv det 👍 eller 👎 – så viser filamentets side, hvad der virkede.</p>
-    ${list.map(runCard).join("") || L`<div class="card muted">Ingen print endnu. Når en printer med PrusaLink er færdig med et print, kommer det her af sig selv.</div>`}`;
-  hookRuns(list, render);
+    <div class="card runsearch"><input id="runQ" aria-label="${L("Søg i print")}" value="${esc(q.q || "")}" autocomplete="off">
+      <div class="small muted" style="margin-top:.2rem">${L("Filnavn, note, printer, filament eller K-nummer")}</div>
+      <div class="tabs" style="margin-top:var(--sp-2)">${[["", L("Alle")], ["open", L("Venter på bedømmelse")], ["good", "👍"], ["bad", "👎"]].map(([k, v]) => `<a href="#" data-rf="${k}" class="${rf === k ? "on" : ""}">${v}</a>`).join("")}</div></div>
+    <div id="runList"></div>`;
+  const draw = () => {
+    const words = normN($("#runQ").value).split(" ").filter(Boolean);
+    const sel = list.filter((r) => (!rf || (rf === "open" ? !r.rating : rf === "good" ? r.rating === 1 : r.rating === -1)) && words.every((w) => runHay(r).includes(w)));
+    $("#runList").innerHTML = sel.map(runCard).join("") || (list.length ? `<div class="card muted">${L("Ingen print passer på søgningen.")}</div>`
+      : L`<div class="card muted">Ingen print endnu. Når en printer med PrusaLink er færdig med et print, kommer det her af sig selv.</div>`);
+    hookRuns(sel, render);
+  };
+  $("#runQ").oninput = () => { history.replaceState(null, "", "#/runs?" + new URLSearchParams({ ...(q.filament ? { filament: q.filament } : {}), ...($("#runQ").value ? { q: $("#runQ").value } : {}), ...(rf ? { r: rf } : {}) })); draw(); };
+  $$("[data-rf]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); rf = a.dataset.rf; $$("[data-rf]").forEach((b) => b.classList.toggle("on", b === a)); $("#runQ").oninput(); }));
+  draw();
 });
 
 // ------------------------------------------------------------------ overview
@@ -1666,7 +1681,8 @@ route("search", async (_, q) => {
   const [r, pool] = await Promise.all([api(`/api/search?q=${encodeURIComponent(qq)}`), poolStock()]);
   const words = normN(qq).split(" ").filter(Boolean);
   const fr = words.length ? friendItems(pool).filter((i) => { const h = normN(`${i.brand} ${i.name} ${i.type}`); return words.every((w) => h.includes(w)); }) : [];
-  const n = r.stock.length + r.locations.length + r.catalog.total + fr.length;
+  const rn = r.runs || { total: 0, items: [] };
+  const n = r.stock.length + r.locations.length + r.catalog.total + fr.length + rn.total;
   const grp = (title, count, body, more) => count ? `<h2 style="margin:1rem 0 .4rem">${title} <span class="muted small" style="font-weight:400">${count}</span>${more ? ` <a class="small" style="font-weight:400" href="${more}">${L("se alle")} →</a>` : ""}</h2>${body}` : "";
   const nr = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
   app.innerHTML = `<h1>${L`Søgning: “${esc(qq)}”`}</h1>
@@ -1674,6 +1690,8 @@ route("search", async (_, q) => {
     ${grp(L("I dit lager"), r.stock.length, `<div class="list">${r.stock.map(({ filament: f, spools }) => `<div class="item stockhit"><a class="sh-f" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type)}</div></div></a>
       <div class="ksibs sh-s">${spools.length ? spools.map((x) => `<a class="ksib" href="#/spool/${x.id}" title="${esc(x.location || "")}">${kcode(x.code, "sm")} ${gr(x.remaining_g)}</a>`).join("") : `<span class="muted small">${L("ingen ruller")}</span>`}</div></div>`).join("")}</div>`)}
     ${grp(L("Hos venner"), fr.length, `<div class="list">${fr.map((i) => `<div class="item">${sw(i.color)}<div class="grow"><div class="t">${esc(i.brand)} ${esc(i.name)} ${whoTag(i.owner)}</div><div class="ksibs" style="margin-top:.2rem">${friendSpools(i)}</div></div></div>`).join("")}</div>`)}
+    ${grp(L("Prints"), rn.total, `<div class="list">${rn.items.map((x) => `<a class="item runhit" href="#/runs?q=${encodeURIComponent(qq)}"><div class="grow" style="min-width:0"><div class="t nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(x.file || "Print")}</div>
+      <div class="small muted nowrap" style="overflow:hidden;text-overflow:ellipsis">${esc(x.printer || "")} · ${dt(x.ts)}</div>${(x.spools || []).length ? `<div class="small nowrap" style="overflow:hidden;text-overflow:ellipsis">${x.spools.map((y) => `${y.code ? kcode(y.code, "sm") + " " : ""}${esc(y.brand)} ${esc(y.name)}`).join(", ")}</div>` : ""}</div><span style="flex:none">${x.rating ? (x.rating > 0 ? "👍" : "👎") : ""}</span></a>`).join("")}</div>`, rn.total > rn.items.length ? `#/runs?q=${encodeURIComponent(qq)}` : "")}
     ${grp(L("Placeringer"), r.locations.length, `<div class="card room">${r.locations.map((l) => `<div class="lrow"><a class="grow" href="#/location/${l.id}"><b>${esc(l.label)}</b></a><span class="muted small nowrap">${nr(l.spools)}</span></div>`).join("")}</div>`)}
     ${grp(L("I kataloget"), r.catalog.total, `<div class="list">${r.catalog.items.map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><div class="t">${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>`, `#/catalog?q=${encodeURIComponent(qq)}`)}`;
 });
