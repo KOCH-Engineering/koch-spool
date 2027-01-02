@@ -376,6 +376,7 @@ window.I18N_EN = {
   "På tagget nu": "On the tag now",
   "rullens K-nummer – eller søg på navn": "the spool's K-number – or search by name",
   "K-nummer": "K-number", "intet": "none",
+  "ingen pris": "no price",
   "mærke": "brand",
   "navn": "name",
   "materiale": "material",

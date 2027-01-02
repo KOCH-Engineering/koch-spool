@@ -868,7 +868,7 @@ function editFilament(f, opts = {}) {
     const res = $("#aiRes"), btn = $("#aiGo");
     btn.disabled = true; res.innerHTML = `<div class="muted" style="margin-top:var(--sp-2)">${L("Søger … (op til et minut)")}</div>`;
     let r;
-    try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value } }); }
+    try { r = await post("/api/ai/filament", { q, current: { brand: form.brand.value, name: form.name.value }, country: (navigator.language || "").split("-")[1] || "" }); }
     catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings?tab=kilder" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
     finally { btn.disabled = false; }
     const F = r.fields, lbl = AI_LBL(), rows = [], FS = r.field_sources || {};
@@ -882,7 +882,10 @@ function editFilament(f, opts = {}) {
       rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b>${dom(FS[k])}</td></tr>`);
     }
     if (F.maker_url && F.maker_url !== F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="maker" checked></td><td class="muted">${L("Producentens side")}</td><td class="muted">–</td><td><a href="${esc(F.maker_url)}" target="_blank" rel="noopener">${esc(F.maker_url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a></td></tr>`);
-    if (F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="link" ${F.price != null ? "checked" : ""}></td><td class="muted">${lbl.link}</td><td class="muted">–</td><td><a href="${esc(F.product_url)}" target="_blank" rel="noopener">${esc(F.product_url.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40))} ↗</a>${F.price != null ? ` · <b>${F.price.toLocaleString(LOCALE)} ${esc(F.currency || "")}</b>` : ""}</td></tr>`);
+    // every shop that sells it, each with its own price and spool size – the first with a price is ticked
+    const OF = r.offers || (F.product_url ? [{ url: F.product_url, shop: "", price: F.price ?? null, currency: F.currency || null, net_g: F.nominal_g ?? null }] : []);
+    const firstP = OF.findIndex((o) => o.price != null);
+    OF.forEach((o, i) => rows.push(`<tr><td><input type="checkbox" data-ai="offer" data-i="${i}" ${i === firstP ? "checked" : ""}></td><td class="muted">${i === 0 || !rows.some((x) => x.includes('data-ai="offer"')) ? lbl.link : ""}</td><td class="muted">–</td><td><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.shop || o.url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a>${o.price != null ? ` · <b>${esc(String(o.price))} ${esc(o.currency || "")}</b>` : ` · <span class="muted">${L("ingen pris")}</span>`}${o.net_g ? ` <span class="muted">· ${gr(o.net_g)}</span>` : ""}</td></tr>`));
     const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
     const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(LS(w))}</div>`).join("");
     res.innerHTML = warn + (rows.length
@@ -895,7 +898,7 @@ function editFilament(f, opts = {}) {
       let n = 0;
       $$("[data-ai]:checked", res).forEach((c) => {
         const k = c.dataset.ai; n++;
-        if (k === "link") { aiLinks.push({ url: F.product_url, kind: F.product_url === F.maker_url ? "product" : "buy", price: F.price ?? null, currency: F.currency || "" }); return; }
+        if (k === "offer") { const o = OF[+c.dataset.i]; aiLinks.push({ url: o.url, kind: "buy", label: o.shop || "", price: o.price ?? null, currency: o.currency || "" }); return; }
         if (k === "maker") { aiLinks.push({ url: F.maker_url, kind: "product", label: "Producentens produktside" }); return; }
         const v = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
         const el = form[k]; if (!el) return;

@@ -7313,9 +7313,13 @@ AI_SCHEMA = {"type": "object", "additionalProperties": False,
              "properties": {**{k: {"type": [t, "null"]} for k, t in AI_FIELDS.items()},
                             "tags": {"type": "array", "items": {"type": "string"}},
                             "sources": {"type": "array", "items": {"type": "string"}},
+                            "offers": {"type": "array", "items": {"type": "object", "additionalProperties": False,
+                                       "properties": {"url": {"type": "string"}, "shop": {"type": "string"}, "price": {"type": ["number", "null"]},
+                                                      "currency": {"type": ["string", "null"]}, "net_g": {"type": ["number", "null"]}},
+                                       "required": ["url", "shop", "price", "currency", "net_g"]}},
                             "field_sources": {"type": "array", "items": {"type": "object", "additionalProperties": False,
                                               "properties": {"field": {"type": "string"}, "url": {"type": "string"}}, "required": ["field", "url"]}}},
-             "required": list(AI_FIELDS) + ["tags", "sources", "field_sources"]}
+             "required": list(AI_FIELDS) + ["tags", "sources", "offers", "field_sources"]}
 AI_PROMPT = """You fill in a 3D-printing filament record for a stock app. Use ONLY facts found in the page text or web results – never guess.
 Return null for anything you did not find stated for THIS exact product (brand + product line + colour).
 Rules: brand = manufacturer brand as printed (e.g. "eSUN", "Prusament", "Bambu Lab"). name = product line and colour without the brand, e.g. "PETG Solid White".
@@ -7325,6 +7329,9 @@ Temperatures in °C as integers (nozzle_min/max, bed_min/max, chamber). dry_temp
 gtin = the EAN/UPC barcode digits for this exact colour and weight. price + currency (ISO code) as sold on the page.
 product_url = the page you took the price from (often a shop). maker_url = the product page on the brand's OWN website (e.g. creality.com for Creality) – null if you did not find that exact page; never a shop or marketplace.
 tags: short lower-case properties that are stated (e.g. "matte", "silk", "carbon fiber", "abrasive", "high speed").
+offers: EVERY shop page in the results that sells THIS exact product (same material, colour and diameter; any spool size), up to 6 –
+each with url, shop (the shop's name), price + currency and net_g (net filament weight of that offer) as shown on that page, null where not shown.
+Include the brand's own web shop and printer makers' shops (e.g. Prusa) when they sell it. Shops that sell to the user's country come first.
 sources: the URLs you used. field_sources: for every field you filled in, {"field": <key>, "url": <the page it came from>}.
 Never combine facts from pages about different products (e.g. "PETG" and "PETG-Basic", or another colour or weight) – if pages disagree, keep the one that matches the product exactly."""
 AI_SHOP_RULE = ("\nThis time find a SHOP that sells exactly this filament, with its price – not the brand's own page unless it sells it with a price. "
@@ -7482,9 +7489,12 @@ def ai_filament(body: dict = Body(...)):
         except Exception as e:
             applog("ai", f"Kunne ikke hente {url}: {e} – søger på nettet i stedet", "warn")
             web = True
+    country = re.sub(r"[^A-Za-z]", "", str(body.get("country") or ""))[:2].upper()
     ask = (f"Product page:\n{page}" if page else
            f"Find this filament on the web (prefer the manufacturer's own page, then big shops) and fill in the record: {q}"
            + (AI_EAN_RULE.format(ean=ean) if ean else ""))
+    if country and not page:
+        ask += f"\nThe user lives in {country}: list shops that sell there first."
     hint = body.get("current") or {}
     if hint.get("brand") or hint.get("name"):
         ask += f"\nThe user thinks it is: {str(hint.get('brand') or '')[:60]} {str(hint.get('name') or '')[:100]}".rstrip()
@@ -7514,6 +7524,7 @@ def ai_filament(body: dict = Body(...)):
             d2, u2 = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT + AI_SHOP_RULE},
                                            {"role": "user", "content": f"{who[:160]} filament buy price"}], True)
             f2 = _ai_clean(d2)
+            data["offers"] = (data.get("offers") or []) + (d2.get("offers") or [])
             if f2.get("price") is not None and f2.get("product_url") and not _is_maker_site(f2["product_url"], fields.get("brand") or hint.get("brand") or ""):
                 if fields.get("product_url") and (fields["product_url"] == fields.get("maker_url") or _is_maker_site(fields["product_url"], fields.get("brand") or hint.get("brand") or "")):
                     fields.setdefault("maker_url", fields["product_url"])
@@ -7538,6 +7549,19 @@ def ai_filament(body: dict = Body(...)):
     if url and "product_url" not in fields:
         fields["product_url"] = url
     src = ([s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] + shop_src) or ([url] if url else [])
+    offers, seen = [], set()
+    for o in [{"url": fields.get("product_url"), "shop": "", "price": fields.get("price"), "currency": fields.get("currency"), "net_g": fields.get("nominal_g")}] + list(data.get("offers") or []):
+        if not isinstance(o, dict) or not str(o.get("url") or "").startswith("http"):
+            continue
+        u = re.sub(r"[?#].*$", "", str(o["url"])).rstrip("/")
+        if u in seen or _is_maker_site(u, brand) and o.get("price") is None:
+            continue
+        seen.add(u)
+        pr = o.get("price") if isinstance(o.get("price"), (int, float)) and 0 < o["price"] < 100000 else None
+        g = o.get("net_g") if isinstance(o.get("net_g"), (int, float)) and 50 <= o["net_g"] <= 20000 else None
+        offers.append({"url": str(o["url"]), "shop": str(o.get("shop") or "")[:60] or re.sub(r"^https?://(www\.)?([^/]+).*", r"\2", u),
+                       "price": pr, "currency": (str(o.get("currency") or "").upper()[:3] or None) if pr is not None else None, "net_g": g})
+    offers = offers[:6]
     fsrc = {}
     for x in data.get("field_sources") or []:
         if isinstance(x, dict) and str(x.get("url", "")).startswith("http") and x.get("field") in list(AI_FIELDS) + ["tags"]:
@@ -7554,7 +7578,7 @@ def ai_filament(body: dict = Body(...)):
         lid = c.execute("INSERT INTO ai_lookups(ts,model,web,kind,offered,cost,secs,warned) VALUES(?,?,?,?,?,?,?,?)",
                         (time.time(), model, int(web), "link" if url else "ean" if ean else "name", len(fields),
                          cost if isinstance(cost, (int, float)) else None, round(time.time() - t0, 1), int(bool(warn)))).lastrowid
-    return {"id": lid, "fields": fields, "sources": src, "field_sources": fsrc, "warnings": warn, "model": model, "web": web, "cost": cost}
+    return {"id": lid, "fields": fields, "offers": offers, "sources": src, "field_sources": fsrc, "warnings": warn, "model": model, "web": web, "cost": cost}
 
 
 @app.post("/api/ai/used")

@@ -1228,3 +1228,22 @@ def test_same_link_is_not_added_twice(srv):
     c.post(f"/api/filaments/{fid}/links", json={"url": u, "price": 41, "currency": "EUR"})
     ls = c.get(f"/api/filaments/{fid}").json()["links"]
     assert len(ls) == 1 and ls[0]["price"] == 41
+
+
+def test_ai_lists_every_shop_offer(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "openai/y-mini", "name": "Y mini", "created": 1, "cost": 0.002, "ctx": 100000}])
+    cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"})
+    seen = []
+    monkeypatch.setattr(s, "_ai_call", lambda k, m, msgs, w: (seen.append(msgs[-1]["content"]) or {
+        "brand": "FiberThree", "price": 120, "currency": "GBP", "product_url": "https://3dgbire.com/products/fiberthree-f3-pa-gf", "nominal_g": 1000,
+        "maker_url": "https://www.fiberthree.de/de/material/f3-pa-gf30-pro",
+        "offers": [{"url": "https://3dgbire.com/products/fiberthree-f3-pa-gf?variant=1", "shop": "3DGBIRE", "price": 120, "currency": "GBP", "net_g": 1000},
+                   {"url": "https://www.prusa3d.com/product/fiberthree-f3-pa-gf30-pro-30-glass-fiber-filament-500g/", "shop": "Prusa Research", "price": 34.99, "currency": "eur", "net_g": 500},
+                   {"url": "https://www.fiberthree.de/de/material/f3-pa-gf30-pro", "shop": "FiberThree", "price": None, "currency": None, "net_g": None},
+                   {"url": "ftp://nope", "shop": "x", "price": 1, "currency": "EUR", "net_g": 1}]}, {}))
+    out = cl.post("/api/ai/filament", json={"q": "FiberThree F3 PA-GF30 Pro", "country": "DK"}).json()
+    assert "DK" in seen[0]
+    o = out["offers"]
+    assert [x["shop"] for x in o] == ["3dgbire.com", "Prusa Research"]           # same page once, the maker page without price and bad urls left out
+    assert o[1]["price"] == 34.99 and o[1]["currency"] == "EUR" and o[1]["net_g"] == 500
