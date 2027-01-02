@@ -1273,3 +1273,16 @@ def test_favourite_shops_are_always_searched_and_listed_first(srv, monkeypatch):
     assert any(x["shop"] == "3deksperten.dk" and x.get("none") for x in o)          # searched, not found there – still shown
     assert not any("elsewhere" in x["url"] for x in o) and out["fields"]["nominal_g"] == 500
     assert abs(out["cost"] - 0.04) < 1e-9
+
+
+def test_amount_corrected_before_use_sets_what_the_spool_held(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "FiberThree", "name": "F3 PA-GF30 Pro", "type": "PA6"}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid, "remaining_g": 1000}).json()["ids"][0]    # an import guessed 1 kg
+    c.put(f"/api/spools/{sid}", json={"remaining_g": 500})                                          # it is a 500 g spool
+    sp = c.get(f"/api/spools/{sid}").json()
+    assert sp["remaining_g"] == 500 and sp["full_g"] == 500 and sp["pct"] == 100
+    c.post(f"/api/spools/{sid}/use", json={"grams": 100})
+    c.put(f"/api/spools/{sid}", json={"remaining_g": 350})                                          # after use: a correction is just less left
+    sp = c.get(f"/api/spools/{sid}").json()
+    assert sp["full_g"] == 500 and sp["pct"] == 70

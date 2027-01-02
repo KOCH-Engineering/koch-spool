@@ -2933,6 +2933,14 @@ def _full_pct(c, sid, remaining, nominal):
 def _full_g(c, sid, nominal):
     """What this spool holds when full (g)."""
     start = c.execute("SELECT remaining_g FROM events WHERE spool_id=? AND kind='create' ORDER BY ts LIMIT 1", (sid,)).fetchone()
+    # amount corrected by hand before anything was used, weighed or printed: the start weight was wrong (e.g. an import
+    # guessed 1 kg for a 500 g spool) – the corrected amount is what it held when full
+    ev = rows(c.execute("SELECT kind, remaining_g FROM events WHERE spool_id=? ORDER BY ts, id", (sid,)))
+    for e in ev[1:]:
+        if e["kind"] in ("use", "print", "weigh"):
+            break
+        if e["kind"] == "adjust" and e["remaining_g"]:
+            start = (e["remaining_g"],)
     st, nom = ((start[0] or 0) if start else 0), (nominal or 0)
     ext = c.execute("SELECT ext_id FROM spools WHERE id=?", (sid,)).fetchone()
     maker = bool(ext and str(ext[0] or "").startswith("prusament:"))
