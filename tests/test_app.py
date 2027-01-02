@@ -1195,3 +1195,36 @@ def test_filament_history(srv):
     assert len(c.get(f"/api/filaments/{fid}").json()["history"]) == 3   # nothing changed: nothing written
     rec = c.get("/api/overview").json()["recent"]
     assert rec[0]["fil"] and rec[0]["filament_id"] == fid and not any(r.get("kind") == "create" and r.get("fil") for r in rec)
+
+
+def test_ai_asks_for_a_shop_when_only_the_maker_page_was_found(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "openai/y-mini", "name": "Y mini", "created": 1, "cost": 0.002, "ctx": 100000}])
+    cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"})
+    asked = []
+
+    def fake_call(key, model, messages, web):
+        asked.append(messages[-1]["content"])
+        if len(asked) == 1:        # the maker's own page: data, but no price
+            return {"brand": "FiberThree", "name": "F3 PA-GF30 Pro", "type": "PA6", "maker_url": "https://www.fiberthree.de/de/material/f3-pa-gf30-pro",
+                    "product_url": "https://www.fiberthree.de/de/material/f3-pa-gf30-pro", "sources": ["https://www.fiberthree.de/de/material/f3-pa-gf30-pro"]}, {"cost": 0.03}
+        return {"price": 39.99, "currency": "EUR", "product_url": "https://www.prusa3d.com/product/fiberthree-f3-pa-gf30-pro-500g/", "nominal_g": 500,
+                "field_sources": [{"field": "price", "url": "https://www.prusa3d.com/product/fiberthree-f3-pa-gf30-pro-500g/"}]}, {"cost": 0.02}
+    monkeypatch.setattr(s, "_ai_call", fake_call)
+    out = cl.post("/api/ai/filament", json={"q": "FiberThree F3 PA-GF30 Pro"}).json()
+    assert len(asked) == 2 and "buy price" in asked[1]
+    f = out["fields"]
+    assert f["price"] == 39.99 and "prusa3d.com" in f["product_url"] and f["nominal_g"] == 500 and "fiberthree.de" in f["maker_url"]
+    assert abs(out["cost"] - 0.05) < 1e-9 and any("prusa3d.com" in u for u in out["sources"])
+
+
+def test_same_link_is_not_added_twice(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "FiberThree", "name": "F3 PA-GF30 Pro", "type": "PA6"}).json()["id"]
+    u = "https://www.fiberthree.de/de/material/f3-pa-gf30-pro"
+    a = c.post(f"/api/filaments/{fid}/links", json={"url": u, "kind": "product"}).json()
+    b = c.post(f"/api/filaments/{fid}/links", json={"url": u + "/", "kind": "product"}).json()
+    assert a["id"] == b["id"] and b.get("existing")
+    c.post(f"/api/filaments/{fid}/links", json={"url": u, "price": 41, "currency": "EUR"})
+    ls = c.get(f"/api/filaments/{fid}").json()["links"]
+    assert len(ls) == 1 and ls[0]["price"] == 41

@@ -2720,6 +2720,12 @@ def link_add(fid: int, body: dict = Body(...)):
     with tx() as c:
         if not one(c, "SELECT id FROM filaments WHERE id=?", fid):
             raise HTTPException(404, "Filament findes ikke")
+        same = one(c, "SELECT * FROM links WHERE filament_id=? AND rtrim(url,'/')=rtrim(?,'/')", fid, url)
+    if same:   # the same page again (e.g. "Fetch details" run twice): no second copy – only a new price is taken
+        if price is not None and same["price"] != price:
+            link_update(same["id"], {"price": price, "currency": body.get("currency") or same["currency"], "_src": body.get("_src")})
+        return {"id": same["id"], "learned": False, "existing": True}
+    with tx() as c:
         cur = c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
                         (fid, kind, label, url, price, _cur(body.get("currency")), now()))
         _fil_log(c, fid, "edit", body.get("_src") or "you", [{"k": "link", "new": label}] +
@@ -7321,6 +7327,9 @@ product_url = the page you took the price from (often a shop). maker_url = the p
 tags: short lower-case properties that are stated (e.g. "matte", "silk", "carbon fiber", "abrasive", "high speed").
 sources: the URLs you used. field_sources: for every field you filled in, {"field": <key>, "url": <the page it came from>}.
 Never combine facts from pages about different products (e.g. "PETG" and "PETG-Basic", or another colour or weight) – if pages disagree, keep the one that matches the product exactly."""
+AI_SHOP_RULE = ("\nThis time find a SHOP that sells exactly this filament, with its price – not the brand's own page unless it sells it with a price. "
+                "price + currency as on that shop page, product_url = that shop page, nominal_g = the net weight of the spool sold there. "
+                "Return null for anything the shop page does not show.")
 AI_EAN_RULE = ("\nIt is an EAN/GTIN barcode. Use ONLY pages that show exactly this barcode number ({ean}) for the product – "
                "ignore pages about similar products without it. gtin must be {ean} if you found it; if no page shows it, return null for everything.")
 
@@ -7496,6 +7505,31 @@ def ai_filament(body: dict = Body(...)):
                       (time.time(), model, int(web), "link" if url else "ean" if ean else "name", round(time.time() - t0, 1), str(e.detail)[:200]))
         raise
     fields = _ai_clean(data)
+    shop_src = []
+    # A web search often stops at the maker's own page, which seldom shows a price (FiberThree, Polymaker …). Then ask once
+    # more, for a shop that sells it: the web plugin searches on the user message, so that message is a short shop query.
+    if web and fields.get("price") is None and not ean:
+        who = " ".join(x for x in (fields.get("brand") or hint.get("brand") or "", fields.get("name") or hint.get("name") or q) if x).strip()
+        try:
+            d2, u2 = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT + AI_SHOP_RULE},
+                                           {"role": "user", "content": f"{who[:160]} filament buy price"}], True)
+            f2 = _ai_clean(d2)
+            if f2.get("price") is not None and f2.get("product_url") and not _is_maker_site(f2["product_url"], fields.get("brand") or hint.get("brand") or ""):
+                if fields.get("product_url") and (fields["product_url"] == fields.get("maker_url") or _is_maker_site(fields["product_url"], fields.get("brand") or hint.get("brand") or "")):
+                    fields.setdefault("maker_url", fields["product_url"])
+                    fields.pop("product_url")                  # the maker's page stays as "maker's page"; the price's page is the shop
+                for k in ("price", "currency", "product_url", "nominal_g", "empty_g", "gtin"):
+                    if f2.get(k) not in (None, "") and fields.get(k) in (None, ""):
+                        fields[k] = f2[k]
+                for x in d2.get("field_sources") or []:
+                    if isinstance(x, dict) and x.get("field") in ("price", "nominal_g", "empty_g", "gtin") and str(x.get("url", "")).startswith("http"):
+                        data.setdefault("field_sources", []).append(x)
+                shop_src = [f2["product_url"]]
+            if isinstance(usage.get("cost"), (int, float)) and isinstance(u2.get("cost"), (int, float)):
+                usage["cost"] += u2["cost"]
+            applog("ai", f"Ekstra søgning efter en butik med pris for '{who[:80]}': " + (f"{f2.get('price')} {f2.get('currency') or ''} på {f2.get('product_url')}" if shop_src else "ingen fundet"))
+        except HTTPException as e:
+            applog("ai", f"Ekstra søgning efter en butik fejlede: {e.detail}", "warn")
     brand = fields.get("brand") or hint.get("brand") or ""
     if fields.get("maker_url") and not _is_maker_site(fields["maker_url"], brand):
         fields.pop("maker_url")                                   # a shop given as the maker's page – drop it
@@ -7503,7 +7537,7 @@ def ai_filament(body: dict = Body(...)):
         fields["maker_url"] = url
     if url and "product_url" not in fields:
         fields["product_url"] = url
-    src = [s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] or ([url] if url else [])
+    src = ([s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] + shop_src) or ([url] if url else [])
     fsrc = {}
     for x in data.get("field_sources") or []:
         if isinstance(x, dict) and str(x.get("url", "")).startswith("http") and x.get("field") in list(AI_FIELDS) + ["tags"]:
