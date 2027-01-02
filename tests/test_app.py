@@ -1172,3 +1172,26 @@ def test_pool_member_email_and_rename(srv):
     assert c.get("/api/pool").json()["members"][0]["name"] == "Kim Ørsted"
     assert c.put(f"/api/pool/member/{m['id']}", json={"name": "", "email": ""}).status_code == 400
     assert c.put(f"/api/pool/member/{m['id']}", json={"name": "Kim", "email": "nope"}).status_code == 400
+
+
+def test_filament_history(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "Prusament", "name": "PETG Orange", "type": "PETG", "nozzle_min": 240}).json()["id"]
+    with s.tx() as cx:                                              # pretend the creation was a while ago
+        cx.execute("UPDATE fil_events SET ts=ts-600 WHERE filament_id=?", (fid,))
+    f = c.get(f"/api/filaments/{fid}").json()
+    c.put(f"/api/filaments/{fid}", json={**{k: f[k] for k in ("brand", "name", "type")}, "nozzle_min": 230, "_src": "ai"})
+    lid = c.post(f"/api/filaments/{fid}/links", json={"url": "https://www.prusa3d.com/product/x/", "price": 28.04, "currency": "EUR", "_src": "ai"}).json()["id"]
+    h = c.get(f"/api/filaments/{fid}").json()["history"]
+    assert [e["kind"] for e in h] == ["ai", "create"]               # the form and its link saved together: one line
+    ks = {x["k"]: x for x in h[0]["changes"]}
+    assert ks["nozzle_min"]["old"] == "240" and ks["nozzle_min"]["new"] == "230" and ks["price"]["new"] == "28.04 EUR" and "link" in ks
+    with s.tx() as cx:
+        cx.execute("UPDATE fil_events SET ts=ts-600 WHERE filament_id=?", (fid,))
+    c.put(f"/api/links/{lid}", json={"price": 24.99})               # a price changed by hand: its own line, old → new
+    h = c.get(f"/api/filaments/{fid}").json()["history"]
+    assert h[0]["kind"] == "edit" and h[0]["changes"] == [{"k": "price", "old": "28.04 EUR", "new": "24.99 EUR"}]
+    c.put(f"/api/filaments/{fid}", json={**{k: f[k] for k in ("brand", "name", "type")}, "nozzle_min": 230})
+    assert len(c.get(f"/api/filaments/{fid}").json()["history"]) == 3   # nothing changed: nothing written
+    rec = c.get("/api/overview").json()["recent"]
+    assert rec[0]["fil"] and rec[0]["filament_id"] == fid and not any(r.get("kind") == "create" and r.get("fil") for r in rec)

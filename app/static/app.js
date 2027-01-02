@@ -655,17 +655,21 @@ route("overview", async () => {
   })()}
   ${o.low.length ? L`<h2>Lavt lager</h2><div class="list">${o.low.map((f) => L`<a class="item" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${gr(f.remaining_g)} tilbage – grænse ${gr(f.low_g)}</div></div><span class="pill err">Køb</span></a>`).join("")}</div>` : ""}
   ${o.nearly_empty.length ? L`<h2>Næsten tomme ruller</h2><div class="list">${o.nearly_empty.map(spoolItem).join("")}</div>` : ""}
-  <h2>${L("Seneste · alle ruller")}</h2>${(() => {
+  <h2>${L("Seneste · ruller og filamenter")}</h2>${(() => {
     if (!o.recent.length) return L`<div class="card muted">Intet endnu. Start med at oprette et filament fra kataloget.</div>`;
     // the same thing done to many spools at once (e.g. an import) becomes one line
     const g = [];
     for (const e of o.recent) {
       const last = g[g.length - 1];
-      if (last && last.kind === e.kind && last.note === e.note && Math.abs(last.ts - e.ts) < 600) last.items.push(e);
-      else g.push({ kind: e.kind, note: e.note, ts: e.ts, items: [e] });
+      if (last && !e.fil && !last.fil && last.kind === e.kind && last.note === e.note && Math.abs(last.ts - e.ts) < 600) last.items.push(e);
+      else g.push({ kind: e.kind, note: e.note, ts: e.ts, fil: e.fil, items: [e] });
     }
     const line = (x) => {
       const e = x.items[0], many = x.items.length > 1;
+      if (e.fil) {   // a change to the filament itself: no K-box (it is about no single spool), the fields after the kind
+        const fl = filFields(e.changes || [], false), more = fl.length > 3 ? " …" : "";
+        return `<div class="lrow latest"><span class="muted small nowrap when">${esc(filWhen(e.ts))}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${sw(e.color)} <a href="#/filament/${e.filament_id}" style="color:inherit">${esc(e.brand)} ${esc(e.name)}</a></span><span class="small nowrap what">${esc(FIL_KIND[e.kind] || e.kind)}${fl.length ? ` <span class="muted">– ${fl.slice(0, 3).join(", ")}${more}</span>` : ""}</span></div>`;
+      }
       const what = many ? `<b>${L`${x.items.length} ruller`}</b> <span class="small kgroup">${x.items.slice(0, 4).map((i) => `<a href="#/spool/${i.spool_id}">${kcode(i.code, "sm")}</a>`).join(" ")}${x.items.length > 4 ? ` <span class="muted">…</span>` : ""}</span>`
         : `${sw(e.color)} <a href="#/spool/${e.spool_id}">${kcode(e.code, "sm")}</a> ${esc(e.brand)} ${esc(e.name)}`;
       const when = new Date(e.ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -813,6 +817,26 @@ const tapeCol = (st, fix) => st && st.tape_color ? ` · <span class="tapesw" sty
 const AI_LBL = () => Object.fromEntries([...FFORM.map(([k, l]) => [k, l]), ["tags", L("Egenskaber")], ["link", L("Link og pris")]]);
 const aiVal = (k, v) => k === "color" ? `<span class="sw" style="background:${esc(v)}"></span> ${esc(v)}` : k === "diameter" ? `${(+v).toLocaleString(LOCALE)} mm` : esc(Array.isArray(v) ? v.join(", ") : v);
 
+// the filament's own history: which fields changed, and by whom – short names, the old → new value where it is short
+const FNAME = { brand: L("mærke"), name: L("navn"), type: L("materiale"), color: L("farve"), colors2: L("farve"), diameter: L("diameter"), density: L("densitet"),
+  nozzle_min: L("dyse"), nozzle_max: L("dyse"), bed_min: L("bord"), bed_max: L("bord"), chamber: L("kammer"), chamber_min: L("kammer"), chamber_max: L("kammer"),
+  preheat: L("forvarmning"), dry_temp: L("tørring"), dry_time: L("tørring"), shore_a: L("hårdhed"), shore_d: L("hårdhed"), nominal_g: L("vægt pr. rulle"),
+  empty_g: L("tom spole"), gtin: "EAN", low_g: L("advarsel"), notes: L("noter"), tags: L("egenskaber"), catalog_slug: L("katalog"), link: L("link"), price: L("pris") };
+const FIL_KIND = { create: L("Oprettet"), edit: L("Rettet"), ai: L("Opdateret med AI") };
+const FIL_SRC = { you: L("Dig"), ai: "AI", catalog: L("Kataloget"), partdb: "Part-DB", scan: "Scan", shop: L("Butik") };
+const filFields = (ch, vals) => [...new Map(ch.map((x) => {
+  const n = FNAME[x.k] || x.k, show = vals && (x.k === "price" || (x.k !== "notes" && x.k !== "link" && x.k !== "color" && x.k !== "colors2" && x.k !== "tags" && (x.new || "").length <= 14 && (x.old || "").length <= 14));
+  return [n, show && (x.old || x.new) ? `${n} ${esc(x.old ?? "–")} → ${esc(x.new ?? "–")}` : x.k === "link" && !x.new && x.old ? L`link fjernet` : n];
+})).values()];
+const filWhen = (ts) => new Date(ts * 1000).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function filHist(h) {
+  if (!h.length) return "";
+  return L`<h2>Historik for filamentet</h2><div class="card" style="padding:.3rem .8rem">${h.map((e) => {
+    const what = e.kind === "create" ? (e.src === "catalog" ? L("fra kataloget") : e.src === "partdb" ? L("fra Part-DB") : "") : filFields(e.changes || [], true).join(", ");
+    return `<div class="lrow"><span class="muted small nowrap when">${esc(filWhen(e.ts))}</span><span class="grow" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(FIL_KIND[e.kind] || e.kind)}${what ? ` <span class="muted">– ${what}</span>` : ""}</span><span class="small muted nowrap">${esc(FIL_SRC[e.src] || "")}</span></div>`;
+  }).join("")}</div>`;
+}
+
 function editFilament(f, opts = {}) {
   f = f || { diameter: 1.75, color: "#888888" };
   let aiLinks = [];
@@ -825,7 +849,8 @@ function editFilament(f, opts = {}) {
     <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (form) => {
     const b = {}; FFORM.forEach(([k]) => (b[k] = form[k].value)); b.tags = form.tags.value; b.notes = form.notes.value;
-    const addLink = async (id) => { for (const l of aiLinks) await post(`/api/filaments/${id}/links`, l).catch(() => {}); };
+    b._src = $$(".aifilled", form).length || aiLinks.length ? "ai" : "you";      // the filament's history says who filled it in
+    const addLink = async (id) => { for (const l of aiLinks) await post(`/api/filaments/${id}/links`, { ...l, _src: "ai" }).catch(() => {}); };
     if (f.id) { await run(() => put(`/api/filaments/${f.id}`, b), L("Gemt")); await addLink(f.id); render(); }
     else {
       const r = await run(() => post("/api/filaments", b), L("Oprettet")); await addLink(r.id); go(`#/filament/${r.id}`);
@@ -932,7 +957,8 @@ route("filament", async ([id]) => {
 
   <div class="card"><h3 class="chead">Billeder</h3>${f.images.length ? `<div class="thumbs">${f.images.map((i, n) => `<figure><a href="${esc(i.src)}" target="_blank"><img src="${esc(i.src)}" loading="lazy" alt=""></a>${n ? L`<button class="sm tmain" data-im="${i.id}">Gør til hoved</button>` : L`<span class="pill acc tmain">★ Hovedbillede</span>`}<button class="sm del tdel" data-di="${i.id}" title="${esc(L("Slet"))}">✕</button></figure>`).join("")}</div>` : L`<div class="muted small">Ingen billeder endnu.</div>`}
     <div class="row cbtns"><label class="btn sm">📷 Upload billede<input type="file" id="upl" accept="image/*" multiple hidden></label><button class="sm" id="addU">🔗 Billede fra adresse</button><button class="sm" id="getImg" title="${esc(L("Henter billedet fra producentens egen side – ellers fra en forhandler, du har link til"))}">🌐 Hent fra producenten</button></div></div>
-  </div>`;
+  </div>
+  ${filHist(f.history || [])}`;
 
   $("#edit").onclick = () => editFilament(f);
   if ($("#edit2")) $("#edit2").onclick = () => editFilament(f);

@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS spools(
   id INTEGER PRIMARY KEY, filament_id INTEGER NOT NULL REFERENCES filaments(id), location_id INTEGER REFERENCES locations(id),
   nfc_uid TEXT UNIQUE, remaining_g REAL, empty_g REAL, gross_g REAL, status TEXT DEFAULT 'active',
   opened_at TEXT, dried_at TEXT, price REAL, notes TEXT DEFAULT '', slot TEXT DEFAULT '', led INTEGER, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS fil_events(
+  id INTEGER PRIMARY KEY, filament_id INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE, ts REAL,
+  kind TEXT, src TEXT DEFAULT '', changes TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, spool_id INTEGER NOT NULL REFERENCES spools(id) ON DELETE CASCADE, ts REAL,
   kind TEXT, delta_g REAL, remaining_g REAL, note TEXT DEFAULT '', job_id INTEGER);
@@ -2371,6 +2374,8 @@ def filament_out(c, f, deep=False):
         f["links"] = rows(c.execute("SELECT * FROM links WHERE filament_id=? ORDER BY kind, id", (f["id"],)))
         f["spools"] = [spool_out(c, s) for s in c.execute(
             "SELECT * FROM spools WHERE filament_id=? ORDER BY status='active' DESC, id", (f["id"],)).fetchall()]
+        f["history"] = [dict(h, changes=json.loads(h["changes"] or "[]")) for h in
+                        rows(c.execute("SELECT * FROM fil_events WHERE filament_id=? ORDER BY ts DESC, id DESC LIMIT 200", (f["id"],)))]
     return f
 
 
@@ -2395,6 +2400,37 @@ def filament(fid: int):
         return filament_out(c, f, deep=True)
 
 
+FIL_SRC = {"you", "ai", "catalog", "partdb", "scan", "shop"}
+
+
+def _fil_log(c, fid, kind, src, changes=()):
+    """The filament's own history (Filament page, and 'Latest' on the Overview): created, or which fields changed and
+    by whom (you or the AI). Saves made close together by the same hand – the form, then its links – become one line;
+    what happens right after the filament was created belongs to the creation."""
+    src = src if src in FIL_SRC else "you"
+    changes = [dict(x, old=None if x.get("old") in (None, "") else str(x["old"])[:60], new=None if x.get("new") in (None, "") else str(x["new"])[:60])
+               for x in changes]
+    last = one(c, "SELECT * FROM fil_events WHERE filament_id=? ORDER BY ts DESC, id DESC LIMIT 1", fid)
+    if kind != "create":
+        if not changes:
+            return
+        if last and now() - last["ts"] < 120 and (last["kind"] == "create" or last["src"] == src):
+            if last["kind"] == "create":
+                return
+            old = json.loads(last["changes"] or "[]")
+            for ch in changes:
+                hit = next((o for o in old if o["k"] == ch["k"]), None)
+                if hit:
+                    hit["new"] = ch["new"]
+                else:
+                    old.append(ch)
+            c.execute("UPDATE fil_events SET ts=?, kind=?, changes=? WHERE id=?",
+                      (now(), "ai" if src == "ai" or last["kind"] == "ai" else "edit", json.dumps(old), last["id"]))
+            return
+        kind = "ai" if src == "ai" else "edit"
+    c.execute("INSERT INTO fil_events(filament_id,ts,kind,src,changes) VALUES(?,?,?,?,?)", (fid, now(), kind, src, json.dumps(list(changes))))
+
+
 def _save_filament(c, data, fid=None):
     vals = {k: clean_field(k, data[k]) for k in F_FIELDS if k in data}
     if "tags" in data:
@@ -2407,8 +2443,13 @@ def _save_filament(c, data, fid=None):
         vals["created"] = now()
         ks = list(vals)
         cur = c.execute(f"INSERT INTO filaments({','.join(ks)}) VALUES({','.join('?' * len(ks))})", [vals[k] for k in ks])
+        _fil_log(c, cur.lastrowid, "create", data.get("_src") or "you")
         return cur.lastrowid
+    before = one(c, "SELECT * FROM filaments WHERE id=?", fid) or {}
+    norm = lambda v: "" if v in (None, "", "[]") else str(v)
+    changes = [{"k": k, "old": before.get(k), "new": v} for k, v in vals.items() if k != "updated" and norm(before.get(k)) != norm(v)]
     c.execute(f"UPDATE filaments SET {','.join(k + '=?' for k in vals)} WHERE id=?", [*vals.values(), fid])
+    _fil_log(c, fid, "edit", data.get("_src") or "you", changes)
     return fid
 
 
@@ -2454,7 +2495,7 @@ def filament_create(body: dict = Body(...)):
                     "preheat": p.get("preheat_temperature"), "dry_temp": p.get("drying_temperature"),
                     "dry_time": p.get("drying_time"), "shore_a": p.get("hardness_shore_a"),
                     "shore_d": p.get("hardness_shore_d"), "nominal_g": pk.get("w"), "empty_g": pk.get("empty"),
-                    "gtin": pk.get("gtin")}
+                    "gtin": pk.get("gtin"), "_src": body.get("_src") or "catalog"}
             fid = _save_filament(c, data)
             for i, u in enumerate(m.get("photos", [])):
                 c.execute("INSERT INTO images(filament_id,url,sort,created) VALUES(?,?,?,?)", (fid, u, i, now()))
@@ -2681,6 +2722,8 @@ def link_add(fid: int, body: dict = Body(...)):
             raise HTTPException(404, "Filament findes ikke")
         cur = c.execute("INSERT INTO links(filament_id,kind,label,url,price,currency,created) VALUES(?,?,?,?,?,?,?)",
                         (fid, kind, label, url, price, _cur(body.get("currency")), now()))
+        _fil_log(c, fid, "edit", body.get("_src") or "you", [{"k": "link", "new": label}] +
+                 ([{"k": "price", "new": f"{price:g} {_cur(body.get('currency'))}"}] if price is not None else []))
         f = one(c, "SELECT brand, name FROM filaments WHERE id=?", fid)
     learned = False
     if kind in ("buy", "product") and f and f["brand"] and not any(m["brand"].lower() == f["brand"].lower() for m in catalog()["materials"]):
@@ -2704,15 +2747,23 @@ def link_update(lid: int, body: dict = Body(...)):
             l["price"] = clean_field("density", body["price"])
         if l["kind"] not in LINK_KINDS:
             l["kind"] = "buy"
+        was = one(c, "SELECT * FROM links WHERE id=?", lid)
         c.execute("UPDATE links SET kind=?,label=?,url=?,price=?,currency=? WHERE id=?",
                   (l["kind"], l["label"], l["url"], l["price"], l["currency"], lid))
+        pr = lambda x: f"{x['price']:g} {x['currency'] or ''}".strip() if x.get("price") is not None else None
+        ch = ([{"k": "price", "old": pr(was), "new": pr(l)}] if pr(was) != pr(l) else []) + \
+             ([{"k": "link", "old": was["label"], "new": l["label"]}] if (was["url"], was["label"], was["kind"]) != (l["url"], l["label"], l["kind"]) else [])
+        _fil_log(c, l["filament_id"], "edit", body.get("_src") or "you", ch)
     return {"ok": True}
 
 
 @app.delete("/api/links/{lid}")
 def link_delete(lid: int):
     with tx() as c:
+        was = one(c, "SELECT * FROM links WHERE id=?", lid)
         c.execute("DELETE FROM links WHERE id=?", (lid,))
+        if was:
+            _fil_log(c, was["filament_id"], "edit", "you", [{"k": "link", "old": was["label"]}])
     return {"ok": True}
 
 
@@ -5727,6 +5778,13 @@ def overview():
             JOIN filaments f ON f.id=s.filament_id ORDER BY e.ts DESC LIMIT 12"""))
         for r in recent:
             r["code"] = spool_code(r["spool_id"])
+        # the filaments' own changes (price, link, data – by you or the AI) in the same list; their creation is left out
+        # here, it comes with the spool that is made from it
+        fr = rows(c.execute("""SELECT e.*, f.brand, f.name, f.color FROM fil_events e JOIN filaments f ON f.id=e.filament_id
+            WHERE e.kind != 'create' ORDER BY e.ts DESC LIMIT 12"""))
+        for r in fr:
+            r["fil"], r["changes"] = True, json.loads(r["changes"] or "[]")
+        recent = sorted(recent + fr, key=lambda r: r["ts"] or 0, reverse=True)[:12]
         return {"types": types, "total": tot, "low": low, "nearly_empty": nearly, "recent": recent,
                 "filaments": one(c, "SELECT COUNT(*) n FROM filaments")["n"]}
 
@@ -6985,15 +7043,16 @@ def partdb_import(body: dict = Body(...)):
         with tx() as c:
             if m:
                 pm = it.get("params") or {}
-                r = filament_create({"catalog_slug": m["slug"], "from_catalog": True, "allow_duplicate": True,
+                r = filament_create({"catalog_slug": m["slug"], "from_catalog": True, "allow_duplicate": True, "_src": "partdb",
                                      "prefer_d": pm.get("diameter"), "prefer_w": pm.get("nominal_g")})
                 fid = r["id"]
             else:
-                fid = _save_filament(c, {"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", "")})
+                fid = _save_filament(c, {"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", ""), "_src": "partdb"})
         with tx() as c:
             data = {k: v for k, v in (it.get("params") or {}).items() if k in F_FIELDS}
             note = (it.get("description") or "").strip()
             data["notes"] = (note + "\n" if note else "") + f"[Part-DB #{it.get('partdb_id')}]"
+            data["_src"] = "partdb"
             if not m:
                 data.update({"brand": it.get("brand", ""), "name": it.get("name", ""), "type": it.get("type", "")})
             _save_filament(c, data, fid)
