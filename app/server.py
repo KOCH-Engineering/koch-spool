@@ -7235,7 +7235,7 @@ def ai_settings():
     with tx() as c:
         mgmt_set = bool(_meta(c, "openrouter_mgmt_key") or os.environ.get("OPENROUTER_MGMT_KEY"))
     return {"key_set": bool(key), "key_from_env": from_env, "mgmt_set": mgmt_set, "model": model or _ai_default(rec), "default": _ai_default(rec),
-            "model_web": model_web or dweb, "default_web": dweb,
+            "model_web": model_web or dweb, "default_web": dweb, "fav_shops": _fav_shops(),
             "recommended": [strip(m) for m in rec],
             "all": [strip(m) for m in sorted(models, key=lambda m: m["id"]) if m["id"] not in rec_ids],
             "est_tokens": AI_EST}
@@ -7295,6 +7295,15 @@ def ai_settings_set(body: dict = Body(...)):
             if not re.fullmatch(r"[A-Za-z0-9_\-\.]{20,200}", k):
                 raise HTTPException(400, "Det ligner ikke en OpenRouter-nøgle (den starter med sk-or-)")
             _set_meta(c, "openrouter_key", k)
+        if "fav_shops" in body:
+            out = []
+            for d in (body.get("fav_shops") or [])[:12]:
+                d = _shop_domain(d)
+                if not d:
+                    raise HTTPException(400, "~Skriv butikkens adresse, fx www.butik.dk")
+                if d not in out:
+                    out.append(d)
+            _set_meta(c, "fav_shops", json.dumps(out))
         for f, mk in (("model", "openrouter_model"), ("model_web", "openrouter_model_web")):
             if f in body:
                 m = str(body.get(f) or "").strip()
@@ -7303,6 +7312,22 @@ def ai_settings_set(body: dict = Body(...)):
                 _set_meta(c, mk, m)
     applog("ai", "AI-indstillinger gemt")
     return ai_settings()
+
+
+def _shop_domain(v):
+    """A shop as the user types it ("https://www.prusa3d.com/da/", "prusa3d.com") → its bare domain, or '' if it isn't one."""
+    d = re.sub(r"^https?://", "", str(v or "").strip().lower()).split("/")[0].split("?")[0]
+    d = re.sub(r"^www\.", "", d)
+    return d if re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,24}", d) and len(d) <= 80 else ""
+
+
+def _fav_shops():
+    """The user's favourite shops (Settings → Sources and AI): searched on every AI look-up, listed first."""
+    with tx() as c:
+        try:
+            return [d for d in json.loads(_meta(c, "fav_shops") or "[]") if _shop_domain(d)]
+        except ValueError:
+            return []
 
 
 AI_FIELDS = {"brand": "string", "name": "string", "type": "string", "color": "string", "diameter": "number", "density": "number",
@@ -7334,6 +7359,9 @@ each with url, shop (the shop's name), price + currency and net_g (net filament 
 Include the brand's own web shop and printer makers' shops (e.g. Prusa) when they sell it. Shops that sell to the user's country come first.
 sources: the URLs you used. field_sources: for every field you filled in, {"field": <key>, "url": <the page it came from>}.
 Never combine facts from pages about different products (e.g. "PETG" and "PETG-Basic", or another colour or weight) – if pages disagree, keep the one that matches the product exactly."""
+AI_FAV_RULE = ("\nThe web results are ONLY from the user's favourite shops. Put in offers every page among them that sells THIS exact product "
+               "(same material, colour and diameter; any spool size), with its price, currency and net weight as shown there. "
+               "Fill the other fields only from what those pages state.")
 AI_SHOP_RULE = ("\nThis time find a SHOP that sells exactly this filament, with its price – not the brand's own page unless it sells it with a price. "
                 "price + currency as on that shop page, product_url = that shop page, nominal_g = the net weight of the spool sold there. "
                 "Return null for anything the shop page does not show.")
@@ -7388,8 +7416,8 @@ def _ai_call(key, model, messages, web):
     """Ask the model for the record. Not every provider takes the same JSON options, so step down:
     strict JSON schema → plain JSON mode → JSON asked for in the prompt only."""
     base = {"model": model, "messages": messages, "temperature": 0}
-    if web:
-        base["plugins"] = [{"id": "web", "max_results": 5}]
+    if web:   # web=True: search the whole web; a list of domains: search only those shops (the user's favourites)
+        base["plugins"] = [{"id": "web", "max_results": 5} | ({"include_domains": list(web), "max_results": 8} if isinstance(web, (list, tuple)) else {})]
     hinted = [dict(m, content=m["content"] + AI_JSON_HINT) if m["role"] == "system" else m for m in messages]
     tries = [("json_schema", dict(base, response_format={"type": "json_schema", "json_schema": {"name": "filament", "strict": True, "schema": AI_SCHEMA}})),
              ("json_object", dict(base, messages=hinted, response_format={"type": "json_object"})),
@@ -7507,6 +7535,20 @@ def ai_filament(body: dict = Body(...)):
     else:
         model = model or _ai_default(_ai_recommended(models or _ai_model_list()))
     t0 = time.time()
+    # the user's favourite shops are searched on every look-up, in parallel with the main search – only their pages
+    favs = [d for d in _fav_shops() if not (url and d in url)]
+    fav_q = " ".join(x for x in (str(hint.get("brand") or ""), str(hint.get("name") or "")) if x).strip() or ("" if url else q)
+    fav_job = None
+    if favs and fav_q:
+        fav_model = model_web or model
+        if not fav_model or not web:
+            ms = models or _ai_model_list()
+            fav_model = model_web or _ai_default_web(ms, _ai_recommended(ms))
+        import concurrent.futures as _cf
+        fav_pool = _cf.ThreadPoolExecutor(max_workers=1)
+        fav_job = fav_pool.submit(_ai_call, key, fav_model, [{"role": "system", "content": AI_PROMPT + AI_FAV_RULE},
+                                                             {"role": "user", "content": f"{fav_q[:160]} filament" + (f" {ean}" if ean else "")}], favs)
+        fav_pool.shutdown(wait=False)
     try:
         data, usage = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT}, {"role": "user", "content": ask}], web)
     except HTTPException as e:
@@ -7515,10 +7557,26 @@ def ai_filament(body: dict = Body(...)):
                       (time.time(), model, int(web), "link" if url else "ean" if ean else "name", round(time.time() - t0, 1), str(e.detail)[:200]))
         raise
     fields = _ai_clean(data)
-    shop_src = []
+    shop_src, fav_offers = [], []
+    if fav_job:
+        try:
+            dF, uF = fav_job.result(timeout=90)
+            fav_offers = [o for o in (dF.get("offers") or []) if isinstance(o, dict) and any(d in str(o.get("url") or "") for d in favs)]
+            fF = _ai_clean(dF)
+            for k in ("nominal_g", "empty_g", "gtin"):              # facts a favourite shop states, where the main search had none
+                if fF.get(k) not in (None, "") and fields.get(k) in (None, ""):
+                    fields[k] = fF[k]
+                    fs = next((x for x in dF.get("field_sources") or [] if isinstance(x, dict) and x.get("field") == k), None)
+                    if fs:
+                        data.setdefault("field_sources", []).append(fs)
+            if isinstance(usage.get("cost"), (int, float)) and isinstance(uF.get("cost"), (int, float)):
+                usage["cost"] += uF["cost"]
+            applog("ai", f"Foretrukne butikker ({', '.join(favs)}) for '{fav_q[:80]}': " + (", ".join(f"{o.get('shop') or o.get('url')} {o.get('price')} {o.get('currency') or ''}".strip() for o in fav_offers) or "intet fundet"))
+        except Exception as e:  # noqa: BLE001
+            applog("ai", f"Søgningen i de foretrukne butikker fejlede: {getattr(e, 'detail', e)}", "warn")
     # A web search often stops at the maker's own page, which seldom shows a price (FiberThree, Polymaker …). Then ask once
     # more, for a shop that sells it: the web plugin searches on the user message, so that message is a short shop query.
-    if web and fields.get("price") is None and not ean:
+    if web and fields.get("price") is None and not ean and not any(isinstance(o.get("price"), (int, float)) for o in fav_offers):
         who = " ".join(x for x in (fields.get("brand") or hint.get("brand") or "", fields.get("name") or hint.get("name") or q) if x).strip()
         try:
             d2, u2 = _ai_call(key, model, [{"role": "system", "content": AI_PROMPT + AI_SHOP_RULE},
@@ -7550,7 +7608,7 @@ def ai_filament(body: dict = Body(...)):
         fields["product_url"] = url
     src = ([s for s in (data.get("sources") or []) if isinstance(s, str) and s.startswith("http")][:6] + shop_src) or ([url] if url else [])
     offers, seen = [], set()
-    for o in [{"url": fields.get("product_url"), "shop": "", "price": fields.get("price"), "currency": fields.get("currency"), "net_g": fields.get("nominal_g")}] + list(data.get("offers") or []):
+    for o in fav_offers + [{"url": fields.get("product_url"), "shop": "", "price": fields.get("price"), "currency": fields.get("currency"), "net_g": fields.get("nominal_g")}] + list(data.get("offers") or []):
         if not isinstance(o, dict) or not str(o.get("url") or "").startswith("http"):
             continue
         u = re.sub(r"[?#].*$", "", str(o["url"])).rstrip("/")
@@ -7561,7 +7619,12 @@ def ai_filament(body: dict = Body(...)):
         g = o.get("net_g") if isinstance(o.get("net_g"), (int, float)) and 50 <= o["net_g"] <= 20000 else None
         offers.append({"url": str(o["url"]), "shop": str(o.get("shop") or "")[:60] or re.sub(r"^https?://(www\.)?([^/]+).*", r"\2", u),
                        "price": pr, "currency": (str(o.get("currency") or "").upper()[:3] or None) if pr is not None else None, "net_g": g})
-    offers = offers[:6]
+    fav_of = lambda u: next((d for d in favs if re.search(r"(^|[/.])" + re.escape(d) + r"([/:]|$)", re.sub(r"^https?://", "", u))), None)
+    for o in offers:
+        o["fav"] = bool(fav_of(o["url"]))
+    offers = sorted(offers, key=lambda o: not o["fav"])[:8]
+    got = {fav_of(o["url"]) for o in offers}
+    offers += [{"url": "", "shop": d, "price": None, "currency": None, "net_g": None, "fav": True, "none": True} for d in favs if d not in got and fav_job]
     fsrc = {}
     for x in data.get("field_sources") or []:
         if isinstance(x, dict) and str(x.get("url", "")).startswith("http") and x.get("field") in list(AI_FIELDS) + ["tags"]:

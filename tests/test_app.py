@@ -1247,3 +1247,29 @@ def test_ai_lists_every_shop_offer(srv, monkeypatch):
     o = out["offers"]
     assert [x["shop"] for x in o] == ["3dgbire.com", "Prusa Research"]           # same page once, the maker page without price and bad urls left out
     assert o[1]["price"] == 34.99 and o[1]["currency"] == "EUR" and o[1]["net_g"] == 500
+
+
+def test_favourite_shops_are_always_searched_and_listed_first(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "openai/y-mini", "name": "Y mini", "created": 1, "cost": 0.002, "ctx": 100000}])
+    cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"})
+    assert cl.put("/api/ai", json={"fav_shops": ["nope"]}).status_code == 400
+    r = cl.put("/api/ai", json={"fav_shops": ["https://www.prusa3d.com/da/", "3deksperten.dk", "prusa3d.com"]}).json()
+    assert r["fav_shops"] == ["prusa3d.com", "3deksperten.dk"]
+    calls = []
+
+    def fake(key, model, msgs, web):
+        calls.append(web)
+        if isinstance(web, list):            # only the favourites' pages
+            return {"offers": [{"url": "https://www.prusa3d.com/product/fiberthree-f3-pa-gf30-pro-500g/", "shop": "Prusa Research", "price": 34.99, "currency": "EUR", "net_g": 500},
+                               {"url": "https://elsewhere.test/x", "shop": "Elsewhere", "price": 1, "currency": "EUR", "net_g": 500}], "nominal_g": 500}, {"cost": 0.01}
+        return {"brand": "FiberThree", "maker_url": "https://www.fiberthree.de/p", "offers": [
+            {"url": "https://3dmensionals.de/p", "shop": "3Dmensionals", "price": 109.4, "currency": "EUR", "net_g": 500}]}, {"cost": 0.03}
+    monkeypatch.setattr(s, "_ai_call", fake)
+    out = cl.post("/api/ai/filament", json={"q": "", "current": {"brand": "FiberThree", "name": "F3 PA-GF30 Pro"}} | {"q": "FiberThree F3 PA-GF30 Pro"}).json()
+    assert ["prusa3d.com", "3deksperten.dk"] in calls
+    o = out["offers"]
+    assert o[0]["shop"] == "Prusa Research" and o[0]["fav"] and o[0]["price"] == 34.99
+    assert any(x["shop"] == "3deksperten.dk" and x.get("none") for x in o)          # searched, not found there – still shown
+    assert not any("elsewhere" in x["url"] for x in o) and out["fields"]["nominal_g"] == 500
+    assert abs(out["cost"] - 0.04) < 1e-9

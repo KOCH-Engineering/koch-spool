@@ -872,26 +872,33 @@ function editFilament(f, opts = {}) {
     catch (e) { res.innerHTML = `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(e.message)}${/Indstillinger|Settings/.test(e.message) ? ` <a href="#/settings?tab=kilder" data-close>${L("Åbn Indstillinger")}</a>` : ""}</div>`; $$("[data-close]", res).forEach((a) => (a.onclick = () => $("#dlg").close())); return; }
     finally { btn.disabled = false; }
     const F = r.fields, lbl = AI_LBL(), rows = [], FS = r.field_sources || {};
-    const dom = (u) => u ? `<div class="aisrc">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</div>` : "";
+    const host = (u) => (u || "").replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2");
     const cur = (k) => k === "tags" ? form.tags.value : (form[k] ? form[k].value : "");
+    // 1) where it was found: every shop with its price and spool size (favourites first, also "not found there"), and the maker's page
+    const OF = r.offers || (F.product_url ? [{ url: F.product_url, shop: "", price: F.price ?? null, currency: F.currency || null, net_g: F.nominal_g ?? null }] : []);
+    const firstP = OF.findIndex((o) => o.price != null && !o.none);
+    const place = (cb, name, extra, price, size) => `<div class="aiplace">${cb}<span class="ap-n">${name}${extra ? ` <span class="muted ap-x">· ${extra}</span>` : ""}</span><span class="ap-p">${price}</span><span class="ap-g muted">${size}</span></div>`;
+    const places = OF.map((o, i) => o.none
+      ? place(`<input type="checkbox" disabled>`, `<span class="muted">★ ${esc(o.shop)}</span>`, "", `<span class="muted">${L("ikke fundet der")}</span>`, "")
+      : place(`<input type="checkbox" data-ai="offer" data-i="${i}" ${i === firstP ? "checked" : ""}>`, `<a href="${esc(o.url)}" target="_blank" rel="noopener">${o.fav ? "★ " : ""}${esc(o.shop || host(o.url))} ↗</a>`,
+          o.fav ? L("foretrukken") : "", o.price != null ? `<b>${esc(Number(o.price).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} ${esc(o.currency || "")}</b>` : `<span class="muted">${L("ingen pris")}</span>`, o.net_g ? gr(o.net_g) : ""));
+    if (F.maker_url && !OF.some((o) => o.url === F.maker_url)) places.push(place(`<input type="checkbox" data-ai="maker" checked>`, `<a href="${esc(F.maker_url)}" target="_blank" rel="noopener">${esc(host(F.maker_url))} ↗</a>`, L("producentens side"), `<span class="muted">${L("ingen pris")}</span>`, ""));
+    // 2) one overview of the fields – each suggestion with the page it came from
     for (const k of [...FFORM.map(([k]) => k), "tags"]) {
       if (F[k] == null) continue;
       const now = cur(k), sug = Array.isArray(F[k]) ? F[k].join(", ") : String(F[k]);
       const same = k === "diameter" ? parseFloat(now) === parseFloat(sug) : now.toLowerCase() === sug.toLowerCase();
       if (same) continue;
-      rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b>${dom(FS[k])}</td></tr>`);
+      rows.push(`<tr><td><input type="checkbox" data-ai="${k}" ${now && !(k === "color" && /^#888888$/i.test(now)) ? "" : "checked"}></td><td class="muted">${esc(lbl[k] || k)}</td><td class="muted">${now ? aiVal(k, now) : "–"}</td><td><b>${aiVal(k, F[k])}</b></td><td class="muted aifrom">${FS[k] ? `<a href="${esc(FS[k])}" target="_blank" rel="noopener">${esc(host(FS[k]))}</a>` : ""}</td></tr>`);
     }
-    if (F.maker_url && F.maker_url !== F.product_url) rows.push(`<tr><td><input type="checkbox" data-ai="maker" checked></td><td class="muted">${L("Producentens side")}</td><td class="muted">–</td><td><a href="${esc(F.maker_url)}" target="_blank" rel="noopener">${esc(F.maker_url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a></td></tr>`);
-    // every shop that sells it, each with its own price and spool size – the first with a price is ticked
-    const OF = r.offers || (F.product_url ? [{ url: F.product_url, shop: "", price: F.price ?? null, currency: F.currency || null, net_g: F.nominal_g ?? null }] : []);
-    const firstP = OF.findIndex((o) => o.price != null);
-    OF.forEach((o, i) => rows.push(`<tr><td><input type="checkbox" data-ai="offer" data-i="${i}" ${i === firstP ? "checked" : ""}></td><td class="muted">${i === 0 || !rows.some((x) => x.includes('data-ai="offer"')) ? lbl.link : ""}</td><td class="muted">–</td><td><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.shop || o.url.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))} ↗</a>${o.price != null ? ` · <b>${esc(String(o.price))} ${esc(o.currency || "")}</b>` : ` · <span class="muted">${L("ingen pris")}</span>`}${o.net_g ? ` <span class="muted">· ${gr(o.net_g)}</span>` : ""}</td></tr>`));
-    const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https?:\/\/(www\.)?([^/]+).*/, "$2"))}</a>`).join(", ");
+    const src = r.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a>`).join(", ");
     const warn = (r.warnings || []).map((w) => `<div class="issue warn" style="margin-top:var(--sp-2)">${esc(LS(w))}</div>`).join("");
-    res.innerHTML = warn + (rows.length
-      ? `<table class="aitab"><tr><th></th><th>${L("Felt")}</th><th>${L("Nu")}</th><th>${L("Forslag")}</th></tr>${rows.join("")}</table>
-        <div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${src ? L`Kilde: ${src}` : ""} · ${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
-        <div class="muted" style="margin-top:var(--sp-1)">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}</div>`
+    const nPl = OF.filter((o) => !o.none).length + (F.maker_url && !OF.some((o) => o.url === F.maker_url) ? 1 : 0);
+    res.innerHTML = warn + (rows.length || places.length
+      ? `${places.length ? `<h4 class="aih">${L("Fundet hos")} <span class="muted">· ${nPl === 1 ? L("1 sted") : L`${nPl} steder`}</span></h4><div class="aiplaces">${places.join("")}</div>` : ""}
+        ${rows.length ? `<h4 class="aih">${L("Parametre")}</h4><table class="aitab"><tr><th></th><th>${L("Felt")}</th><th>${L("Nu")}</th><th>${L("Forslag")}</th><th>${L("Fra")}</th></tr>${rows.join("")}</table>` : ""}
+        <div class="row" style="margin-top:var(--sp-2)"><button type="button" class="sm pri" id="aiUse">${L("Brug valgte")}</button><span class="muted">${esc(r.model)}${r.cost != null ? ` · $${(+r.cost).toFixed(4)}` : ""}</span></div>
+        <div class="muted" style="margin-top:var(--sp-1)">${L("Tjek forslagene – AI'en kan tage fejl. Intet gemmes, før du trykker Gem.")}${src ? " " + L`Kilder: ${src}` : ""}</div>`
       : `<div class="muted" style="margin-top:var(--sp-2)">${L("Intet nyt fundet – felterne passer allerede, eller siden havde ikke oplysningerne.")} ${src}</div>`);
     if ((r.warnings || []).some((w) => /anden EAN|different EAN/.test(w))) $$("[data-ai]:checked", res).forEach((c) => (c.checked = false));   // probably another product: nothing ticked
     if ($("#aiUse")) $("#aiUse").onclick = () => {
@@ -2863,6 +2870,21 @@ const settingsPage = async () => {
       <div class="grid2 aimodels"><label class="f">${L("Opslag med link (læser siden)")}${sel("aiModel", a.model, a.default)}</label>
         <label class="f">${L("Websøgning (EAN eller navn)")}${sel("aiModelWeb", a.model_web, a.default_web)}</label></div>
       <div class="small muted" style="margin-top:var(--sp-1)">${a.recommended.length ? L`Websøgning skal skelne mellem lignende produkter og bruger derfor en stærkere model. Pris pr. opslag ved ca. ${a.est_tokens[0].toLocaleString(LOCALE)} tokens ind og ${a.est_tokens[1].toLocaleString(LOCALE)} ud; websøgning koster ca. $0,005–0,02 ekstra.` : L("Modellisten kunne ikke hentes fra OpenRouter lige nu.")}</div>`;
+    // favourite shops: searched on every look-up (only their pages), listed first in "Found at"
+    $("#aiBox").insertAdjacentHTML("beforeend", `<div class="favbox" style="margin-top:var(--sp-3)"><b>${L("Foretrukne butikker")}</b>
+      <div class="small muted" style="margin:.1rem 0 .4rem">${L("Søges altid med, når AI'en slår et filament op – og står øverst i Fundet hos")}</div>
+      <div class="favshops" id="favList"></div>
+      <form class="row" id="favAdd" style="margin-top:var(--sp-2);flex-wrap:nowrap"><input id="favIn" aria-label="${esc(L("Butikkens adresse"))}" style="max-width:18rem"><button class="sm">${L("+ Tilføj butik")}</button></form>
+      <div class="small muted" style="margin-top:.2rem">${L("Skriv butikkens adresse, fx prusa3d.com")}</div></div>`);
+    let favs = a.fav_shops || [];
+    const favDraw = () => {
+      $("#favList").innerHTML = favs.length ? favs.map((d, i) => `<span class="chip">★ ${esc(d)}<button type="button" data-fdel="${i}" title="${esc(L("Fjern"))}" aria-label="${esc(L("Fjern"))}">✕</button></span>`).join("")
+        : `<span class="small muted">${L("Ingen endnu")}</span>`;
+      $$("[data-fdel]").forEach((b) => (b.onclick = async () => { const r = await run(() => put("/api/ai", { fav_shops: favs.filter((_, j) => j !== +b.dataset.fdel) }), L("Gemt")); if (r) { favs = r.fav_shops; favDraw(); } }));
+    };
+    favDraw();
+    $("#favAdd").onsubmit = async (e) => { e.preventDefault(); const v = $("#favIn").value.trim(); if (!v) return;
+      const r = await run(() => put("/api/ai", { fav_shops: [...favs, v] }), L("Gemt")); if (r) { favs = r.fav_shops; $("#favIn").value = ""; favDraw(); } };
     api("/api/ai/stats").then((st) => {
       if (!st.items.length || !$("#aiBox")) return;
       const pct = (v) => v == null ? "–" : v + " %";
