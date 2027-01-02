@@ -921,7 +921,7 @@ function editFilament(f, opts = {}) {
 }
 
 route("filament", async ([id]) => {
-  const [f, comp] = await Promise.all([api(`/api/filaments/${id}`), api(`/api/filaments/${id}/printers`)]);
+  const [f, comp, pool] = await Promise.all([api(`/api/filaments/${id}`), api(`/api/filaments/${id}/printers`), poolStock()]);
   await locs();
   const links = { product: [], buy: [], datasheet: [], other: [] };
   f.links.forEach((l) => (links[l.kind] || links.other).push(l));
@@ -947,6 +947,7 @@ route("filament", async ([id]) => {
   <div class="hero"><div>${f.image ? `<img class="main" src="${esc(f.image)}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(f.color || "#ccc")}"></div></div>`}</div>
   <div><div class="row sp"><h1>${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</h1><div class="row"><button id="edit">Ret</button><button id="delF" class="del">Slet</button></div></div>
     <div class="row" style="margin:-.5rem 0 .8rem"><a class="pill acc" href="#/glossary?m=${encodeURIComponent(f.type || "")}" title="Hvad er ${esc(f.type || "")}?">${mt(f.type, "?")}</a>${shownTags(f.tags).map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    ${friendLine(friendHas(pool, f.brand, f.name))}
     ${matLine(f.type, f.name)}${missHtml}${printLine}
     <div class="card facts">
       <div><div class="muted small">På lager</div><div class="big">${gr(f.remaining_g)}</div><div class="small muted">${f.spools_active} aktive ruller${f.low_g ? L` · advarsel under ${gr(f.low_g)}` : ""}</div></div>
@@ -1502,12 +1503,13 @@ route("catalog", async (_, q) => {
 });
 
 async function catalogItem(slug, pk) {
-  const [m] = await Promise.all([api(`/api/catalog/item/${encodeURIComponent(slug)}`), locs()]);
+  const [m, , pool] = await Promise.all([api(`/api/catalog/item/${encodeURIComponent(slug)}`), locs(), poolStock()]);
   const p = m.props || {};
   app.innerHTML = L`<p class="small"><a href="javascript:history.back()">← Tilbage</a></p>
   <div class="hero"><div>${m.photos[0] ? `<img class="main" src="${esc(m.photos[0])}" alt="">` : `<div class="ph"><div class="disc" style="background:${esc(m.color || "#ccc")}"></div></div>`}</div>
   <div><h1>${sw(m.color)} ${esc(m.brand)} ${esc(m.name)}</h1>
     <div class="row" style="margin:-.5rem 0 .8rem"><span class="pill acc">${mt(m.type)}</span>${shownTags(m.tags).map((t) => `<span class="pill">${esc(tagName(t))}</span>`).join(" ")}</div>
+    ${friendLine(friendHas(pool, m.brand, m.name))}
     <div class="card"><dl class="kv"><dt>Dyse</dt><dd>${range(p.min_print_temperature, p.max_print_temperature)}</dd><dt>Plade</dt><dd>${range(p.min_bed_temperature, p.max_bed_temperature)}</dd>
       <dt>Kammer</dt><dd>${p.chamber_temperature ? p.chamber_temperature + " °C" : range(p.min_chamber_temperature, p.max_chamber_temperature)}</dd><dt>Tørring</dt><dd>${p.drying_temperature ? p.drying_temperature + " °C" + (p.drying_time ? " · " + p.drying_time + " min" : "") : "–"}</dd><dt>Densitet</dt><dd>${p.density ?? "–"}</dd></dl></div>
     <h2>Pakning</h2><form id="cf"><div class="list">${m.packages.map((x, i) => `<label class="item"><input type="radio" name="pk" value="${i}" ${i === pk ? "checked" : ""}><div class="grow"><b>${gr(x.w)}</b> ${esc(x.spool || "")}${x.empty ? L` · tom spole ${gr(x.empty)}` : ""}<div class="small muted">${x.price ? esc(money(x.price, x.currency)) + " · " : ""}EAN ${esc(x.gtin || "–")} · ${x.d || 1.75} mm${x.url ? L` · <a href="${esc(x.url)}" target="_blank" rel="noopener">${m.source ? esc(m.source) : L("produktside")} ↗</a>` : ""}</div></div></label>`).join("") || L`<span class="muted">Ingen pakninger i kataloget – angiv vægt bagefter.</span>`}</div>
@@ -1661,14 +1663,17 @@ route("locations", async () => {
 // the search field at the top: everything that matches, in groups – independent of the filters on the other pages
 route("search", async (_, q) => {
   const qq = q.q || "";
-  const r = await api(`/api/search?q=${encodeURIComponent(qq)}`);
-  const n = r.stock.length + r.locations.length + r.catalog.total;
+  const [r, pool] = await Promise.all([api(`/api/search?q=${encodeURIComponent(qq)}`), poolStock()]);
+  const words = normN(qq).split(" ").filter(Boolean);
+  const fr = words.length ? friendItems(pool).filter((i) => { const h = normN(`${i.brand} ${i.name} ${i.type}`); return words.every((w) => h.includes(w)); }) : [];
+  const n = r.stock.length + r.locations.length + r.catalog.total + fr.length;
   const grp = (title, count, body, more) => count ? `<h2 style="margin:1rem 0 .4rem">${title} <span class="muted small" style="font-weight:400">${count}</span>${more ? ` <a class="small" style="font-weight:400" href="${more}">${L("se alle")} →</a>` : ""}</h2>${body}` : "";
   const nr = (k) => (k === 1 ? L("1 rulle") : L`${k} ruller`);
   app.innerHTML = `<h1>${L`Søgning: “${esc(qq)}”`}</h1>
     ${!n ? `<div class="card muted">${L`Intet fundet for “${esc(qq)}” – hverken i dine ruller, filamenter, placeringer eller kataloget.`}</div>` : ""}
     ${grp(L("I dit lager"), r.stock.length, `<div class="list">${r.stock.map(({ filament: f, spools }) => `<div class="item stockhit"><a class="sh-f" href="#/filament/${f.id}">${thumb(f)}<div class="grow"><div class="t">${sw(f.color)} ${esc(f.brand)} ${esc(f.name)}</div><div class="small muted">${mt(f.type)}</div></div></a>
       <div class="ksibs sh-s">${spools.length ? spools.map((x) => `<a class="ksib" href="#/spool/${x.id}" title="${esc(x.location || "")}">${kcode(x.code, "sm")} ${gr(x.remaining_g)}</a>`).join("") : `<span class="muted small">${L("ingen ruller")}</span>`}</div></div>`).join("")}</div>`)}
+    ${grp(L("Hos venner"), fr.length, `<div class="list">${fr.map((i) => `<div class="item">${sw(i.color)}<div class="grow"><div class="t">${esc(i.brand)} ${esc(i.name)} ${whoTag(i.owner)}</div><div class="ksibs" style="margin-top:.2rem">${friendSpools(i)}</div></div></div>`).join("")}</div>`)}
     ${grp(L("Placeringer"), r.locations.length, `<div class="card room">${r.locations.map((l) => `<div class="lrow"><a class="grow" href="#/location/${l.id}"><b>${esc(l.label)}</b></a><span class="muted small nowrap">${nr(l.spools)}</span></div>`).join("")}</div>`)}
     ${grp(L("I kataloget"), r.catalog.total, `<div class="list">${r.catalog.items.map((m) => `<a class="item" href="#/catalog?slug=${encodeURIComponent(m.slug)}">${sw(m.color)}<div class="grow"><div class="t">${esc(m.brand)} ${esc(m.name)}${m.source ? ` <span class="pill">${esc(m.source)}</span>` : ""}</div><div class="small muted">${mt(m.type)}</div></div></a>`).join("")}</div>`, `#/catalog?q=${encodeURIComponent(qq)}`)}`;
 });
@@ -2342,6 +2347,17 @@ function whoTabs(friends, who) {
   return `<div class="tabs whotabs">${t.map(([k, v]) => `<a href="#/stock${k ? "?who=" + encodeURIComponent(k) : ""}" class="${who === k ? "on" : ""}">${esc(v)}</a>`).join("")}</div>`;
 }
 const whoTag = (n) => (n ? `<span class="pill who">👤 ${esc(n)}</span>` : "");
+// friends' shared stock, fetched at most once a minute – for "Kim has this" on search, catalogue and filament pages
+let POOLC = null, POOLT = 0;
+async function poolStock() {
+  if (!POOLC || Date.now() - POOLT > 60000) { try { POOLC = await api("/api/pool/stock"); } catch { POOLC = { members: [] }; } POOLT = Date.now(); }
+  return POOLC;
+}
+const normN = (x) => (x || "").toLowerCase().replace(/[^a-z0-9æøå]+/g, " ").trim();
+const friendItems = (pool) => (pool.members || []).flatMap((m) => (m.items || []).map((i) => ({ ...i, owner: m.name })));
+const friendHas = (pool, brand, name) => { const k = normN(`${brand} ${name}`); return friendItems(pool).filter((i) => normN(`${i.brand} ${i.name}`) === k); };
+const friendSpools = (i) => i.ks?.length ? i.ks.map((k) => `<span class="ksib">${kcode(k.k, "sm guest")} ${gr(k.g)}</span>`).join("") : `<span class="muted small">${i.spools === 1 ? L("1 rulle") : i.spools ? L`${i.spools} ruller` : ""} · ${gr(i.grams)}</span>`;
+const friendLine = (hits) => hits.map((i) => `<div class="friendhas">${whoTag(i.owner)} <span class="small">${L("har den")}</span> <span class="ksibs">${friendSpools(i)}</span></div>`).join("");
 // "Per spool | Per filament" – the same choice on My stock, a friend's stock and All; the last one chosen is remembered
 const stockView = (q) => { const v = q.view === "filaments" || q.view === "spools" ? q.view : (lsGet("stockView") === "filaments" ? "filaments" : "spools"); lsSet("stockView", v); return v; };
 const viewTabs = (view, base) => `<div class="tabs">${[["spools", L("Pr. rulle")], ["filaments", L("Pr. filament")]].map(([k, v]) => `<a href="${base}view=${k}" class="${view === k ? "on" : ""}">${v}</a>`).join("")}</div>`;

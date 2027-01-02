@@ -376,6 +376,8 @@ window.I18N_EN = {
   "På tagget nu": "On the tag now",
   "rullens K-nummer – eller søg på navn": "the spool's K-number – or search by name",
   "K-nummer": "K-number", "intet": "none",
+  "Hos venner": "Friends have",
+  "har den": "has it",
   "Fuld rulle (g)": "Full spool (g)",
   "Tom spole (g)": "Empty spool (g)",
   "Hvor meget filament rullen havde, da den var fuld – retter en forkert vægt på en ny rulle": "How much filament the spool held when full – corrects a wrong weight on a new spool",
