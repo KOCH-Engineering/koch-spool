@@ -120,7 +120,7 @@ SEED_PRINTERS = [
 ]
 
 
-MIGRATE = [("pool_members", "email", "TEXT DEFAULT ''"), ("spools", "connect_instance", "TEXT DEFAULT ''"), ("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
+MIGRATE = [("spools", "full_g", "REAL"), ("pool_members", "email", "TEXT DEFAULT ''"), ("spools", "connect_instance", "TEXT DEFAULT ''"), ("spools", "nfc_k", "INTEGER DEFAULT 0"), ("spools", "currency", "TEXT DEFAULT 'DKK'"), ("locations", "wled_url", "TEXT DEFAULT ''"), ("spools", "slot", "TEXT DEFAULT ''"), ("spools", "led", "INTEGER"),
            ("printers", "link_url", "TEXT DEFAULT ''"), ("printers", "link_auth", "TEXT DEFAULT 'apikey'"),
            ("printers", "link_user", "TEXT DEFAULT 'maker'"), ("printers", "link_secret", "TEXT DEFAULT ''"),
            ("printers", "link_info", "TEXT DEFAULT ''"), ("printers", "auto_config", "INTEGER DEFAULT 1"),
@@ -2932,6 +2932,9 @@ def _full_pct(c, sid, remaining, nominal):
 
 def _full_g(c, sid, nominal):
     """What this spool holds when full (g)."""
+    own = c.execute("SELECT full_g FROM spools WHERE id=?", (sid,)).fetchone()
+    if own and own[0]:
+        return own[0]                                      # set by hand: "Spool size" in Edit spool
     start = c.execute("SELECT remaining_g FROM events WHERE spool_id=? AND kind='create' ORDER BY ts LIMIT 1", (sid,)).fetchone()
     # amount corrected by hand before anything was used, weighed or printed: the start weight was wrong (e.g. an import
     # guessed 1 kg for a 500 g spool) – the corrected amount is what it held when full
@@ -3338,6 +3341,14 @@ def spool_update(sid: int, body: dict = Body(...)):
         if upd:
             upd["updated"] = now()
             c.execute(f"UPDATE spools SET {','.join(k + '=?' for k in upd)} WHERE id=?", [*upd.values(), sid])
+        if "full_g" in body:
+            fg = clean_field("nominal_g", body["full_g"])
+            f = one(c, "SELECT nominal_g FROM filaments WHERE id=(SELECT filament_id FROM spools WHERE id=?)", sid) or {}
+            if fg and fg != _full_g(c, sid, f.get("nominal_g")):
+                c.execute("UPDATE spools SET full_g=? WHERE id=?", (fg, sid))
+                used = one(c, "SELECT id FROM events WHERE spool_id=? AND kind IN ('use','print','weigh') LIMIT 1", sid)
+                if not used and "remaining_g" not in body:   # nothing taken from it yet: it is full at its real size
+                    _set_remaining(c, sid, fg, "adjust", f"Rullens størrelse rettet til {fg:g} g")
         if "remaining_g" in body and body["remaining_g"] not in ("", None):
             _set_remaining(c, sid, clean_field("density", body["remaining_g"]), "adjust", "Rettet i hånden")
     return {"ok": True}

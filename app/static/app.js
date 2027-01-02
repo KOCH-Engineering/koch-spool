@@ -1376,7 +1376,8 @@ route("spool", async ([id]) => {
     <label class="f">Plads (fx hylde 2, plads 5)<input name="slot" value="${esc(s.slot || "")}"></label>
     <label class="f">LED-nummer (til Find)<input name="led" inputmode="numeric" value="${esc(s.led ?? "")}"></label>
     <label class="f">Status<select name="status">${[["active", L("Aktiv")], ["empty", L("Tom")], ["archived", L("Arkiveret")]].map(([k, v]) => `<option value="${k}" ${s.status === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
-    <label class="f">Tom spole (g) – kun hvis anderledes<input name="empty_g" inputmode="decimal" value="${esc(s.empty_g ?? "")}" placeholder="${esc(f.empty_g ?? "")}"></label>
+    <label class="f" title="${esc(L("Hvor meget filament rullen havde, da den var fuld – retter en forkert vægt på en ny rulle"))}">Fuld rulle (g)<input name="full_g" inputmode="decimal" value="${esc(s.full_g ?? "")}"></label>
+    <label class="f" title="${esc(L("Kun hvis den tomme spole vejer anderledes end filamentets"))}">Tom spole (g)<input name="empty_g" inputmode="decimal" value="${esc(s.empty_g ?? "")}" placeholder="${esc(f.empty_g ?? "")}"></label>
     <label class="f">NFC-tag<input name="nfc_uid" value="${esc(s.nfc_uid || "")}"></label>
     <label class="f">Åbnet<input name="opened_at" type="date" value="${esc(s.opened_at || "")}"></label>
     <label class="f">Tørret<input name="dried_at" type="date" value="${esc(s.dried_at || "")}"></label>
@@ -1385,7 +1386,7 @@ route("spool", async ([id]) => {
     <label class="f full">Noter<textarea name="notes">${esc(s.notes || "")}</textarea></label></div>
     <div class="row" style="margin-top:var(--sp-3)"><button class="pri">Gem</button></div>`,
   async (form) => {
-    const b = {}; ["location_id", "slot", "led", "status", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "currency", "batch", "notes"].forEach((k) => (b[k] = form[k].value));
+    const b = {}; ["location_id", "slot", "led", "status", "full_g", "empty_g", "nfc_uid", "opened_at", "dried_at", "price", "currency", "batch", "notes"].forEach((k) => (b[k] = form[k].value));
     b.location_id = b.location_id ? +b.location_id : null;
     await run(() => put(`/api/spools/${s.id}`, b), L("Gemt")); render();
   });

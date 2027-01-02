@@ -1302,3 +1302,16 @@ def test_shops_the_app_reads_are_favourites_and_give_offers_without_ai(srv, monk
     assert ["prusa3d.com"] in webs                                                   # the read shop is searched like a favourite
     assert out["offers"][0]["url"] == "https://www.prusa3d.com/product/f3-pa-gf30/" and out["offers"][0]["fav"] and out["offers"][0]["price"] == 34.99
     assert cl.get("/api/ai").json()["read_shops"] == ["prusa3d.com"]
+
+
+def test_spool_size_set_in_edit_spool(srv):
+    s, c = srv
+    fid = c.post("/api/filaments", json={"brand": "FiberThree", "name": "F3 PA-GF30 Pro", "type": "PA6", "nominal_g": 1000}).json()["id"]
+    sid = c.post("/api/spools", json={"filament_id": fid}).json()["ids"][0]
+    c.put(f"/api/spools/{sid}", json={"full_g": 500})                          # new spool, wrong size: fixed in one field
+    sp = c.get(f"/api/spools/{sid}").json()
+    assert sp["full_g"] == 500 and sp["remaining_g"] == 500 and sp["pct"] == 100
+    c.post(f"/api/spools/{sid}/use", json={"grams": 200})
+    c.put(f"/api/spools/{sid}", json={"full_g": 750})                          # used already: only the size changes, not what is left
+    sp = c.get(f"/api/spools/{sid}").json()
+    assert sp["full_g"] == 750 and sp["remaining_g"] == 300 and sp["pct"] == 40
