@@ -376,6 +376,8 @@ window.I18N_EN = {
   "På tagget nu": "On the tag now",
   "rullens K-nummer – eller søg på navn": "the spool's K-number – or search by name",
   "K-nummer": "K-number", "intet": "none",
+  "Står under Butikker herunder – appen læser den, så den søges også altid med": "Listed under Shops below – the app reads it, so it is always searched too",
+  "fra Butikker": "from Shops",
   "Foretrukne butikker": "Favourite shops",
   "Søges altid med, når AI'en slår et filament op – og står øverst i Fundet hos": "Always searched when the AI looks up a filament – and listed first under Found at",
   "Butikkens adresse": "The shop's address",

@@ -1286,3 +1286,19 @@ def test_amount_corrected_before_use_sets_what_the_spool_held(srv):
     c.put(f"/api/spools/{sid}", json={"remaining_g": 350})                                          # after use: a correction is just less left
     sp = c.get(f"/api/spools/{sid}").json()
     assert sp["full_g"] == 500 and sp["pct"] == 70
+
+
+def test_shops_the_app_reads_are_favourites_and_give_offers_without_ai(srv, monkeypatch):
+    s, cl = srv
+    monkeypatch.setattr(s, "_ai_model_list", lambda: [{"id": "openai/y-mini", "name": "Y mini", "created": 1, "cost": 0.002, "ctx": 100000}])
+    cl.put("/api/ai", json={"key": "sk-or-v1-abcdefghijklmnopqrstuvwxyz"})
+    with s.tx() as cx:
+        s._set_meta(cx, "shops", "https://www.prusa3d.com")
+    monkeypatch.setattr(s, "_shops_load", lambda: {"materials": {"x": {"brand": "FiberThree", "name": "F3 PA-GF30 Pro 500g", "type": "PA6", "source": "www.prusa3d.com",
+                                                                         "packages": [{"url": "https://www.prusa3d.com/product/f3-pa-gf30/", "price": 34.99, "currency": "EUR", "w": 500}]}}, "sources": {}})
+    webs = []
+    monkeypatch.setattr(s, "_ai_call", lambda k, m, msgs, w: (webs.append(w) or {"brand": "FiberThree", "name": "F3 PA-GF30 Pro"}, {}))
+    out = cl.post("/api/ai/filament", json={"q": "FiberThree F3 PA-GF30 Pro", "current": {"brand": "FiberThree", "name": "F3 PA-GF30 Pro"}}).json()
+    assert ["prusa3d.com"] in webs                                                   # the read shop is searched like a favourite
+    assert out["offers"][0]["url"] == "https://www.prusa3d.com/product/f3-pa-gf30/" and out["offers"][0]["fav"] and out["offers"][0]["price"] == 34.99
+    assert cl.get("/api/ai").json()["read_shops"] == ["prusa3d.com"]

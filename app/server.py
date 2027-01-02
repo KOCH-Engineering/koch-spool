@@ -7243,7 +7243,7 @@ def ai_settings():
     with tx() as c:
         mgmt_set = bool(_meta(c, "openrouter_mgmt_key") or os.environ.get("OPENROUTER_MGMT_KEY"))
     return {"key_set": bool(key), "key_from_env": from_env, "mgmt_set": mgmt_set, "model": model or _ai_default(rec), "default": _ai_default(rec),
-            "model_web": model_web or dweb, "default_web": dweb, "fav_shops": _fav_shops(),
+            "model_web": model_web or dweb, "default_web": dweb, "fav_shops": _fav_shops(False), "read_shops": [d for d in _fav_shops() if d not in _fav_shops(False)],
             "recommended": [strip(m) for m in rec],
             "all": [strip(m) for m in sorted(models, key=lambda m: m["id"]) if m["id"] not in rec_ids],
             "est_tokens": AI_EST}
@@ -7329,13 +7329,38 @@ def _shop_domain(v):
     return d if re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,24}", d) and len(d) <= 80 else ""
 
 
-def _fav_shops():
-    """The user's favourite shops (Settings → Sources and AI): searched on every AI look-up, listed first."""
+def _fav_shops(with_read=True):
+    """The user's favourite shops (Settings → Sources and AI): searched on every AI look-up, listed first. The shops
+    the app reads (Sources and AI → Shops) count as favourites too – one is where you buy, whichever list it is in."""
     with tx() as c:
         try:
-            return [d for d in json.loads(_meta(c, "fav_shops") or "[]") if _shop_domain(d)]
+            out = [d for d in json.loads(_meta(c, "fav_shops") or "[]") if _shop_domain(d)]
         except ValueError:
-            return []
+            out = []
+        read = _meta(c, "shops")
+    if with_read and read:       # only shops the user put in the list themselves – not the built-in default
+        for u in read.split("\n"):
+            d = _shop_domain(u)
+            if d and d not in out:
+                out.append(d)
+    return out
+
+
+def _shop_offers(brand, name):
+    """Offers for this filament straight from the shops the app has read (no AI): same brand, every word of the name."""
+    words = [w for w in re.findall(r"[a-z0-9]+", f"{name}".lower()) if len(w) > 1]
+    if not brand or not words:
+        return []
+    out = []
+    for m in _shops_load()["materials"].values():
+        if (m.get("brand") or "").lower() != brand.lower():
+            continue
+        hay = " ".join(re.findall(r"[a-z0-9]+", f"{m.get('name', '')} {m.get('type', '')}".lower()))
+        if all(w in hay.split() or w in hay for w in words):
+            for pk in m.get("packages") or []:
+                if pk.get("url"):
+                    out.append({"url": pk["url"], "shop": m.get("source") or "", "price": pk.get("price"), "currency": pk.get("currency"), "net_g": pk.get("w")})
+    return out[:6]
 
 
 AI_FIELDS = {"brand": "string", "name": "string", "type": "string", "color": "string", "diameter": "number", "density": "number",
@@ -7565,11 +7590,11 @@ def ai_filament(body: dict = Body(...)):
                       (time.time(), model, int(web), "link" if url else "ean" if ean else "name", round(time.time() - t0, 1), str(e.detail)[:200]))
         raise
     fields = _ai_clean(data)
-    shop_src, fav_offers = [], []
+    shop_src, fav_offers = [], _shop_offers(fields.get("brand") or hint.get("brand") or "", fields.get("name") or hint.get("name") or "")
     if fav_job:
         try:
             dF, uF = fav_job.result(timeout=90)
-            fav_offers = [o for o in (dF.get("offers") or []) if isinstance(o, dict) and any(d in str(o.get("url") or "") for d in favs)]
+            fav_offers += [o for o in (dF.get("offers") or []) if isinstance(o, dict) and any(d in str(o.get("url") or "") for d in favs)]
             fF = _ai_clean(dF)
             for k in ("nominal_g", "empty_g", "gtin"):              # facts a favourite shop states, where the main search had none
                 if fF.get(k) not in (None, "") and fields.get(k) in (None, ""):

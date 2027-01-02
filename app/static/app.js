@@ -2878,7 +2878,8 @@ const settingsPage = async () => {
       <div class="small muted" style="margin-top:.2rem">${L("Skriv butikkens adresse, fx prusa3d.com")}</div></div>`);
     let favs = a.fav_shops || [];
     const favDraw = () => {
-      $("#favList").innerHTML = favs.length ? favs.map((d, i) => `<span class="chip">★ ${esc(d)}<button type="button" data-fdel="${i}" title="${esc(L("Fjern"))}" aria-label="${esc(L("Fjern"))}">✕</button></span>`).join("")
+      const rd = (a.read_shops || []).map((d) => `<span class="chip" title="${esc(L("Står under Butikker herunder – appen læser den, så den søges også altid med"))}">★ ${esc(d)} <span class="muted small">${L("fra Butikker")}</span></span>`).join("");
+      $("#favList").innerHTML = favs.length || rd ? favs.map((d, i) => `<span class="chip">★ ${esc(d)}<button type="button" data-fdel="${i}" title="${esc(L("Fjern"))}" aria-label="${esc(L("Fjern"))}">✕</button></span>`).join("") + rd
         : `<span class="small muted">${L("Ingen endnu")}</span>`;
       $$("[data-fdel]").forEach((b) => (b.onclick = async () => { const r = await run(() => put("/api/ai", { fav_shops: favs.filter((_, j) => j !== +b.dataset.fdel) }), L("Gemt")); if (r) { favs = r.fav_shops; favDraw(); } }));
     };
